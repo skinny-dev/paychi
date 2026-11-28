@@ -2,6 +2,7 @@
   "name": "paychi-web",
   "private": true,
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "logos": "node scripts/sync-logos.mjs"
   }
 }

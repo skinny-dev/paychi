@@ -46,4 +46,8 @@ There's no backend yet. With `DEMO = true` in `build.mjs`, every page shows a de
 - No invented fees, processing times, testimonials, licenses, partnerships, or customer counts.
 - Always state that availability depends on location, service, and applicable requirements.
 - Don't promise sanctions bypass or universal availability.
-- Service logos are shown as neutral letter tiles. Real logos can replace them on the same neutral surfaces.
+- Service logos come from [svgl](https://svgl.app) and sit on neutral white surfaces. Anything without a logo shows a letter tile.
+
+## Logos
+
+`npm run logos` downloads the logos listed in `scripts/sync-logos.mjs` into `site/assets/logos/` and writes `src/logos.json`; run `npm run build` afterwards. It uses the svgl API and falls back to svgl's GitHub repository. Behind a proxy on Node 22, prefix it with `NODE_USE_ENV_PROXY=1`. To add a logo, add `key: 'svgl title'` to the map in that script; a key equal to a service slug in `src/data.mjs` is used for that service everywhere.

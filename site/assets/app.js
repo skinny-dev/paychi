@@ -54,7 +54,7 @@
       options = [];
       if (isLink) options.push({ label: 'Pay this link', sub: q, href: linkHref(q), icon: linkIcon, color: '#0b57d0' });
       else if (q) {
-        found.slice(0, 6).forEach(function (p) { options.push({ label: p.name, sub: 'Start a request', href: p.href, glyph: p.glyph, color: p.color }); });
+        found.slice(0, 6).forEach(function (p) { options.push({ label: p.name, sub: 'Start a request', href: p.href, glyph: p.glyph, logo: p.logo, color: p.color }); });
         options.push({ label: 'Request “' + q + '”', sub: 'Not listed', href: 'request.html?item=' + encodeURIComponent(q), icon: plusIcon, color: '#444746' });
       }
       list.innerHTML = '';
@@ -62,7 +62,9 @@
         var li = document.createElement('li');
         li.id = 'hs-opt-' + i; li.setAttribute('role', 'option');
         var ic = document.createElement('span'); ic.className = 'sg-icon'; ic.style.setProperty('--c', o.color);
-        if (o.icon) ic.innerHTML = o.icon; else ic.textContent = o.glyph;
+        if (o.icon) ic.innerHTML = o.icon;
+        else if (o.logo) { var img = document.createElement('img'); img.src = o.logo; img.alt = ''; ic.appendChild(img); ic.classList.add('has-logo'); }
+        else ic.textContent = o.glyph;
         var tx = document.createElement('span'); tx.className = 'sg-text'; tx.textContent = o.label;
         var sm = document.createElement('small'); sm.textContent = o.sub;
         li.appendChild(ic); li.appendChild(tx); li.appendChild(sm);

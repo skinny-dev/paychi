@@ -1,7 +1,12 @@
 // Builds the static site into ./site from the templates below and src/data.mjs.
 // Run: node build.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { categories, services, faq } from './src/data.mjs';
+
+// Service logos synced from svgl.app by scripts/sync-logos.mjs (npm run logos).
+// Anything without a logo falls back to a letter tile.
+const LOGOS = existsSync('src/logos.json') ? JSON.parse(readFileSync('src/logos.json', 'utf8')) : {};
+const logoImg = (key, base = '') => LOGOS[key] ? `<img src="${base}${LOGOS[key].light}" alt="" loading="lazy" decoding="async">` : '';
 
 // While no backend is connected, the site shows a demo notice and the request
 // and tracking pages simulate responses. Set to false once they're wired up.
@@ -103,12 +108,14 @@ ${body}
 `;
 }
 
-const mono = (s, size = '') => `<span class="mono ${size}" aria-hidden="true">${s.mono}</span>`;
+const mono = (s, size = '', base = '') => LOGOS[s.slug]
+  ? `<span class="mono ${size} has-logo" aria-hidden="true">${logoImg(s.slug, base)}</span>`
+  : `<span class="mono ${size}" aria-hidden="true">${s.mono}</span>`;
 
 function serviceCard(s, base = '') {
   const cat = categories.find(c => c.id === s.category);
   return `<a class="card service-card" href="${base}services/${s.slug}.html" data-category="${s.category}">
-          <div class="service-card-top">${mono(s, 'mono-lg')}<span class="tag">${cat.name}</span></div>
+          <div class="service-card-top">${mono(s, 'mono-lg', base)}<span class="tag">${cat.name}</span></div>
           <h3>${s.name}</h3>
           <p>${s.tagline}</p>
           <span class="card-link">View details ${icon.arrow}</span>
@@ -159,26 +166,26 @@ const startPass = s => `<a class="pass" style="--tone:${toneOf(s)}" href="reques
 // request form; the rest open the form with "Other" and the name filled in.
 // Letter tiles stand in for logos (see README content rules).
 const ORBIT = [
-  { name: 'Spotify', slug: 'spotify', color: '#15803d', keys: 'music' },
-  { name: 'ChatGPT', slug: 'chatgpt', color: '#0f766e', keys: 'openai gpt plus pro ai' },
-  { name: 'Netflix', color: '#a01010', keys: 'movies tv streaming' },
-  { name: 'Claude', slug: 'claude', color: '#c2410c', keys: 'anthropic claude code ai' },
-  { name: 'PlayStation', slug: 'gift-cards', color: '#1e40af', glyph: 'PS', keys: 'psn playstation plus gift card' },
-  { name: 'YouTube Premium', slug: 'google', color: '#b91c1c', glyph: 'Y', keys: 'youtube music google' },
-  { name: 'Cursor', slug: 'cursor', color: '#262626', keys: 'code editor ai' },
-  { name: 'Steam', slug: 'steam', color: '#1b3a5c', keys: 'valve wallet gift card games' },
-  { name: 'Apple Music', slug: 'apple-music', color: '#be123c', glyph: 'A', keys: 'itunes apple' },
-  { name: 'Midjourney', color: '#3730a3', keys: 'ai images' },
-  { name: 'Xbox', slug: 'gift-cards', color: '#166534', glyph: 'X', keys: 'game pass microsoft gift card' },
-  { name: 'Google One', slug: 'google', color: '#1d4ed8', glyph: 'G', keys: 'storage drive google play' },
-  { name: 'Fortnite', slug: 'in-game', color: '#6d28d9', glyph: 'V', keys: 'v-bucks in-game epic' },
-  { name: 'GitHub Copilot', color: '#24292f', glyph: 'GH', keys: 'github code ai' },
-  { name: 'Discord Nitro', color: '#4f46e5', glyph: 'D', keys: 'discord' },
-  { name: 'Canva', color: '#0e7490', keys: 'design' },
+  { name: 'Spotify', logo: 'spotify', slug: 'spotify', color: '#15803d', keys: 'music' },
+  { name: 'ChatGPT', logo: 'chatgpt', slug: 'chatgpt', color: '#0f766e', keys: 'openai gpt plus pro ai' },
+  { name: 'Netflix', logo: 'netflix', color: '#a01010', keys: 'movies tv streaming' },
+  { name: 'Claude', logo: 'claude', slug: 'claude', color: '#c2410c', keys: 'anthropic claude code ai' },
+  { name: 'PlayStation', logo: 'playstation', slug: 'gift-cards', color: '#1e40af', glyph: 'PS', keys: 'psn playstation plus gift card' },
+  { name: 'YouTube Premium', logo: 'youtube', slug: 'google', color: '#b91c1c', glyph: 'Y', keys: 'youtube music google' },
+  { name: 'Cursor', logo: 'cursor', slug: 'cursor', color: '#262626', keys: 'code editor ai' },
+  { name: 'Steam', logo: 'steam', slug: 'steam', color: '#1b3a5c', keys: 'valve wallet gift card games' },
+  { name: 'Apple Music', logo: 'apple-music', slug: 'apple-music', color: '#be123c', glyph: 'A', keys: 'itunes apple' },
+  { name: 'Midjourney', logo: 'midjourney', color: '#3730a3', keys: 'ai images' },
+  { name: 'Xbox', logo: 'xbox', slug: 'gift-cards', color: '#166534', glyph: 'X', keys: 'game pass microsoft gift card' },
+  { name: 'Google One', logo: 'google', slug: 'google', color: '#1d4ed8', glyph: 'G', keys: 'storage drive google play' },
+  { name: 'Fortnite', logo: 'epic-games', slug: 'in-game', color: '#6d28d9', glyph: 'V', keys: 'v-bucks in-game epic' },
+  { name: 'GitHub Copilot', logo: 'github-copilot', color: '#24292f', glyph: 'GH', keys: 'github code ai' },
+  { name: 'Discord Nitro', logo: 'discord', color: '#4f46e5', glyph: 'D', keys: 'discord' },
+  { name: 'Canva', logo: 'canva', color: '#0e7490', keys: 'design' },
 ];
 const orbitHref = o => `request.html?item=${encodeURIComponent(o.name)}${o.slug ? '#' + o.slug : ''}`;
 const TILT = [-4, 3, -2, 5, -3, 2, 4, -5];
-const orbitTile = (o, i, hidden = false) => `<a class="orbit-tile" data-name="${o.name}" style="--c:${o.color};--tilt:${TILT[i % 8]}deg" href="${orbitHref(o)}"${hidden ? ' tabindex="-1" aria-hidden="true"' : ''}><span class="orbit-glyph" aria-hidden="true">${o.glyph || o.name[0]}</span><span class="orbit-name">${o.name}</span></a>`;
+const orbitTile = (o, i, hidden = false) => `<a class="orbit-tile${LOGOS[o.logo] ? ' has-logo' : ''}" data-name="${o.name}" style="--c:${o.color};--tilt:${TILT[i % 8]}deg" href="${orbitHref(o)}"${hidden ? ' tabindex="-1" aria-hidden="true"' : ''}><span class="orbit-glyph" aria-hidden="true">${logoImg(o.logo) || o.glyph || o.name[0]}</span><span class="orbit-name">${o.name}</span></a>`;
 // Each row repeats its tiles once so the scroll loops seamlessly; the copy is hidden from assistive tech.
 const marquee = (items, offset, rev) => `<div class="marquee${rev ? ' rev' : ''}"><ul class="marquee-track">${[0, 1].map(copy => items.map((o, i) => `<li>${orbitTile(o, i + offset, copy === 1)}</li>`).join('')).join('')}</ul></div>`;
 
@@ -218,7 +225,7 @@ pages['index.html'] = layout({
         <p class="hero-also">Also <a href="request.html?type=invoice">Invoices</a><a href="request.html#gift-cards">Gift cards</a><a href="request.html#in-game">In-game items</a><a href="request.html">Any payment link</a></p>
       </div>
     </section>
-    <script>window.PAYCHI_POPULAR = ${JSON.stringify(ORBIT.map(o => ({ name: o.name, color: o.color, glyph: o.glyph || o.name[0], href: orbitHref(o), keys: o.keys || '' })))};</script>
+    <script>window.PAYCHI_POPULAR = ${JSON.stringify(ORBIT.map(o => ({ name: o.name, color: o.color, glyph: o.glyph || o.name[0], logo: LOGOS[o.logo] ? LOGOS[o.logo].light : '', href: orbitHref(o), keys: o.keys || '' })))};</script>
 
     <section class="section">
       <div class="container">
@@ -348,7 +355,7 @@ for (const s of services) {
       <div class="container">
         <nav class="breadcrumb" aria-label="Breadcrumb"><a href="../services.html">Services</a><span aria-hidden="true">/</span><span>${s.name}</span></nav>
         <div class="detail-head">
-          ${mono(s, 'mono-xl')}
+          ${mono(s, 'mono-xl', '../')}
           <div>
             <span class="tag">${cat.name}</span>
             <h1>${s.name}</h1>
@@ -645,6 +652,17 @@ pages['track.html'] = layout({
     </section>`,
 });
 
+// Dashboard logo lookup: names (lower case) that start with an alias get that logo.
+function dashLogos() {
+  const out = {};
+  const add = (alias, key) => { if (LOGOS[key] && !out[alias.toLowerCase()]) out[alias.toLowerCase()] = LOGOS[key].light; };
+  services.forEach(s => add(s.name, s.slug));
+  ORBIT.forEach(o => { add(o.name, o.logo); add(LOGOS[o.logo] ? LOGOS[o.logo].title : '', o.logo); });
+  Object.keys(LOGOS).forEach(k => add(k.replace(/-/g, ' '), k));
+  delete out[''];
+  return out;
+}
+
 // The dashboard is a client-rendered app with its own shell and stylesheet
 // (site/assets/dashboard.*). Its text lives in dashboard-i18n.js.
 pages['dashboard.html'] = `<!doctype html>
@@ -665,7 +683,7 @@ pages['dashboard.html'] = `<!doctype html>
   <dialog id="dlg"></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
-  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))} };</script>
+  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())} };</script>
   <script src="assets/dashboard-i18n.js"></script>
   <script src="assets/dashboard.js"></script>
 </body>

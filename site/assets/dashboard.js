@@ -101,6 +101,18 @@
   function host(link) { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
   function reqName(r) { var s = service(r.service); return s ? s.name : (host(r.link) || t('type_' + r.type)); }
   function monoOf(name) { return esc((name || '?').trim().charAt(0).toUpperCase()); }
+  // App icon for a service: its svgl logo when one is known, otherwise its first letter.
+  function logoFor(name, slug) {
+    var L = P.logos || {}, sv = service(slug), n = (name || '').toLowerCase();
+    if (sv && L[sv.name.toLowerCase()]) return L[sv.name.toLowerCase()];
+    var best = '';
+    Object.keys(L).forEach(function (a) { if (n.indexOf(a) === 0 && a.length > best.length) best = a; });
+    return best ? L[best] : '';
+  }
+  function mono(name, slug) {
+    var src = logoFor(name, slug);
+    return src ? '<span class="mono has-logo"><img src="' + esc(src) + '" alt="" loading="lazy"></span>' : '<span class="mono">' + monoOf(name) + '</span>';
+  }
   function tone(s) { return TONES[(s.tone || 0) % TONES.length]; }
   function log(k, name, extra) { state.log.unshift(Object.assign({ ts: Date.now(), k: k, name: name }, extra || {})); }
   function statusChip(st) { return '<span class="status s-' + st + '">' + esc(t('st_' + st)) + '</span>'; }
@@ -119,7 +131,7 @@
   /* ---------- pieces ---------- */
   function requestRow(r) {
     return '<li><button class="row" data-action="open-request" data-ref="' + esc(r.ref) + '">' +
-      '<span class="mono">' + monoOf(reqName(r)) + '</span>' +
+      mono(reqName(r), r.service) +
       '<span class="row-main"><strong>' + esc(reqName(r)) + '</strong><span>' + esc(r.details || t('type_' + r.type)) + '</span></span>' +
       '<span class="row-end">' + statusChip(r.status) + '<span><span class="ltr">' + esc(r.ref) + '</span> · ' + esc(date(r.created, { day: 'numeric', month: 'short' })) + '</span></span>' +
       '</button></li>';
@@ -128,13 +140,13 @@
     var d = daysUntil(s.next);
     var when = s.status === 'paused' ? t('paused') : d < 0 ? t('due') : t('renews', { when: rel(d) });
     return '<button class="pass' + (s.status === 'paused' ? ' is-paused' : '') + '" style="--tone:' + tone(s) + '" data-action="open-sub" data-id="' + esc(s.id) + '">' +
-      '<span class="pass-top"><span class="mono">' + monoOf(s.name) + '</span><span><span class="pass-name">' + esc(s.name) + '</span><small dir="auto">' + esc(s.plan || '') + '</small></span></span>' +
+      '<span class="pass-top">' + mono(s.name, s.service) + '<span><span class="pass-name">' + esc(s.name) + '</span><small dir="auto">' + esc(s.plan || '') + '</small></span></span>' +
       '<span class="pass-bottom"><span class="pass-amount">' + esc(money(s.amount, s.cur)) + '</span><small>' + esc(t('cycle_' + s.cycle)) + '<br>' + esc(when) + '</small></span></button>';
   }
   function logRow(e) {
     var end = (e.amount != null ? '<b>' + esc(money(e.amount, e.cur)) + '</b>' : '') + '<span>' + esc(date(e.ts, { day: 'numeric', month: 'short' })) + '</span>';
     var sub = esc(e.name) + (e.ref ? ' · <span class="ltr">' + esc(e.ref) + '</span>' : '');
-    var inner = '<span class="mono">' + monoOf(e.name) + '</span><span class="row-main"><strong>' + esc(t('log_' + e.k)) + '</strong><span>' + sub + '</span></span><span class="row-end">' + end + '</span>';
+    var inner = mono(e.name) + '<span class="row-main"><strong>' + esc(t('log_' + e.k)) + '</strong><span>' + sub + '</span></span><span class="row-end">' + end + '</span>';
     return e.ref ? '<li><button class="row" data-action="open-request" data-ref="' + esc(e.ref) + '">' + inner + '</button></li>' : '<li><div class="row">' + inner + '</div></li>';
   }
   function head(title, sub, action) {
@@ -149,11 +161,11 @@
       var activeSubs = state.subs.filter(function (s) { return s.status === 'active'; });
       var attention = [];
       state.requests.forEach(function (r) {
-        if (r.status === 'quote') attention.push('<li><button class="row" data-action="open-request" data-ref="' + esc(r.ref) + '"><span class="mono">' + monoOf(reqName(r)) + '</span><span class="row-main"><strong>' + esc(t('quote_ready', { amount: money(r.quote.amount, r.quote.cur) })) + '</strong><span>' + esc(reqName(r)) + ' · <span class="ltr">' + esc(r.ref) + '</span></span></span><span class="row-end"><span class="status s-quote">' + esc(t('review_quote')) + '</span></span></button></li>');
+        if (r.status === 'quote') attention.push('<li><button class="row" data-action="open-request" data-ref="' + esc(r.ref) + '">' + mono(reqName(r), r.service) + '<span class="row-main"><strong>' + esc(t('quote_ready', { amount: money(r.quote.amount, r.quote.cur) })) + '</strong><span>' + esc(reqName(r)) + ' · <span class="ltr">' + esc(r.ref) + '</span></span></span><span class="row-end"><span class="status s-quote">' + esc(t('review_quote')) + '</span></span></button></li>');
       });
       activeSubs.forEach(function (s) {
         var d = daysUntil(s.next);
-        if (d <= 7 && !s.pendingRef) attention.push('<li><button class="row" data-action="open-sub" data-id="' + esc(s.id) + '"><span class="mono">' + monoOf(s.name) + '</span><span class="row-main"><strong>' + esc(s.name) + '</strong><span>' + esc(d < 0 ? t('due') : t('renews', { when: rel(d) })) + '</span></span><span class="row-end"><b>' + esc(money(s.amount, s.cur)) + '</b></span></button></li>');
+        if (d <= 7 && !s.pendingRef) attention.push('<li><button class="row" data-action="open-sub" data-id="' + esc(s.id) + '">' + mono(s.name, s.service) + '<span class="row-main"><strong>' + esc(s.name) + '</strong><span>' + esc(d < 0 ? t('due') : t('renews', { when: rel(d) })) + '</span></span><span class="row-end"><b>' + esc(money(s.amount, s.cur)) + '</b></span></button></li>');
       });
       var subs = state.subs.slice().sort(function (a, b) { return a.next < b.next ? -1 : 1; });
       return '<section class="hero"><div><h1>' + esc(t('hello')) + '</h1><p>' + esc(t('home_sub')) + '</p></div>' +

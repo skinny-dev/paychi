@@ -1,0 +1,71 @@
+{
+  "spotify": {
+    "title": "Spotify",
+    "light": "assets/logos/spotify.svg"
+  },
+  "apple-music": {
+    "title": "Apple Music",
+    "light": "assets/logos/apple-music.svg"
+  },
+  "chatgpt": {
+    "title": "OpenAI",
+    "light": "assets/logos/chatgpt.svg",
+    "dark": "assets/logos/chatgpt-dark.svg"
+  },
+  "claude": {
+    "title": "Claude AI",
+    "light": "assets/logos/claude.svg"
+  },
+  "cursor": {
+    "title": "Cursor",
+    "light": "assets/logos/cursor.svg",
+    "dark": "assets/logos/cursor-dark.svg"
+  },
+  "google": {
+    "title": "Google",
+    "light": "assets/logos/google.svg"
+  },
+  "steam": {
+    "title": "Steam",
+    "light": "assets/logos/steam.svg"
+  },
+  "netflix": {
+    "title": "Netflix",
+    "light": "assets/logos/netflix.svg"
+  },
+  "playstation": {
+    "title": "PlayStation",
+    "light": "assets/logos/playstation.svg"
+  },
+  "xbox": {
+    "title": "Xbox",
+    "light": "assets/logos/xbox.svg"
+  },
+  "youtube": {
+    "title": "YouTube",
+    "light": "assets/logos/youtube.svg"
+  },
+  "midjourney": {
+    "title": "Midjourney",
+    "light": "assets/logos/midjourney.svg",
+    "dark": "assets/logos/midjourney-dark.svg"
+  },
+  "epic-games": {
+    "title": "Epic Games",
+    "light": "assets/logos/epic-games.svg",
+    "dark": "assets/logos/epic-games-dark.svg"
+  },
+  "github-copilot": {
+    "title": "GitHub Copilot",
+    "light": "assets/logos/github-copilot.svg",
+    "dark": "assets/logos/github-copilot-dark.svg"
+  },
+  "discord": {
+    "title": "Discord",
+    "light": "assets/logos/discord.svg"
+  },
+  "canva": {
+    "title": "Canva",
+    "light": "assets/logos/canva.svg"
+  }
+}
