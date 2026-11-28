@@ -122,9 +122,66 @@
 
     if (hash() && serviceSel.querySelector('option[value="' + hash() + '"]')) serviceSel.value = hash();
     var query = new URLSearchParams(location.search);
-    if (query.get('link')) $('#r-link').value = query.get('link');
-    if (query.get('item')) $('#r-details').value = query.get('item');
-    if (query.get('type') === 'invoice') $('input[name="type"][value="Invoice"]', form).checked = true;
+    var preNote = [query.get('item'), query.get('link')].filter(Boolean).join('\n');
+    if (preNote) $('#r-details').value = preNote + '\n';
+    if (query.get('type') === 'invoice' && !serviceSel.value) serviceSel.value = 'other';
+
+    /* Login fields follow the chosen platform's own sign-in screen. Passwords
+       stay in the page: they are never stored, and only the account name shows
+       in the summary. */
+    var LG = window.PAYCHI_LOGINS || { logins: {}, text: {} };
+    var accountKey = query.get('type') === 'invoice' ? 'invoice' : query.get('account');
+    var loginKey = function () {
+      if (accountKey && LG.logins[accountKey]) return accountKey;
+      return LG.logins[serviceSel.value] ? serviceSel.value : 'other';
+    };
+    var eyeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    var renderLogin = function () {
+      var def = LG.logins[loginKey()] || { fields: [] }, box = $('#r-login-fields');
+      var svcName = def.name || (loginKey() === 'other' ? query.get('item') || '' : '');
+      $('#r-login-title').textContent = def.fields.length ? (svcName ? 'Your ' + svcName + ' login' : 'Your account login') : 'No login needed';
+      $('#r-login-note').textContent = def.note ? LG.text[def.note] : '';
+      $('#r-login-note').hidden = !def.note;
+      $('.login-safety', form).hidden = !def.fields.length;
+      box.innerHTML = '';
+      def.fields.forEach(function (f, i) {
+        var id = 'r-lg-' + i, pw = f[1] === 'password', text = LG.text[f[0]] || f[0];
+        var wrap = document.createElement('div'); wrap.className = 'field';
+        var label = document.createElement('label'); label.htmlFor = id; label.textContent = text;
+        if (f[2]) { var opt = document.createElement('span'); opt.className = 'optional'; opt.textContent = ' (optional)'; label.appendChild(opt); }
+        var input = document.createElement('input');
+        input.id = id; input.type = pw ? 'password' : f[1] === 'email' ? 'email' : 'text';
+        input.dataset.login = text; input.dataset.optional = f[2] ? '1' : '';
+        input.autocomplete = pw ? 'new-password' : 'off';
+        input.setAttribute('autocapitalize', 'off'); input.spellcheck = false;
+        if (pw) input.dataset.secret = '1';
+        var err = document.createElement('p'); err.className = 'field-error'; err.dataset.errorFor = id;
+        err.textContent = 'Enter your ' + text.replace(/ \(.*/, '').toLowerCase() + '.';
+        wrap.appendChild(label);
+        if (pw) {
+          var row = document.createElement('div'); row.className = 'pw-field';
+          var toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'pw-toggle';
+          toggle.setAttribute('aria-label', 'Show password'); toggle.setAttribute('aria-pressed', 'false'); toggle.innerHTML = eyeIcon;
+          toggle.addEventListener('click', function () {
+            var showing = input.type === 'text';
+            input.type = showing ? 'password' : 'text';
+            toggle.setAttribute('aria-pressed', String(!showing));
+            toggle.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+          });
+          row.appendChild(input); row.appendChild(toggle); wrap.appendChild(row);
+        } else wrap.appendChild(input);
+        wrap.appendChild(err);
+        box.appendChild(wrap);
+      });
+    };
+    serviceSel.addEventListener('change', function () { accountKey = null; renderLogin(); });
+    form.addEventListener('input', function (e) {
+      if (e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim()) showError(e.target.id, false);
+    });
+    window.addEventListener('hashchange', function () {
+      if (serviceSel.querySelector('option[value="' + hash() + '"]')) { serviceSel.value = hash(); accountKey = null; renderLogin(); }
+    });
+    renderLogin();
 
     var contactLabels = { Email: ['Email address', 'you@example.com'], Telegram: ['Telegram username', '@username'], WhatsApp: ['WhatsApp number', '+00 000 000 0000'] };
     $('#r-method').addEventListener('change', function (e) {
@@ -143,8 +200,7 @@
     var validate = function (n) {
       var ok = true;
       if (n === 1) {
-        var link = $('#r-link').value.trim();
-        ok = showError('r-link', !/^https?:\/\/\S+\.\S+/.test(link)) && ok;
+        $$('[data-login]', form).forEach(function (i) { if (!i.dataset.optional) ok = showError(i.id, !i.value.trim()) && ok; });
         ok = showError('r-details', !$('#r-details').value.trim()) && ok;
       }
       if (n === 2) ok = showError('r-contact', !$('#r-contact').value.trim()) && ok;
@@ -155,13 +211,12 @@
 
     var summary = function () {
       var svc = serviceSel.options[serviceSel.selectedIndex];
-      var rows = [
-        ['Service', serviceSel.value ? svc.text : 'Not specified'],
-        ['Type', $('input[name="type"]:checked', form).value],
-        ['Link', $('#r-link').value.trim()],
-        ['Details', $('#r-details').value.trim()],
-        ['Contact', $('#r-method').value + ': ' + $('#r-contact').value.trim()]
-      ];
+      var rows = [['Service', serviceSel.value && serviceSel.value !== 'other' ? svc.text : (query.get('item') || 'Something else')]];
+      $$('[data-login]', form).forEach(function (i) {
+        if (i.value.trim()) rows.push([i.dataset.login, i.dataset.secret ? 'Entered (hidden)' : i.value.trim()]);
+      });
+      rows.push(['Note', $('#r-details').value.trim()]);
+      rows.push(['Contact', $('#r-method').value + ': ' + $('#r-contact').value.trim()]);
       var dl = $('#summary');
       dl.innerHTML = '';
       rows.forEach(function (r) {
@@ -194,10 +249,13 @@
       e.preventDefault();
       if (step !== 3) { if (validate(step)) show(step + 1); return; }
       if (!validate(3)) return;
-      // TODO: replace with a real submission when the backend exists.
+      // TODO: send to the backend over HTTPS only. Encrypt the login at rest,
+      // limit who can read it, and delete it once the payment is complete.
+      // In demo mode nothing leaves the page, and the login is never saved.
       var ref = 'PC-' + String(Math.floor(1000 + Math.random() * 9000));
       var svc = serviceSel.value ? serviceSel.options[serviceSel.selectedIndex].text : '';
       store.set('paychi:last', { ref: ref, what: [svc, $('#r-details').value.trim()].filter(Boolean).join(' · ') });
+      $$('[data-login]', form).forEach(function (i) { i.value = ''; });
       form.hidden = true;
       $('.wizard-steps').hidden = true;
       $('#w-ref').textContent = ref;

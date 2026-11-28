@@ -48,6 +48,17 @@ There's no backend yet. With `DEMO = true` in `build.mjs`, every page shows a de
 - Don't promise sanctions bypass or universal availability.
 - Service logos come from [svgl](https://svgl.app) and sit on neutral white surfaces. Anything without a logo shows a letter tile.
 
+## Account logins
+
+The request form and the dashboard ask for the sign-in fields each platform's own login screen uses (for example Steam account name and password, or just an email for services that sign in with an emailed code). They are defined once in `LOGINS` in `src/data.mjs`; field names are translated in `site/assets/dashboard-i18n.js` (`lg_*` keys).
+
+Before going live:
+
+- Send requests over HTTPS only.
+- Encrypt logins at rest, limit who can read them, and delete them once the payment is done.
+- Never log them.
+- In demo mode nothing is sent, passwords are never written to browser storage, and the dashboard keeps only the account name.
+
 ## Logos
 
 `npm run logos` downloads the logos listed in `scripts/sync-logos.mjs` into `site/assets/logos/` and writes `src/logos.json`; run `npm run build` afterwards. It uses the svgl API and falls back to svgl's GitHub repository. Behind a proxy on Node 22, prefix it with `NODE_USE_ENV_PROXY=1`. To add a logo, add `key: 'svgl title'` to the map in that script; a key equal to a service slug in `src/data.mjs` is used for that service everywhere.

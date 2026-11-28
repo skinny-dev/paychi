@@ -35,6 +35,9 @@
     search: svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'),
     arrow: svg('M19 12H5M11 6l-6 6 6 6'),
     card: svg('M3 6h18v12H3zM3 10h18M7 15h3'),
+    lock: svg('M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3'),
+    shield: svg('M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4'),
+    eye: svg('M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'),
     gift: svg('M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s2.5 1 5 1c2.5 0 5 1 5-1s-3.5-2-5 1z')
   };
   var brandMark = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.200a4.6 4.6 0 0 1 0 9.200H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -99,7 +102,7 @@
   function rel(days) { return new Intl.RelativeTimeFormat(lang().locale, { numeric: 'auto' }).format(days, 'day'); }
   function service(slug) { return P.services.filter(function (s) { return s.slug === slug; })[0]; }
   function host(link) { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
-  function reqName(r) { var s = service(r.service); return s ? s.name : (host(r.link) || t('type_' + r.type)); }
+  function reqName(r) { var s = service(r.service); return s ? s.name : (host(r.link) || (r.details || '').split(/\n| · /)[0] || t('f_service_other')); }
   function monoOf(name) { return esc((name || '?').trim().charAt(0).toUpperCase()); }
   // App icon for a service: its svgl logo when one is known, otherwise its first letter.
   function logoFor(name, slug) {
@@ -253,17 +256,33 @@
     });
     return out + (cur ? '</optgroup>' : '');
   }
+  // Sign-in fields follow each platform's own login screen (P.logins, built
+  // from src/data.mjs). Passwords are never saved; only the account name is.
+  function loginKey(slug, account) {
+    var L = P.logins || {};
+    if (account && L[account]) return account;
+    return L[slug] ? slug : 'other';
+  }
+  function loginBox(slug, account) {
+    var def = (P.logins || {})[loginKey(slug, account)] || { fields: [] };
+    var title = def.fields.length ? (def.name ? t('lg_title', { name: def.name }) : t('lg_title_any')) : t('lg_none');
+    var html = '<div class="login-head">' + ic.lock + '<h3>' + esc(title) + '</h3></div>';
+    def.fields.forEach(function (f, i) {
+      var pw = f[1] === 'password', name = 'lg_' + i;
+      var input = '<input name="' + name + '" type="' + (pw ? 'password' : f[1] === 'email' ? 'email' : 'text') + '" dir="ltr" autocomplete="' + (pw ? 'new-password' : 'off') + '" autocapitalize="off" spellcheck="false" data-login="' + esc(f[0]) + '"' + (f[2] ? '' : ' data-required="1"') + (pw ? ' data-secret="1"' : '') + '>';
+      if (pw) input = '<span class="pw-field">' + input + '<button type="button" class="pw-toggle" data-action="toggle-pw" aria-pressed="false" aria-label="' + esc(t('show_pw')) + '">' + ic.eye + '</button></span>';
+      html += field(t('lg_' + f[0]), input, !!f[2], 'f_required');
+    });
+    if (def.note) html += '<p class="fine">' + esc(t('lg_' + def.note)) + '</p>';
+    if (def.fields.length) html += '<p class="login-safety">' + ic.shield + '<span>' + esc(t('lg_safety')) + '</span></p>';
+    return html;
+  }
   function requestDialog(pre) {
     pre = pre || {};
-    var svc = service(pre.service), game = svc && GAME_CATS.indexOf(svc.category) > -1;
-    var type = pre.type || (game ? 'purchase' : 'link');
     openDialog(t('new_request'), '<form class="dlg" style="padding:0" data-form="request" novalidate>' +
-      '<fieldset class="field"><legend>' + esc(t('f_type')) + '</legend><div class="seg">' + ['link', 'invoice', 'purchase'].map(function (v) { return '<label><input type="radio" name="type" value="' + v + '"' + (v === type ? ' checked' : '') + '><span>' + esc(t('type_' + v)) + '</span></label>'; }).join('') + '</div></fieldset>' +
-      field(t('f_link'), '<input name="link" type="url" inputmode="url" dir="ltr" placeholder="https://" value="' + esc(pre.link || '') + '">', false, 'f_link_err') +
       field(t('f_service'), '<select name="service">' + serviceOptions(pre.service) + '</select>') +
-      '<div class="grid-2" data-game' + (game ? '' : ' hidden') + '>' + field(t('f_game'), '<input name="game" type="text">', true) + field(t('f_player'), '<input name="player" type="text" dir="ltr">', true) + '</div>' +
-      field(t('f_region'), '<input name="region" type="text">', true) +
-      field(t('f_details'), '<textarea name="details" placeholder="' + esc(t('f_details_ph')) + '">' + esc(pre.details || '') + '</textarea>', true) +
+      '<div class="login-box" data-login-box aria-live="polite">' + loginBox(pre.service, pre.account) + '</div>' +
+      field(t('f_note'), '<textarea name="details" placeholder="' + esc(t('f_details_ph')) + '">' + esc(pre.details || '') + '</textarea>', false, 'f_note_err') +
       '<input type="hidden" name="sub" value="' + esc(pre.sub || '') + '">' +
       '<p class="fine">' + esc(t('accept_note')) + ' ' + esc(t('availability')) + '</p>' +
       '<div class="dlg-actions"><button type="button" class="btn text" data-action="close-dlg">' + esc(t('cancel')) + '</button><button class="btn">' + esc(t('submit')) + '</button></div></form>');
@@ -282,9 +301,10 @@
     if (r.status === 'quote') actions = '<button class="btn outlined" data-action="decline-quote" data-ref="' + esc(r.ref) + '">' + esc(t('decline')) + '</button><button class="btn" data-action="accept-quote" data-ref="' + esc(r.ref) + '">' + esc(t('accept')) + '</button>';
     openDialog(reqName(r), '<div>' + statusChip(r.status) + '</div>' +
       (r.quote && r.status !== 'closed' ? '<div class="quote-box"><span>' + esc(t('d_quote')) + '</span><b>' + esc(money(r.quote.amount, r.quote.cur)) + '</b></div>' : '') +
-      '<dl class="kv"><dt>' + esc(t('d_ref')) + '</dt><dd class="ltr">' + esc(r.ref) + '</dd><dt>' + esc(t('d_type')) + '</dt><dd>' + esc(t('type_' + r.type)) + '</dd><dt>' + esc(t('d_created')) + '</dt><dd>' + esc(date(r.created)) + '</dd>' +
-      '<dt>' + esc(t('f_link')) + '</dt><dd class="ltr">' + (safe ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.link) + '</a>' : esc(r.link)) + '</dd>' +
-      (r.details ? '<dt>' + esc(t('f_details')) + '</dt><dd>' + esc(r.details) + '</dd>' : '') + '</dl>' + timeline +
+      '<dl class="kv"><dt>' + esc(t('d_ref')) + '</dt><dd class="ltr">' + esc(r.ref) + '</dd>' + (r.type ? '<dt>' + esc(t('d_type')) + '</dt><dd>' + esc(t('type_' + r.type)) + '</dd>' : '') + '<dt>' + esc(t('d_created')) + '</dt><dd>' + esc(date(r.created)) + '</dd>' +
+      (r.account ? '<dt>' + esc(t('d_account')) + '</dt><dd class="ltr">' + esc(r.account) + '</dd>' : '') +
+      (r.link ? '<dt>' + esc(t('f_link')) + '</dt><dd class="ltr">' + (safe ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.link) + '</a>' : esc(r.link)) + '</dd>' : '') +
+      (r.details ? '<dt>' + esc(t('f_note').split(/[:：]/)[0]) + '</dt><dd>' + esc(r.details) + '</dd>' : '') + '</dl>' + timeline +
       (r.status === 'quote' ? '<p class="fine">' + esc(t('accept_note')) + '</p>' : r.status === 'accepted' && P.demo ? '<p class="fine">' + esc(t('accepted_note')) + '</p>' : '') +
       '<div class="dlg-actions">' + actions + '</div>');
   }
@@ -353,6 +373,12 @@
     'set-lang': function (el) { state.lang = el.dataset.lang; ui.menu = false; commit(); $('.lang-btn').focus(); },
     theme: function () { state.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; commit(); },
     'close-dlg': function () { dlg.close(); },
+    'toggle-pw': function (el) {
+      var input = el.parentNode.querySelector('input'), show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      el.setAttribute('aria-pressed', String(show));
+      el.setAttribute('aria-label', t(show ? 'hide_pw' : 'show_pw'));
+    },
     'new-request': function (el) { requestDialog({ service: el.dataset.service }); },
     'open-request': function (el) { requestDetail(el.dataset.ref); },
     'filter-req': function (el) { ui.reqFilter = el.dataset.f; render(); },
@@ -379,14 +405,17 @@
     return bad;
   }
   var forms = {
-    quick: function (f) { requestDialog({ link: f.link.value.trim() }); },
+    quick: function (f) { requestDialog({ details: f.link.value.trim() }); },
     request: function (f) {
-      var link = f.link.value.trim();
-      if (invalid(f.link, !/^https?:\/\/\S+\.\S+/i.test(link))) { f.link.focus(); return; }
-      var extra = [[t('f_game'), f.game.value], [t('f_player'), f.player.value], [t('f_region'), f.region.value]]
-        .filter(function (x) { return x[1].trim(); }).map(function (x) { return x[0] + ': ' + x[1].trim(); });
-      // TODO: send the request to the backend and use the reference it returns.
-      var r = { ref: 'PC-' + (state.seq++), type: f.type.value, service: f.service.value, link: link, details: [f.details.value.trim()].concat(extra).filter(Boolean).join(' · '), status: 'received', created: Date.now() };
+      var bad = Array.prototype.filter.call(f.querySelectorAll('[data-required]'), function (i) { return invalid(i, !i.value.trim()); });
+      if (invalid(f.details, !f.details.value.trim())) bad.push(f.details);
+      if (bad.length) { bad[0].focus(); return; }
+      var account = '';
+      Array.prototype.forEach.call(f.querySelectorAll('[data-login]:not([data-secret])'), function (i) { if (!account && i.value.trim()) account = i.value.trim(); });
+      // TODO: send the request, including the login, to the backend over HTTPS
+      // and use the reference it returns. Only the account name is kept here.
+      var r = { ref: 'PC-' + (state.seq++), service: f.service.value, account: account, details: f.details.value.trim(), status: 'received', created: Date.now() };
+      Array.prototype.forEach.call(f.querySelectorAll('[data-login]'), function (i) { i.value = ''; });
       state.requests.unshift(r);
       log('submitted', reqName(r), { ref: r.ref });
       var s = findSub(f.sub.value); if (s) s.pendingRef = r.ref;
@@ -420,8 +449,7 @@
   document.addEventListener('change', function (e) {
     var el = e.target, key = el.dataset.set;
     if (el.name === 'service' && el.form) {
-      var svc = service(el.value);
-      var game = el.form.querySelector('[data-game]'); if (game) game.hidden = !(svc && GAME_CATS.indexOf(svc.category) > -1);
+      var box = el.form.querySelector('[data-login-box]'); if (box) box.innerHTML = loginBox(el.value);
       var custom = el.form.querySelector('[data-custom]'); if (custom) custom.hidden = !!svc;
     }
     if (!key) return;

@@ -1,7 +1,7 @@
 // Builds the static site into ./site from the templates below and src/data.mjs.
 // Run: node build.mjs
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { categories, services, faq } from './src/data.mjs';
+import { categories, services, faq, LOGINS, LOGIN_TEXT } from './src/data.mjs';
 
 // Service logos synced from svgl.app by scripts/sync-logos.mjs (npm run logos).
 // Anything without a logo falls back to a letter tile.
@@ -26,6 +26,9 @@ const icon = {
   send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l7 2.5L12.5 21z M10 13.5L21 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12h-17z M4 6.5l8 6.5 8-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M8.5 9h7 M8.5 13h7 M8.5 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -80,7 +83,7 @@ ${body}
     <div class="container footer-grid">
       <div class="footer-brand">
         <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandMark}<span>Paychi</span></a>
-        <p>We review payment links, invoices, and purchase links and pay them on your behalf.</p>
+        <p>Tell us what to pay and how to sign in. We review it, quote it, and pay on your behalf.</p>
         <a class="btn btn-primary btn-sm" href="${base}request.html">Submit a request</a>
       </div>
       <nav class="footer-col" aria-label="Services">
@@ -123,7 +126,7 @@ function serviceCard(s, base = '') {
 }
 
 const steps = [
-  ['Request', 'Send us a payment link, an invoice, or a link to the item you want, with any details we need.'],
+  ['Request', 'Choose the service, share the login for your account, and add a note on what to pay for.'],
   ['Review', 'Our team checks the request and whether we’re able to complete it for your location and the service.'],
   ['Quote', 'We send you a quote for that specific request. Nothing is charged, and you can decline.'],
   ['Payment', 'If you accept, you pay the quoted amount and we complete the payment with the service on your behalf.'],
@@ -137,7 +140,7 @@ const ctaBand = (base = '') => `
       <div class="container">
         <div class="cta-band">
           <div>
-            <h2>Have a link you need paid?</h2>
+            <h2>Have something you need paid?</h2>
             <p>Send it to us for review. Submitting a request doesn’t commit you to paying.</p>
           </div>
           <div class="cta-actions">
@@ -183,7 +186,7 @@ const ORBIT = [
   { name: 'Discord Nitro', logo: 'discord', color: '#4f46e5', glyph: 'D', keys: 'discord' },
   { name: 'Canva', logo: 'canva', color: '#0e7490', keys: 'design' },
 ];
-const orbitHref = o => `request.html?item=${encodeURIComponent(o.name)}${o.slug ? '#' + o.slug : ''}`;
+const orbitHref = o => `request.html?item=${encodeURIComponent(o.name)}${o.logo ? '&account=' + o.logo : ''}${o.slug ? '#' + o.slug : ''}`;
 const TILT = [-4, 3, -2, 5, -3, 2, 4, -5];
 const orbitTile = (o, i, hidden = false) => `<a class="orbit-tile${LOGOS[o.logo] ? ' has-logo' : ''}" data-name="${o.name}" style="--c:${o.color};--tilt:${TILT[i % 8]}deg" href="${orbitHref(o)}"${hidden ? ' tabindex="-1" aria-hidden="true"' : ''}><span class="orbit-glyph" aria-hidden="true">${logoImg(o.logo) || o.glyph || o.name[0]}</span><span class="orbit-name">${o.name}</span></a>`;
 // Each row repeats its tiles once so the scroll loops seamlessly; the copy is hidden from assistive tech.
@@ -196,6 +199,7 @@ pages['index.html'] = layout({
   body: `
     <section class="orbit-hero" id="orbit-hero">
       <nav aria-label="Popular services" class="orbit">
+        <span class="orbit-scan" aria-hidden="true"></span>
         <ul class="orbit-ring" style="--n:${ORBIT.length}">
           ${ORBIT.map((o, i) => `<li style="--i:${i};--d:${[0, 18, -10, 26, 4, -16, 14, -4][i % 8]}px"><span class="orbit-spin">${orbitTile(o, i)}</span></li>`).join('\n          ')}
         </ul>
@@ -218,8 +222,25 @@ pages['index.html'] = layout({
           <span role="img" aria-label="WhatsApp" title="WhatsApp" style="background:#1fa855">${icon.chat}</span>
           <span role="img" aria-label="Email" title="Email" style="background:#0b57d0">${icon.mail}</span>
         </p>
+        <ul class="hero-trust">
+          <li>${icon.person}Reviewed by a person</li>
+          <li>${icon.receipt}Quote before you pay</li>
+          <li>${icon.shield}No charge until you accept</li>
+        </ul>
       </div>
       ${marquee(ORBIT.slice(8), 8, true)}
+      <div class="hero-status s1" aria-hidden="true">
+        <div class="hs-top">${logoImg('spotify')}<div><b>Spotify Premium</b><span>Individual · 1 month</span></div></div>
+        <div class="hs-steps"><i></i><i></i><i></i><i></i></div>
+        <div class="hs-row"><span>Payment</span><span class="hs-badge ok">${icon.check}Completed</span></div>
+        <p class="hs-example">Example</p>
+      </div>
+      <div class="hero-status s2" aria-hidden="true">
+        <div class="hs-top">${logoImg('chatgpt')}<div><b>ChatGPT Plus</b><span>1 month</span></div></div>
+        <div class="hs-steps"><i></i><i></i><i></i><i class="off"></i></div>
+        <div class="hs-row"><span>Quote</span><span class="hs-badge wait">Ready to review</span></div>
+        <p class="hs-example">Example</p>
+      </div>
       <div class="hero-foot">
         <p class="note">${icon.info}${AVAILABILITY}</p>
         <p class="hero-also">Also <a href="request.html?type=invoice">Invoices</a><a href="request.html#gift-cards">Gift cards</a><a href="request.html#in-game">In-game items</a><a href="request.html">Any payment link</a></p>
@@ -257,12 +278,12 @@ pages['index.html'] = layout({
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">What to send</p>
-          <h2>Three kinds of links</h2>
+          <h2>Three things, and we do the rest</h2>
         </div>
         <div class="grid-3">
-          <article class="card feature"><span class="icon-tile">${icon.link}</span><h3>Payment link</h3><p>A checkout or payment page generated by the service you want to pay.</p></article>
-          <article class="card feature"><span class="icon-tile">${icon.invoice}</span><h3>Invoice</h3><p>An invoice issued to you that needs to be paid internationally.</p></article>
-          <article class="card feature"><span class="icon-tile">${icon.cart}</span><h3>Purchase link</h3><p>A link to a product, plan, gift card, or in-game item you want bought for you.</p></article>
+          <article class="card feature"><span class="icon-tile">${icon.globe}</span><h3>The service</h3><p>Spotify, ChatGPT, Steam, a game, or anything else you need paid.</p></article>
+          <article class="card feature"><span class="icon-tile">${icon.lock}</span><h3>Your login</h3><p>The details you use to sign in to that service, so we can pay on your account.</p></article>
+          <article class="card feature"><span class="icon-tile">${icon.note}</span><h3>A note</h3><p>What to pay for: the plan, amount, region, or anything else that helps.</p></article>
         </div>
       </div>
     </section>
@@ -332,7 +353,7 @@ pages['services.html'] = layout({
           <span class="icon-tile">${icon.link}</span>
           <div>
             <h3>Don’t see what you need?</h3>
-            <p>Send us the link anyway. We’ll review it and tell you whether it’s something we can do.</p>
+            <p>Tell us what it is anyway. We’ll review it and let you know whether we can do it.</p>
           </div>
           <a class="btn btn-primary" href="request.html">Submit a request</a>
         </div>
@@ -419,7 +440,7 @@ pages['how-it-works.html'] = layout({
     <section class="page-hero">
       <div class="container">
         <p class="eyebrow">How it works</p>
-        <h1>From link to completed payment</h1>
+        <h1>From request to completed payment</h1>
         <p class="lead">Every request goes through the same four steps. A person reviews it, you see a quote, and nothing is paid until you accept.</p>
       </div>
     </section>
@@ -427,10 +448,10 @@ pages['how-it-works.html'] = layout({
       <div class="container narrow">
         <ol class="process">
           ${[
-            ['Request', 'You send us what you want paid.', ['A payment link, invoice, or purchase link', 'Details like the plan, amount, region, or account', 'How we can contact you'], ['Receives the request and gives it a reference number']],
-            ['Review', 'We check the request before anything else happens.', ['Answer any questions we send you'], ['Checks the link, item, and price shown by the service', 'Checks whether we can complete it for your location and the service', 'Asks you if anything is unclear']],
+            ['Request', 'You send us what you want paid.', ['Which service to pay', 'The login for your account on it', 'A note on what to pay for', 'How we can contact you'], ['Receives the request and gives it a reference number']],
+            ['Review', 'We check the request before anything else happens.', ['Answer any questions we send you'], ['Checks the plan, item, and price shown by the service', 'Checks whether we can complete it for your location and the service', 'Asks you if anything is unclear']],
             ['Quote', 'You see what this request will cost before paying.', ['Read the quote', 'Accept it, or decline with no charge'], ['Sends a quote specific to your request']],
-            ['Payment', 'Once you pay, we complete the purchase.', ['Pay the quoted amount using an option we offer you'], ['Confirms your payment', 'Pays the service on your behalf', 'Sends you the confirmation, code, or instructions']],
+            ['Payment', 'Once you pay, we complete the purchase.', ['Pay the quoted amount using an option we offer you', 'Send any verification code the service asks for'], ['Confirms your payment', 'Signs in and pays the service on your behalf', 'Sends you the confirmation, code, or instructions']],
           ].map(([t, lede, you, us], i) => `<li class="process-step">
             <span class="step-num">${i + 1}</span>
             <div class="process-body">
@@ -488,7 +509,7 @@ const serviceOptions = services.map(s => `<option value="${s.slug}">${s.name}</o
 
 pages['request.html'] = layout({
   title: 'Submit a request — Paychi',
-  description: 'Send Paychi a payment link, invoice, or purchase link for review.',
+  description: 'Tell Paychi which service to pay, how to sign in, and what to pay for.',
   pageClass: 'page-request',
   body: `
     <section class="page-hero">
@@ -518,21 +539,14 @@ pages['request.html'] = layout({
                   <option value="other">Something else</option>
                 </select>
               </div>
-              <div class="field">
-                <label for="r-type">What are you sending?</label>
-                <div class="seg" role="radiogroup" id="r-type">
-                  <label><input type="radio" name="type" value="Payment link" checked><span>Payment link</span></label>
-                  <label><input type="radio" name="type" value="Invoice"><span>Invoice</span></label>
-                  <label><input type="radio" name="type" value="Purchase link"><span>Purchase link</span></label>
-                </div>
+              <div class="login-box" id="r-login" aria-live="polite">
+                <div class="login-head">${icon.lock}<h2 id="r-login-title">Your account login</h2></div>
+                <div id="r-login-fields"></div>
+                <p class="hint" id="r-login-note"></p>
+                <p class="login-safety">${icon.shield}<span>${LOGIN_TEXT.safety}</span></p>
               </div>
               <div class="field">
-                <label for="r-link">Link</label>
-                <input id="r-link" name="link" type="url" placeholder="https://" required>
-                <p class="field-error" data-error-for="r-link">Enter a link starting with https://</p>
-              </div>
-              <div class="field">
-                <label for="r-details">What should we pay for?</label>
+                <label for="r-details">Note: what should we pay for?</label>
                 <textarea id="r-details" name="details" rows="4" placeholder="e.g. Spotify Premium Individual, 1 month" required></textarea>
                 <p class="hint">Include the plan, amount, region, or anything else we need to know.</p>
                 <p class="field-error" data-error-for="r-details">Tell us what you want paid.</p>
@@ -565,7 +579,7 @@ pages['request.html'] = layout({
               <dl class="summary" id="summary"></dl>
               <label class="check">
                 <input type="checkbox" id="r-agree" required>
-                <span>I understand that Paychi will review this request first, that I only pay if I accept the quote, and that availability depends on location, service, and applicable requirements.</span>
+                <span>I’m sharing the login for my own account so Paychi can complete this payment. I understand Paychi reviews the request first, that I only pay if I accept the quote, and that availability depends on location, service, and applicable requirements.</span>
               </label>
               <p class="field-error" data-error-for="r-agree">Please confirm to continue.</p>
             </fieldset>
@@ -593,7 +607,8 @@ pages['request.html'] = layout({
           </div>
         </div>
       </div>
-    </section>`,
+    </section>
+    <script>window.PAYCHI_LOGINS = ${JSON.stringify({ logins: LOGINS, text: LOGIN_TEXT })};</script>`,
 });
 
 pages['track.html'] = layout({
@@ -683,7 +698,7 @@ pages['dashboard.html'] = `<!doctype html>
   <dialog id="dlg"></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
-  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())} };</script>
+  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())}, logins: ${JSON.stringify(LOGINS)} };</script>
   <script src="assets/dashboard-i18n.js"></script>
   <script src="assets/dashboard.js"></script>
 </body>
