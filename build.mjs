@@ -22,7 +22,7 @@ const icon = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
-const brandMark = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#2563EB"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const brandMark = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /* ---------- shared pieces ---------- */
 const nav = [
@@ -46,7 +46,7 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   <meta name="description" content="${description}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="${base}assets/styles.css">
 </head>
 <body class="${pageClass}">
@@ -142,42 +142,56 @@ const faqItem = ([q, a]) => `<details><summary>${q}</summary><p>${a}</p></detail
 /* ---------- pages ---------- */
 const pages = {};
 
+// Landing page. The hero's primary action is pasting a link; the chips and
+// cards below it start a request for the most common subscriptions and payments.
+const TONES = ['#0b57d0', '#146c2e', '#8430ce', '#b3261e', '#006a6a', '#8f4e00', '#3c4043'];
+const toneOf = s => TONES[services.indexOf(s) % TONES.length];
+const startPass = s => `<a class="pass" style="--tone:${toneOf(s)}" href="request.html#${s.slug}">
+            <span class="pass-top">${mono(s)}<span><span class="pass-name">${s.name}</span><small>${categories.find(c => c.id === s.category).name}</small></span></span>
+            <span class="pass-bottom"><span>${s.tagline}</span><span class="pass-go">Start ${icon.arrow}</span></span>
+          </a>`;
+
 pages['index.html'] = layout({
-  title: 'Paychi — We review and pay international links for you',
-  description: `Send Paychi a payment link, invoice, or purchase link. We review it, send you a quote, and pay on your behalf once you accept. ${AVAILABILITY}`,
+  title: 'Paychi — Paste a link and we pay it for you',
+  description: `Paste a payment link, invoice, or purchase link. Paychi reviews it, sends you a quote, and pays on your behalf once you accept. ${AVAILABILITY}`,
+  pageClass: 'page-home',
   body: `
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow">Assisted international payments</p>
-          <h1>Send us the link. We review it, quote it, and pay it for you.</h1>
-          <p class="lead">If paying international services is difficult where you live, submit a payment link, invoice, or purchase link. A person on our team checks it, sends you a quote, and completes the payment once you accept.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="request.html">Submit a request</a>
-            <a class="btn btn-secondary" href="how-it-works.html">See how it works</a>
-          </div>
-          <p class="note">${icon.info}${AVAILABILITY}</p>
+    <section class="lp-hero">
+      <div class="container">
+        <div class="lp-hero-box">
+          <h1>Paste the link. We pay it for you.</h1>
+          <p class="lead">Subscriptions, invoices, gift cards, and in-game purchases from international services. A person reviews your link, you get a quote, and nothing is charged until you accept.</p>
+          <form class="paybar" id="quick-pay" action="request.html" novalidate>
+            ${icon.link}
+            <input id="q-link" name="link" type="url" inputmode="url" autocomplete="off" aria-label="Link to pay" aria-describedby="q-error" placeholder="Paste a payment, invoice, or product link">
+            <button class="btn btn-primary" type="submit">Pay this link</button>
+          </form>
+          <p class="paybar-error" id="q-error" role="alert" hidden>Paste a full link starting with http:// or https://</p>
+          <p class="lp-or" id="popular-label">Or start with a popular one</p>
+          <ul class="lp-chips" aria-labelledby="popular-label">
+            ${services.filter(s => s.slug !== 'gift-cards').map(s => `<li><a class="lp-chip" style="--tone:${toneOf(s)}" href="request.html#${s.slug}">${mono(s)}${s.name}</a></li>`).join('\n            ')}
+            <li><a class="lp-chip" href="request.html?type=invoice">${icon.invoice}Pay an invoice</a></li>
+          </ul>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="request-card">
-            <div class="rc-head"><span class="rc-title">Your request</span><span class="badge badge-blue">Quote ready</span></div>
-            <div class="rc-field">${icon.link}<span>https://store.example.com/checkout/…</span></div>
-            <ol class="rc-steps">
-              <li class="done"><span class="dot"></span>Request received</li>
-              <li class="done"><span class="dot"></span>Reviewed by our team</li>
-              <li class="current"><span class="dot"></span>Quote sent to you</li>
-              <li><span class="dot"></span>Payment completed</li>
-            </ol>
-            <div class="rc-quote">
-              <div><span class="rc-label">Quote</span><span class="rc-value">Shown before you pay</span></div>
-              <span class="btn btn-primary btn-sm rc-btn">Review quote</span>
-            </div>
-          </div>
-        </div>
+        <p class="note">${icon.info}${AVAILABILITY}</p>
       </div>
     </section>
 
     <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Popular requests</p>
+          <h2>What people ask us to pay</h2>
+          <p class="section-lead">Pick one to start a request. Whether a specific request is possible is confirmed during review.</p>
+        </div>
+        <div class="pass-grid">
+          ${services.map(startPass).join('\n          ')}
+        </div>
+        <p class="center-link"><a class="btn btn-secondary" href="services.html">See all services</a></p>
+      </div>
+    </section>
+
+    <section class="section section-alt">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">How it works</p>
@@ -189,25 +203,11 @@ pages['index.html'] = layout({
       </div>
     </section>
 
-    <section class="section section-alt">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Services</p>
-          <h2>Common requests</h2>
-          <p class="section-lead">Examples of what people ask us to pay for. Whether a specific request is possible is confirmed during review.</p>
-        </div>
-        <div class="service-grid">
-          ${services.slice(0, 6).map(s => serviceCard(s)).join('\n          ')}
-        </div>
-        <p class="center-link"><a class="btn btn-secondary" href="services.html">See all services</a></p>
-      </div>
-    </section>
-
     <section class="section">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">What to send</p>
-          <h2>Three kinds of requests</h2>
+          <h2>Three kinds of links</h2>
         </div>
         <div class="grid-3">
           <article class="card feature"><span class="icon-tile">${icon.link}</span><h3>Payment link</h3><p>A checkout or payment page generated by the service you want to pay.</p></article>
@@ -218,6 +218,31 @@ pages['index.html'] = layout({
     </section>
 
     <section class="section section-alt">
+      <div class="container lp-dash">
+        <div>
+          <p class="eyebrow">Dashboard</p>
+          <h2>Every request and subscription in one place</h2>
+          <ul class="check-list">
+            <li>${icon.check}<span>Follow each request from received to paid, and accept or decline quotes.</span></li>
+            <li>${icon.check}<span>Keep your subscriptions together and see which renewals are coming up.</span></li>
+            <li>${icon.check}<span>Ask us to renew a subscription when it’s due.</span></li>
+          </ul>
+          <a class="btn btn-primary" href="dashboard.html">Open the dashboard</a>
+          <p class="lp-langs">Available in English, <span lang="fa">فارسی</span>, <span lang="ar">العربية</span>, Türkçe, and Русский.</p>
+        </div>
+        <div class="lp-mock" aria-hidden="true">
+          <div class="lp-mock-stats"><div><b>2</b>Open requests</div><div><b>4</b>Active subscriptions</div></div>
+          <div class="lp-mock-row"><span class="mono">I</span><div><strong>Quote ready</strong>In-game purchases · PC-4821</div><span class="badge">Review quote</span></div>
+          <div class="pass-grid">
+            <div class="pass" style="--tone:${TONES[0]}"><span class="pass-top"><span class="mono">S</span><span><span class="pass-name">Spotify Premium</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 5 days</span></span></div>
+            <div class="pass" style="--tone:${TONES[1]}"><span class="pass-top"><span class="mono">C</span><span><span class="pass-name">Claude</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 12 days</span></span></div>
+          </div>
+          <p class="lp-mock-label">Example</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
       <div class="container narrow">
         <div class="section-head">
           <p class="eyebrow">FAQ</p>

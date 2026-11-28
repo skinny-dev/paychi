@@ -19,6 +19,31 @@
     });
   }
 
+  /* Landing page: paste a link, then continue in the request form with it filled in */
+  var HOSTS = { 'spotify.com': 'spotify', 'music.apple.com': 'apple-music', 'chatgpt.com': 'chatgpt', 'openai.com': 'chatgpt', 'claude.ai': 'claude', 'claude.com': 'claude', 'anthropic.com': 'claude', 'cursor.com': 'cursor', 'google.com': 'google', 'steampowered.com': 'steam', 'steamcommunity.com': 'steam' };
+  var guessService = function (link) {
+    var h; try { h = new URL(link).hostname; } catch (e) { return ''; }
+    for (var k in HOSTS) if (h === k || h.slice(-k.length - 1) === '.' + k) return HOSTS[k];
+    return '';
+  };
+  var quick = $('#quick-pay');
+  if (quick) {
+    var qLink = $('#q-link'), qErr = $('#q-error');
+    quick.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var link = qLink.value.trim();
+      if (!link) { location.href = 'request.html'; return; }
+      if (link.indexOf('.') > 0 && !/^[a-z][a-z0-9+.-]*:/i.test(link)) link = 'https://' + link;
+      var bad = !/^https?:\/\/\S+\.\S+/i.test(link);
+      qErr.hidden = !bad;
+      qLink.setAttribute('aria-invalid', String(bad));
+      if (bad) { qLink.focus(); return; }
+      var svc = guessService(link);
+      location.href = 'request.html?link=' + encodeURIComponent(link) + (svc ? '#' + svc : '');
+    });
+    qLink.addEventListener('input', function () { qErr.hidden = true; qLink.removeAttribute('aria-invalid'); });
+  }
+
   /* Services filter */
   var grid = $('#service-grid');
   if (grid) {
@@ -44,6 +69,9 @@
     var serviceSel = $('#r-service');
 
     if (hash() && serviceSel.querySelector('option[value="' + hash() + '"]')) serviceSel.value = hash();
+    var query = new URLSearchParams(location.search);
+    if (query.get('link')) $('#r-link').value = query.get('link');
+    if (query.get('type') === 'invoice') $('input[name="type"][value="Invoice"]', form).checked = true;
 
     var contactLabels = { Email: ['Email address', 'you@example.com'], Telegram: ['Telegram username', '@username'], WhatsApp: ['WhatsApp number', '+00 000 000 0000'] };
     $('#r-method').addEventListener('change', function (e) {

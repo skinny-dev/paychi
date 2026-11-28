@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Paychi — We review and pay international links for you</title>
-  <meta name="description" content="Send Paychi a payment link, invoice, or purchase link. We review it, send you a quote, and pay on your behalf once you accept. Availability depends on your location, the service, and applicable requirements.">
+  <title>Paychi — Paste a link and we pay it for you</title>
+  <meta name="description" content="Paste a payment link, invoice, or purchase link. Paychi reviews it, sends you a quote, and pays on your behalf once you accept. Availability depends on your location, the service, and applicable requirements.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/styles.css">
 </head>
-<body class="">
+<body class="page-home">
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="demo-bar">Demo site: requests and tracking aren’t connected yet, so nothing you enter is sent.</div>
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#2563EB"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
+      <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
       <nav class="nav" id="site-nav" aria-label="Main"><a href="services.html">Services</a><a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a><a href="track.html">Track a request</a><a href="dashboard.html">Dashboard</a>
         <a class="btn btn-primary btn-sm nav-cta-mobile" href="request.html">Submit a request</a>
       </nav>
@@ -26,38 +26,84 @@
 
   <main id="main">
 
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow">Assisted international payments</p>
-          <h1>Send us the link. We review it, quote it, and pay it for you.</h1>
-          <p class="lead">If paying international services is difficult where you live, submit a payment link, invoice, or purchase link. A person on our team checks it, sends you a quote, and completes the payment once you accept.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="request.html">Submit a request</a>
-            <a class="btn btn-secondary" href="how-it-works.html">See how it works</a>
-          </div>
-          <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Availability depends on your location, the service, and applicable requirements.</p>
+    <section class="lp-hero">
+      <div class="container">
+        <div class="lp-hero-box">
+          <h1>Paste the link. We pay it for you.</h1>
+          <p class="lead">Subscriptions, invoices, gift cards, and in-game purchases from international services. A person reviews your link, you get a quote, and nothing is charged until you accept.</p>
+          <form class="paybar" id="quick-pay" action="request.html" novalidate>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <input id="q-link" name="link" type="url" inputmode="url" autocomplete="off" aria-label="Link to pay" aria-describedby="q-error" placeholder="Paste a payment, invoice, or product link">
+            <button class="btn btn-primary" type="submit">Pay this link</button>
+          </form>
+          <p class="paybar-error" id="q-error" role="alert" hidden>Paste a full link starting with http:// or https://</p>
+          <p class="lp-or" id="popular-label">Or start with a popular one</p>
+          <ul class="lp-chips" aria-labelledby="popular-label">
+            <li><a class="lp-chip" style="--tone:#0b57d0" href="request.html#spotify"><span class="mono " aria-hidden="true">S</span>Spotify Premium</a></li>
+            <li><a class="lp-chip" style="--tone:#146c2e" href="request.html#apple-music"><span class="mono " aria-hidden="true">A</span>Apple Music</a></li>
+            <li><a class="lp-chip" style="--tone:#8430ce" href="request.html#chatgpt"><span class="mono " aria-hidden="true">C</span>ChatGPT</a></li>
+            <li><a class="lp-chip" style="--tone:#b3261e" href="request.html#claude"><span class="mono " aria-hidden="true">C</span>Claude & Claude Code</a></li>
+            <li><a class="lp-chip" style="--tone:#006a6a" href="request.html#cursor"><span class="mono " aria-hidden="true">C</span>Cursor</a></li>
+            <li><a class="lp-chip" style="--tone:#8f4e00" href="request.html#google"><span class="mono " aria-hidden="true">G</span>Google</a></li>
+            <li><a class="lp-chip" style="--tone:#3c4043" href="request.html#steam"><span class="mono " aria-hidden="true">S</span>Steam gift cards</a></li>
+            <li><a class="lp-chip" style="--tone:#146c2e" href="request.html#in-game"><span class="mono " aria-hidden="true">+</span>In-game purchases</a></li>
+            <li><a class="lp-chip" href="request.html?type=invoice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5 M10 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Pay an invoice</a></li>
+          </ul>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="request-card">
-            <div class="rc-head"><span class="rc-title">Your request</span><span class="badge badge-blue">Quote ready</span></div>
-            <div class="rc-field"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>https://store.example.com/checkout/…</span></div>
-            <ol class="rc-steps">
-              <li class="done"><span class="dot"></span>Request received</li>
-              <li class="done"><span class="dot"></span>Reviewed by our team</li>
-              <li class="current"><span class="dot"></span>Quote sent to you</li>
-              <li><span class="dot"></span>Payment completed</li>
-            </ol>
-            <div class="rc-quote">
-              <div><span class="rc-label">Quote</span><span class="rc-value">Shown before you pay</span></div>
-              <span class="btn btn-primary btn-sm rc-btn">Review quote</span>
-            </div>
-          </div>
-        </div>
+        <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Availability depends on your location, the service, and applicable requirements.</p>
       </div>
     </section>
 
     <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Popular requests</p>
+          <h2>What people ask us to pay</h2>
+          <p class="section-lead">Pick one to start a request. Whether a specific request is possible is confirmed during review.</p>
+        </div>
+        <div class="pass-grid">
+          <a class="pass" style="--tone:#0b57d0" href="request.html#spotify">
+            <span class="pass-top"><span class="mono " aria-hidden="true">S</span><span><span class="pass-name">Spotify Premium</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>Music and podcast streaming.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#146c2e" href="request.html#apple-music">
+            <span class="pass-top"><span class="mono " aria-hidden="true">A</span><span><span class="pass-name">Apple Music</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>Music streaming from Apple.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#8430ce" href="request.html#chatgpt">
+            <span class="pass-top"><span class="mono " aria-hidden="true">C</span><span><span class="pass-name">ChatGPT</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>AI assistant subscription plans.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#b3261e" href="request.html#claude">
+            <span class="pass-top"><span class="mono " aria-hidden="true">C</span><span><span class="pass-name">Claude & Claude Code</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>AI assistant and coding tool plans.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#006a6a" href="request.html#cursor">
+            <span class="pass-top"><span class="mono " aria-hidden="true">C</span><span><span class="pass-name">Cursor</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>AI code editor subscriptions.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#8f4e00" href="request.html#google">
+            <span class="pass-top"><span class="mono " aria-hidden="true">G</span><span><span class="pass-name">Google</span><small>Subscriptions</small></span></span>
+            <span class="pass-bottom"><span>Google subscriptions and purchases.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#3c4043" href="request.html#steam">
+            <span class="pass-top"><span class="mono " aria-hidden="true">S</span><span><span class="pass-name">Steam gift cards</span><small>Gift cards</small></span></span>
+            <span class="pass-bottom"><span>Wallet credit for Steam.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#0b57d0" href="request.html#gift-cards">
+            <span class="pass-top"><span class="mono " aria-hidden="true">+</span><span><span class="pass-name">Other gift cards</span><small>Gift cards</small></span></span>
+            <span class="pass-bottom"><span>Gift cards for other stores and platforms.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+          <a class="pass" style="--tone:#146c2e" href="request.html#in-game">
+            <span class="pass-top"><span class="mono " aria-hidden="true">+</span><span><span class="pass-name">In-game purchases</span><small>In-game purchases</small></span></span>
+            <span class="pass-bottom"><span>Currency, items, and passes inside games.</span><span class="pass-go">Start <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
+          </a>
+        </div>
+        <p class="center-link"><a class="btn btn-secondary" href="services.html">See all services</a></p>
+      </div>
+    </section>
+
+    <section class="section section-alt">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">How it works</p>
@@ -74,60 +120,11 @@
       </div>
     </section>
 
-    <section class="section section-alt">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow">Services</p>
-          <h2>Common requests</h2>
-          <p class="section-lead">Examples of what people ask us to pay for. Whether a specific request is possible is confirmed during review.</p>
-        </div>
-        <div class="service-grid">
-          <a class="card service-card" href="services/spotify.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">S</span><span class="tag">Subscriptions</span></div>
-          <h3>Spotify Premium</h3>
-          <p>Music and podcast streaming.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-          <a class="card service-card" href="services/apple-music.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">A</span><span class="tag">Subscriptions</span></div>
-          <h3>Apple Music</h3>
-          <p>Music streaming from Apple.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-          <a class="card service-card" href="services/chatgpt.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">C</span><span class="tag">Subscriptions</span></div>
-          <h3>ChatGPT</h3>
-          <p>AI assistant subscription plans.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-          <a class="card service-card" href="services/claude.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">C</span><span class="tag">Subscriptions</span></div>
-          <h3>Claude & Claude Code</h3>
-          <p>AI assistant and coding tool plans.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-          <a class="card service-card" href="services/cursor.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">C</span><span class="tag">Subscriptions</span></div>
-          <h3>Cursor</h3>
-          <p>AI code editor subscriptions.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-          <a class="card service-card" href="services/google.html" data-category="subscriptions">
-          <div class="service-card-top"><span class="mono mono-lg" aria-hidden="true">G</span><span class="tag">Subscriptions</span></div>
-          <h3>Google</h3>
-          <p>Google subscriptions and purchases.</p>
-          <span class="card-link">View details <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </a>
-        </div>
-        <p class="center-link"><a class="btn btn-secondary" href="services.html">See all services</a></p>
-      </div>
-    </section>
-
     <section class="section">
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">What to send</p>
-          <h2>Three kinds of requests</h2>
+          <h2>Three kinds of links</h2>
         </div>
         <div class="grid-3">
           <article class="card feature"><span class="icon-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><h3>Payment link</h3><p>A checkout or payment page generated by the service you want to pay.</p></article>
@@ -138,6 +135,31 @@
     </section>
 
     <section class="section section-alt">
+      <div class="container lp-dash">
+        <div>
+          <p class="eyebrow">Dashboard</p>
+          <h2>Every request and subscription in one place</h2>
+          <ul class="check-list">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Follow each request from received to paid, and accept or decline quotes.</span></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Keep your subscriptions together and see which renewals are coming up.</span></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ask us to renew a subscription when it’s due.</span></li>
+          </ul>
+          <a class="btn btn-primary" href="dashboard.html">Open the dashboard</a>
+          <p class="lp-langs">Available in English, <span lang="fa">فارسی</span>, <span lang="ar">العربية</span>, Türkçe, and Русский.</p>
+        </div>
+        <div class="lp-mock" aria-hidden="true">
+          <div class="lp-mock-stats"><div><b>2</b>Open requests</div><div><b>4</b>Active subscriptions</div></div>
+          <div class="lp-mock-row"><span class="mono">I</span><div><strong>Quote ready</strong>In-game purchases · PC-4821</div><span class="badge">Review quote</span></div>
+          <div class="pass-grid">
+            <div class="pass" style="--tone:#0b57d0"><span class="pass-top"><span class="mono">S</span><span><span class="pass-name">Spotify Premium</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 5 days</span></span></div>
+            <div class="pass" style="--tone:#146c2e"><span class="pass-top"><span class="mono">C</span><span><span class="pass-name">Claude</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 12 days</span></span></div>
+          </div>
+          <p class="lp-mock-label">Example</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
       <div class="container narrow">
         <div class="section-head">
           <p class="eyebrow">FAQ</p>
@@ -171,7 +193,7 @@
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#2563EB"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
+        <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
         <p>We review payment links, invoices, and purchase links and pay them on your behalf.</p>
         <a class="btn btn-primary btn-sm" href="request.html">Submit a request</a>
       </div>
