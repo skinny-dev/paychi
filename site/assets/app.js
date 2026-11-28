@@ -19,29 +19,79 @@
     });
   }
 
-  /* Landing page: paste a link, then continue in the request form with it filled in */
-  var HOSTS = { 'spotify.com': 'spotify', 'music.apple.com': 'apple-music', 'chatgpt.com': 'chatgpt', 'openai.com': 'chatgpt', 'claude.ai': 'claude', 'claude.com': 'claude', 'anthropic.com': 'claude', 'cursor.com': 'cursor', 'google.com': 'google', 'steampowered.com': 'steam', 'steamcommunity.com': 'steam' };
+  /* Landing page hero: one box to search a service or paste a link */
+  var HOSTS = { 'spotify.com': 'spotify', 'music.apple.com': 'apple-music', 'chatgpt.com': 'chatgpt', 'openai.com': 'chatgpt', 'claude.ai': 'claude', 'claude.com': 'claude', 'anthropic.com': 'claude', 'cursor.com': 'cursor', 'google.com': 'google', 'youtube.com': 'google', 'steampowered.com': 'steam', 'steamcommunity.com': 'steam' };
   var guessService = function (link) {
     var h; try { h = new URL(link).hostname; } catch (e) { return ''; }
     for (var k in HOSTS) if (h === k || h.slice(-k.length - 1) === '.' + k) return HOSTS[k];
     return '';
   };
-  var quick = $('#quick-pay');
-  if (quick) {
-    var qLink = $('#q-link'), qErr = $('#q-error');
-    quick.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var link = qLink.value.trim();
-      if (!link) { location.href = 'request.html'; return; }
-      if (link.indexOf('.') > 0 && !/^[a-z][a-z0-9+.-]*:/i.test(link)) link = 'https://' + link;
-      var bad = !/^https?:\/\/\S+\.\S+/i.test(link);
-      qErr.hidden = !bad;
-      qLink.setAttribute('aria-invalid', String(bad));
-      if (bad) { qLink.focus(); return; }
-      var svc = guessService(link);
-      location.href = 'request.html?link=' + encodeURIComponent(link) + (svc ? '#' + svc : '');
+  var looksLikeLink = function (q) { return /^https?:\/\//i.test(q) || /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q); };
+  var toLink = function (q) { return /^[a-z][a-z0-9+.-]*:/i.test(q) ? q : 'https://' + q; };
+  var hs = $('#hero-search');
+  if (hs) {
+    var hero = $('#orbit-hero'), input = $('#hs-input'), list = $('#hs-list'), btn = $('#hs-btn'), err = $('#hs-error');
+    var popular = window.PAYCHI_POPULAR || [], tiles = $$('.orbit-tile'), options = [], active = -1;
+    var linkIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var plusIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    var linkHref = function (q) { var l = toLink(q), s = guessService(l); return 'request.html?link=' + encodeURIComponent(l) + (s ? '#' + s : ''); };
+    var matches = function (q) {
+      q = q.toLowerCase();
+      return popular.filter(function (p) { return (p.name + ' ' + p.keys).toLowerCase().indexOf(q) > -1; });
+    };
+    var setActive = function (i) {
+      active = i;
+      $$('li', list).forEach(function (li, j) { li.setAttribute('aria-selected', String(j === i)); if (j === i) li.scrollIntoView({ block: 'nearest' }); });
+      if (i > -1) input.setAttribute('aria-activedescendant', 'hs-opt-' + i); else input.removeAttribute('aria-activedescendant');
+    };
+    var close = function () { list.hidden = true; input.setAttribute('aria-expanded', 'false'); setActive(-1); };
+    var update = function () {
+      var q = input.value.trim(), isLink = looksLikeLink(q), found = q && !isLink ? matches(q) : [];
+      err.hidden = true; input.removeAttribute('aria-invalid');
+      hero.classList.toggle('is-searching', !!q && !isLink);
+      tiles.forEach(function (t) { t.classList.toggle('is-match', found.some(function (p) { return p.name === t.dataset.name; })); });
+      btn.textContent = isLink ? 'Pay this link' : 'Start';
+      options = [];
+      if (isLink) options.push({ label: 'Pay this link', sub: q, href: linkHref(q), icon: linkIcon, color: '#0b57d0' });
+      else if (q) {
+        found.slice(0, 6).forEach(function (p) { options.push({ label: p.name, sub: 'Start a request', href: p.href, glyph: p.glyph, color: p.color }); });
+        options.push({ label: 'Request “' + q + '”', sub: 'Not listed', href: 'request.html?item=' + encodeURIComponent(q), icon: plusIcon, color: '#444746' });
+      }
+      list.innerHTML = '';
+      options.forEach(function (o, i) {
+        var li = document.createElement('li');
+        li.id = 'hs-opt-' + i; li.setAttribute('role', 'option');
+        var ic = document.createElement('span'); ic.className = 'sg-icon'; ic.style.setProperty('--c', o.color);
+        if (o.icon) ic.innerHTML = o.icon; else ic.textContent = o.glyph;
+        var tx = document.createElement('span'); tx.className = 'sg-text'; tx.textContent = o.label;
+        var sm = document.createElement('small'); sm.textContent = o.sub;
+        li.appendChild(ic); li.appendChild(tx); li.appendChild(sm);
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); location.href = o.href; });
+        list.appendChild(li);
+      });
+      list.hidden = !options.length;
+      input.setAttribute('aria-expanded', String(!!options.length));
+      setActive(options.length && (isLink || found.length) ? 0 : -1);
+    };
+    input.addEventListener('input', update);
+    input.addEventListener('focus', function () { if (input.value.trim()) update(); });
+    input.addEventListener('blur', function () { setTimeout(close, 100); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (list.hidden) { update(); return; }
+        e.preventDefault();
+        var n = options.length; if (!n) return;
+        setActive(((active + (e.key === 'ArrowDown' ? 1 : -1)) % n + n) % n);
+      } else if (e.key === 'Escape') { close(); }
     });
-    qLink.addEventListener('input', function () { qErr.hidden = true; qLink.removeAttribute('aria-invalid'); });
+    hs.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var q = input.value.trim();
+      if (!q) { input.focus(); return; }
+      if (active > -1 && options[active]) { location.href = options[active].href; return; }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(q) && !/^https?:\/\/\S+\.\S+/i.test(q)) { err.hidden = false; input.setAttribute('aria-invalid', 'true'); return; }
+      location.href = 'request.html?item=' + encodeURIComponent(q);
+    });
   }
 
   /* Services filter */
@@ -71,6 +121,7 @@
     if (hash() && serviceSel.querySelector('option[value="' + hash() + '"]')) serviceSel.value = hash();
     var query = new URLSearchParams(location.search);
     if (query.get('link')) $('#r-link').value = query.get('link');
+    if (query.get('item')) $('#r-details').value = query.get('item');
     if (query.get('type') === 'invoice') $('input[name="type"][value="Invoice"]', form).checked = true;
 
     var contactLabels = { Email: ['Email address', 'you@example.com'], Telegram: ['Telegram username', '@username'], WhatsApp: ['WhatsApp number', '+00 000 000 0000'] };

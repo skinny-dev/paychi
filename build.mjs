@@ -17,6 +17,10 @@ const icon = {
   shield: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   receipt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18 M12 3c2.5 2.7 3.6 5.7 3.6 9s-1.1 6.3-3.6 9c-2.5-2.7-3.6-5.7-3.6-9S9.5 5.7 12 3z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l7 2.5L12.5 21z M10 13.5L21 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.4 12.7L3.5 20.5l4.4-1.1A8.5 8.5 0 1 0 12 3.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12h-17z M4 6.5l8 6.5 8-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -142,8 +146,8 @@ const faqItem = ([q, a]) => `<details><summary>${q}</summary><p>${a}</p></detail
 /* ---------- pages ---------- */
 const pages = {};
 
-// Landing page. The hero's primary action is pasting a link; the chips and
-// cards below it start a request for the most common subscriptions and payments.
+// Landing page. The hero's primary action is the search box: search a service
+// or paste a link. Orbiting tiles and the cards below start common requests.
 const TONES = ['#0b57d0', '#146c2e', '#8430ce', '#b3261e', '#006a6a', '#8f4e00', '#3c4043'];
 const toneOf = s => TONES[services.indexOf(s) % TONES.length];
 const startPass = s => `<a class="pass" style="--tone:${toneOf(s)}" href="request.html#${s.slug}">
@@ -151,31 +155,70 @@ const startPass = s => `<a class="pass" style="--tone:${toneOf(s)}" href="reques
             <span class="pass-bottom"><span>${s.tagline}</span><span class="pass-go">Start ${icon.arrow}</span></span>
           </a>`;
 
+// Tiles that orbit the hero search. slug links them to a service page's
+// request form; the rest open the form with "Other" and the name filled in.
+// Letter tiles stand in for logos (see README content rules).
+const ORBIT = [
+  { name: 'Spotify', slug: 'spotify', color: '#15803d', keys: 'music' },
+  { name: 'ChatGPT', slug: 'chatgpt', color: '#0f766e', keys: 'openai gpt plus pro ai' },
+  { name: 'Netflix', color: '#a01010', keys: 'movies tv streaming' },
+  { name: 'Claude', slug: 'claude', color: '#c2410c', keys: 'anthropic claude code ai' },
+  { name: 'PlayStation', slug: 'gift-cards', color: '#1e40af', glyph: 'PS', keys: 'psn playstation plus gift card' },
+  { name: 'YouTube Premium', slug: 'google', color: '#b91c1c', glyph: 'Y', keys: 'youtube music google' },
+  { name: 'Cursor', slug: 'cursor', color: '#262626', keys: 'code editor ai' },
+  { name: 'Steam', slug: 'steam', color: '#1b3a5c', keys: 'valve wallet gift card games' },
+  { name: 'Apple Music', slug: 'apple-music', color: '#be123c', glyph: 'A', keys: 'itunes apple' },
+  { name: 'Midjourney', color: '#3730a3', keys: 'ai images' },
+  { name: 'Xbox', slug: 'gift-cards', color: '#166534', glyph: 'X', keys: 'game pass microsoft gift card' },
+  { name: 'Google One', slug: 'google', color: '#1d4ed8', glyph: 'G', keys: 'storage drive google play' },
+  { name: 'Fortnite', slug: 'in-game', color: '#6d28d9', glyph: 'V', keys: 'v-bucks in-game epic' },
+  { name: 'GitHub Copilot', color: '#24292f', glyph: 'GH', keys: 'github code ai' },
+  { name: 'Discord Nitro', color: '#4f46e5', glyph: 'D', keys: 'discord' },
+  { name: 'Canva', color: '#0e7490', keys: 'design' },
+];
+const orbitHref = o => `request.html?item=${encodeURIComponent(o.name)}${o.slug ? '#' + o.slug : ''}`;
+const TILT = [-4, 3, -2, 5, -3, 2, 4, -5];
+const orbitTile = (o, i, hidden = false) => `<a class="orbit-tile" data-name="${o.name}" style="--c:${o.color};--tilt:${TILT[i % 8]}deg" href="${orbitHref(o)}"${hidden ? ' tabindex="-1" aria-hidden="true"' : ''}><span class="orbit-glyph" aria-hidden="true">${o.glyph || o.name[0]}</span><span class="orbit-name">${o.name}</span></a>`;
+// Each row repeats its tiles once so the scroll loops seamlessly; the copy is hidden from assistive tech.
+const marquee = (items, offset, rev) => `<div class="marquee${rev ? ' rev' : ''}"><ul class="marquee-track">${[0, 1].map(copy => items.map((o, i) => `<li>${orbitTile(o, i + offset, copy === 1)}</li>`).join('')).join('')}</ul></div>`;
+
 pages['index.html'] = layout({
   title: 'Paychi — Paste a link and we pay it for you',
   description: `Paste a payment link, invoice, or purchase link. Paychi reviews it, sends you a quote, and pays on your behalf once you accept. ${AVAILABILITY}`,
   pageClass: 'page-home',
   body: `
-    <section class="lp-hero">
-      <div class="container">
-        <div class="lp-hero-box">
-          <h1>Paste the link. We pay it for you.</h1>
-          <p class="lead">Subscriptions, invoices, gift cards, and in-game purchases from international services. A person reviews your link, you get a quote, and nothing is charged until you accept.</p>
-          <form class="paybar" id="quick-pay" action="request.html" novalidate>
-            ${icon.link}
-            <input id="q-link" name="link" type="url" inputmode="url" autocomplete="off" aria-label="Link to pay" aria-describedby="q-error" placeholder="Paste a payment, invoice, or product link">
-            <button class="btn btn-primary" type="submit">Pay this link</button>
-          </form>
-          <p class="paybar-error" id="q-error" role="alert" hidden>Paste a full link starting with http:// or https://</p>
-          <p class="lp-or" id="popular-label">Or start with a popular one</p>
-          <ul class="lp-chips" aria-labelledby="popular-label">
-            ${services.filter(s => s.slug !== 'gift-cards').map(s => `<li><a class="lp-chip" style="--tone:${toneOf(s)}" href="request.html#${s.slug}">${mono(s)}${s.name}</a></li>`).join('\n            ')}
-            <li><a class="lp-chip" href="request.html?type=invoice">${icon.invoice}Pay an invoice</a></li>
-          </ul>
-        </div>
+    <section class="orbit-hero" id="orbit-hero">
+      <nav aria-label="Popular services" class="orbit">
+        <ul class="orbit-ring" style="--n:${ORBIT.length}">
+          ${ORBIT.map((o, i) => `<li style="--i:${i};--d:${[0, 18, -10, 26, 4, -16, 14, -4][i % 8]}px"><span class="orbit-spin">${orbitTile(o, i)}</span></li>`).join('\n          ')}
+        </ul>
+      </nav>
+      ${marquee(ORBIT.slice(0, 8), 0, false)}
+      <div class="orbit-center">
+        <h1>Your subscriptions,<br>paid for you</h1>
+        <form class="hero-search" id="hero-search" action="request.html" role="search" novalidate>
+          <div class="hero-search-bar">
+            ${icon.search}
+            <input id="hs-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Search a service or paste a link"
+              role="combobox" aria-label="Search a service or paste a link" aria-autocomplete="list" aria-expanded="false" aria-controls="hs-list" aria-describedby="hs-error">
+            <button class="btn btn-primary" type="submit" id="hs-btn">Start</button>
+          </div>
+          <ul class="hero-suggest" id="hs-list" role="listbox" aria-label="Suggestions" hidden></ul>
+          <p class="hero-error" id="hs-error" role="alert" hidden>That doesn’t look like a full link. Paste one starting with http:// or https://</p>
+        </form>
+        <p class="hero-chat">We reply on
+          <span role="img" aria-label="Telegram" title="Telegram" style="background:#229ed9">${icon.send}</span>
+          <span role="img" aria-label="WhatsApp" title="WhatsApp" style="background:#1fa855">${icon.chat}</span>
+          <span role="img" aria-label="Email" title="Email" style="background:#0b57d0">${icon.mail}</span>
+        </p>
+      </div>
+      ${marquee(ORBIT.slice(8), 8, true)}
+      <div class="hero-foot">
         <p class="note">${icon.info}${AVAILABILITY}</p>
+        <p class="hero-also">Also <a href="request.html?type=invoice">Invoices</a><a href="request.html#gift-cards">Gift cards</a><a href="request.html#in-game">In-game items</a><a href="request.html">Any payment link</a></p>
       </div>
     </section>
+    <script>window.PAYCHI_POPULAR = ${JSON.stringify(ORBIT.map(o => ({ name: o.name, color: o.color, glyph: o.glyph || o.name[0], href: orbitHref(o), keys: o.keys || '' })))};</script>
 
     <section class="section">
       <div class="container">
