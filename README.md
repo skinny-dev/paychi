@@ -13,6 +13,7 @@ Static website for Paychi: users submit a payment link, invoice, or purchase lin
 | FAQ | `site/faq.html` |
 | Submit a request (3-step form) | `site/request.html` |
 | Track a request | `site/track.html` |
+| Dashboard (requests, subscriptions, games, activity, settings) | `site/dashboard.html` |
 
 ## Editing
 
@@ -27,6 +28,14 @@ npm run build   # or: node build.mjs
 ```
 
 Then open `site/index.html` in a browser, or serve the `site/` folder with any static host.
+
+## Dashboard
+
+`site/dashboard.html` is a client-rendered app in a Material-style design, separate from the marketing pages:
+
+- `site/assets/dashboard.js` holds the views and actions, `dashboard.css` the light and dark tokens
+- `site/assets/dashboard-i18n.js` holds every string. Languages: English, Persian, Arabic (both right-to-left), Turkish, Russian. To add one, add a block there and an entry to `LANGS` in `dashboard.js`; missing keys fall back to English
+- All data is sample data kept in the browser's `localStorage`. New requests stay at "Received" because nothing reviews them. Backend hooks are marked `TODO`
 
 ## Demo mode
 

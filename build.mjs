@@ -30,6 +30,7 @@ const nav = [
   ['how-it-works.html', 'How it works', 'how'],
   ['faq.html', 'FAQ', 'faq'],
   ['track.html', 'Track a request', 'track'],
+  ['dashboard.html', 'Dashboard', 'dashboard'],
 ];
 
 function layout({ title, description, active = '', base = '', body, pageClass = '' }) {
@@ -83,6 +84,7 @@ ${body}
         <a href="${base}faq.html">FAQ</a>
         <a href="${base}track.html">Track a request</a>
         <a href="${base}request.html">Submit a request</a>
+        <a href="${base}dashboard.html">Dashboard</a>
       </nav>
     </div>
     <div class="container footer-legal">
@@ -574,6 +576,33 @@ pages['track.html'] = layout({
       </div>
     </section>`,
 });
+
+// The dashboard is a client-rendered app with its own shell and stylesheet
+// (site/assets/dashboard.*). Its text lives in dashboard-i18n.js.
+pages['dashboard.html'] = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Paychi</title>
+  <meta name="description" content="Manage your Paychi requests, subscriptions, and game purchases.">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Vazirmatn:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/dashboard.css">
+</head>
+<body>
+  <div id="app"></div>
+  <dialog id="dlg"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
+  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))} };</script>
+  <script src="assets/dashboard-i18n.js"></script>
+  <script src="assets/dashboard.js"></script>
+</body>
+</html>
+`;
 
 /* ---------- write ---------- */
 mkdirSync('site/services', { recursive: true });

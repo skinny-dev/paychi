@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Paychi</title>
+  <meta name="description" content="Manage your Paychi requests, subscriptions, and game purchases.">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Vazirmatn:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/dashboard.css">
+</head>
+<body>
+  <div id="app"></div>
+  <dialog id="dlg"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
+  <script>window.PAYCHI = { demo: true, services: [{"slug":"spotify","name":"Spotify Premium","category":"subscriptions"},{"slug":"apple-music","name":"Apple Music","category":"subscriptions"},{"slug":"chatgpt","name":"ChatGPT","category":"subscriptions"},{"slug":"claude","name":"Claude & Claude Code","category":"subscriptions"},{"slug":"cursor","name":"Cursor","category":"subscriptions"},{"slug":"google","name":"Google","category":"subscriptions"},{"slug":"steam","name":"Steam gift cards","category":"gift-cards"},{"slug":"gift-cards","name":"Other gift cards","category":"gift-cards"},{"slug":"in-game","name":"In-game purchases","category":"in-game"}] };</script>
+  <script src="assets/dashboard-i18n.js"></script>
+  <script src="assets/dashboard.js"></script>
+</body>
+</html>
