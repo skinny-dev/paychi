@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Submit a request — Paychi</title>
-  <meta name="description" content="Tell Paychi which service to pay, how to sign in, and what to pay for.">
+  <meta name="description" content="Choose a service we’ve paid for before, or send us a payment link. We review it and send a quote before anything is charged.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
@@ -54,43 +54,93 @@
 
   <main id="main">
 
-    <section class="page-hero">
-      <div class="container narrow">
+    <section class="req-hero">
+      <div class="container">
         <p class="eyebrow">Submit a request</p>
-        <h1>Tell us what you need paid</h1>
-        <p class="lead">We’ll review it and reply with a quote. Submitting a request doesn’t commit you to paying.</p>
+        <h1>What do you need paid?</h1>
+        <p class="lead">Pick a service we’ve paid for before, or paste a link. We review it and send you a quote. Nothing is charged until you accept.</p>
       </div>
     </section>
     <section class="section section-tight">
-      <div class="container narrow">
+      <div class="container req-layout">
         <div class="card wizard" id="wizard">
           <ol class="wizard-steps" aria-label="Progress">
-            <li class="is-current" data-step-label="1"><span>1</span>Details</li>
+            <li class="is-current" data-step-label="1"><span>1</span>Request</li>
             <li data-step-label="2"><span>2</span>Contact</li>
             <li data-step-label="3"><span>3</span>Review</li>
           </ol>
 
           <form id="request-form" novalidate>
             <fieldset class="wizard-panel" data-step="1">
-              <legend class="sr-only">Request details</legend>
-              <div class="field">
-                <label for="r-service">Service</label>
-                <select id="r-service" name="service">
-                  <option value="">Choose a service</option>
-                  <option value="spotify">Spotify Premium</option><option value="apple-music">Apple Music</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude & Claude Code</option><option value="cursor">Cursor</option><option value="google">Google</option><option value="steam">Steam gift cards</option><option value="gift-cards">Other gift cards</option><option value="in-game">In-game purchases</option>
-                  <option value="other">Something else</option>
-                </select>
+              <legend class="sr-only">Request</legend>
+              <div class="mode-tabs" role="tablist" aria-label="Request type">
+                <button type="button" role="tab" class="mode-tab" id="tab-service" aria-controls="mode-service" aria-selected="true" data-mode="service"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span><b>A service</b><small>One we’ve paid for before</small></span></button>
+                <button type="button" role="tab" class="mode-tab" id="tab-link" aria-controls="mode-link" aria-selected="false" data-mode="link" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><b>A link</b><small>Payment, invoice, or checkout</small></span></button>
               </div>
-              <div class="login-box" id="r-login" aria-live="polite">
-                <div class="login-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><h2 id="r-login-title">Your account login</h2></div>
-                <div id="r-login-fields"></div>
-                <p class="hint" id="r-login-note"></p>
-                <p class="login-safety"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span>We use your login only to complete this payment, and we never ask for card details. Change your password once we confirm it’s done.</span></p>
+
+              <div class="mode-panel" id="mode-service" role="tabpanel" aria-labelledby="tab-service">
+                <div class="svc-head">
+                  <label class="svc-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><input id="svc-q" type="search" placeholder="Search services" aria-label="Search services" autocomplete="off"></label>
+                </div>
+                <div class="svc-recent" id="svc-recent-wrap" hidden>
+                  <p class="svc-group">Requested before</p>
+                  <div class="svc-chips" id="svc-recent"></div>
+                </div>
+                <fieldset class="svc-picker" id="svc-picker">
+                  <legend class="sr-only">Service</legend>
+                  <p class="svc-group" data-group="subs">Subscriptions</p>
+                  <div class="svc-grid" data-group="subs">
+                    <label class="svc-tile" data-name="spotify premium"><input type="radio" name="svc" value="spotify"><span class="svc-logo"><img src="assets/logos/spotify.svg" alt="" loading="lazy"></span><span class="svc-name">Spotify Premium</span></label>
+                    <label class="svc-tile" data-name="apple music"><input type="radio" name="svc" value="apple-music"><span class="svc-logo"><img src="assets/logos/apple-music.svg" alt="" loading="lazy"></span><span class="svc-name">Apple Music</span></label>
+                    <label class="svc-tile" data-name="chatgpt"><input type="radio" name="svc" value="chatgpt"><span class="svc-logo"><img src="assets/logos/chatgpt.svg" alt="" loading="lazy"></span><span class="svc-name">ChatGPT</span></label>
+                    <label class="svc-tile" data-name="claude & claude code"><input type="radio" name="svc" value="claude"><span class="svc-logo"><img src="assets/logos/claude.svg" alt="" loading="lazy"></span><span class="svc-name">Claude & Claude Code</span></label>
+                    <label class="svc-tile" data-name="cursor"><input type="radio" name="svc" value="cursor"><span class="svc-logo"><img src="assets/logos/cursor.svg" alt="" loading="lazy"></span><span class="svc-name">Cursor</span></label>
+                    <label class="svc-tile" data-name="google"><input type="radio" name="svc" value="google"><span class="svc-logo"><img src="assets/logos/google.svg" alt="" loading="lazy"></span><span class="svc-name">Google</span></label>
+                    <label class="svc-tile" data-name="netflix"><input type="radio" name="svc" value="netflix"><span class="svc-logo"><img src="assets/logos/netflix.svg" alt="" loading="lazy"></span><span class="svc-name">Netflix</span></label>
+                    <label class="svc-tile" data-name="youtube premium"><input type="radio" name="svc" value="youtube"><span class="svc-logo"><img src="assets/logos/youtube.svg" alt="" loading="lazy"></span><span class="svc-name">YouTube Premium</span></label>
+                    <label class="svc-tile" data-name="midjourney"><input type="radio" name="svc" value="midjourney"><span class="svc-logo"><img src="assets/logos/midjourney.svg" alt="" loading="lazy"></span><span class="svc-name">Midjourney</span></label>
+                    <label class="svc-tile" data-name="github copilot"><input type="radio" name="svc" value="github-copilot"><span class="svc-logo"><img src="assets/logos/github-copilot.svg" alt="" loading="lazy"></span><span class="svc-name">GitHub Copilot</span></label>
+                    <label class="svc-tile" data-name="discord nitro"><input type="radio" name="svc" value="discord"><span class="svc-logo"><img src="assets/logos/discord.svg" alt="" loading="lazy"></span><span class="svc-name">Discord Nitro</span></label>
+                    <label class="svc-tile" data-name="canva"><input type="radio" name="svc" value="canva"><span class="svc-logo"><img src="assets/logos/canva.svg" alt="" loading="lazy"></span><span class="svc-name">Canva</span></label>
+                  </div>
+                  <p class="svc-group" data-group="games">Games and gift cards</p>
+                  <div class="svc-grid" data-group="games">
+                    <label class="svc-tile" data-name="steam gift cards"><input type="radio" name="svc" value="steam"><span class="svc-logo"><img src="assets/logos/steam.svg" alt="" loading="lazy"></span><span class="svc-name">Steam gift cards</span></label>
+                    <label class="svc-tile" data-name="other gift cards"><input type="radio" name="svc" value="gift-cards"><span class="svc-logo"><b>+</b></span><span class="svc-name">Other gift cards</span></label>
+                    <label class="svc-tile" data-name="in-game purchases"><input type="radio" name="svc" value="in-game"><span class="svc-logo"><b>+</b></span><span class="svc-name">In-game purchases</span></label>
+                    <label class="svc-tile" data-name="playstation"><input type="radio" name="svc" value="playstation"><span class="svc-logo"><img src="assets/logos/playstation.svg" alt="" loading="lazy"></span><span class="svc-name">PlayStation</span></label>
+                    <label class="svc-tile" data-name="xbox"><input type="radio" name="svc" value="xbox"><span class="svc-logo"><img src="assets/logos/xbox.svg" alt="" loading="lazy"></span><span class="svc-name">Xbox</span></label>
+                    <label class="svc-tile" data-name="fortnite"><input type="radio" name="svc" value="epic-games"><span class="svc-logo"><img src="assets/logos/epic-games.svg" alt="" loading="lazy"></span><span class="svc-name">Fortnite</span></label>
+                  </div>
+                </fieldset>
+                <p class="svc-empty" id="svc-empty" hidden>We haven’t paid for that one before. <button type="button" class="text-btn" data-mode-switch="link">Send it as a link</button> and we’ll review it.</p>
+                <p class="field-error" id="svc-error" data-error-for="svc-picker">Choose a service, or send a link instead.</p>
+
+                <div class="login-box" id="r-login" aria-live="polite" hidden>
+                  <div class="login-head"><span class="login-logo" id="r-login-logo"></span><h2 id="r-login-title">Your account login</h2><button type="button" class="text-btn" id="r-change">Change</button></div>
+                  <div id="r-login-fields"></div>
+                  <p class="hint" id="r-login-note"></p>
+                  <p class="login-safety"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><span>We use your login only to complete this payment, and we never ask for card details. Change your password once we confirm it’s done.</span></p>
+                </div>
               </div>
-              <div class="field">
-                <label for="r-details">Note: what should we pay for?</label>
-                <textarea id="r-details" name="details" rows="4" placeholder="e.g. Spotify Premium Individual, 1 month" required></textarea>
-                <p class="hint">Include the plan, amount, region, or anything else we need to know.</p>
+
+              <div class="mode-panel" id="mode-link" role="tabpanel" aria-labelledby="tab-link" hidden>
+                <div class="field">
+                  <label for="r-link">Link</label>
+                  <div class="link-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <input id="r-link" name="link" type="url" inputmode="url" dir="ltr" placeholder="https://" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-secondary btn-sm" id="r-paste" hidden>Paste</button>
+                  </div>
+                  <p class="hint" id="r-link-hint">A payment page, invoice, checkout, or product link. It doesn’t have to be a service we’ve done before.</p>
+                  <p class="field-error" data-error-for="r-link">Paste a full link, like https://example.com/checkout</p>
+                </div>
+              </div>
+
+              <div class="field note-field">
+                <label for="r-details"><span id="r-details-label">Note: what should we pay for?</span> <span class="optional" id="r-details-opt" hidden>(optional)</span></label>
+                <textarea id="r-details" name="details" rows="3" placeholder="e.g. Premium Individual, 1 month"></textarea>
+                <p class="hint">The plan, amount, region, or anything else we need to know.</p>
                 <p class="field-error" data-error-for="r-details">Tell us what you want paid.</p>
               </div>
             </fieldset>
@@ -98,21 +148,21 @@
             <fieldset class="wizard-panel" data-step="2" hidden>
               <legend class="sr-only">Contact</legend>
               <div class="field">
-                <label for="r-method">How should we contact you?</label>
-                <select id="r-method" name="method">
-                  <option>Email</option>
-                  <option>Telegram</option>
-                  <option>WhatsApp</option>
-                </select>
+                <span class="field-label" id="r-method-label">How should we contact you?</span>
+                <div class="seg" role="radiogroup" aria-labelledby="r-method-label">
+                  <label><input type="radio" name="method" value="Telegram" checked><span>Telegram</span></label>
+                  <label><input type="radio" name="method" value="WhatsApp"><span>WhatsApp</span></label>
+                  <label><input type="radio" name="method" value="Email"><span>Email</span></label>
+                </div>
               </div>
               <div class="field">
-                <label for="r-contact" id="r-contact-label">Email address</label>
-                <input id="r-contact" name="contact" type="text" placeholder="you@example.com" required>
+                <label for="r-contact" id="r-contact-label">Telegram username</label>
+                <input id="r-contact" name="contact" type="text" dir="ltr" placeholder="@username" required>
                 <p class="field-error" data-error-for="r-contact">Enter how we can reach you.</p>
               </div>
               <div class="field">
                 <label for="r-name">Your name <span class="optional">(optional)</span></label>
-                <input id="r-name" name="name" type="text">
+                <input id="r-name" name="name" type="text" autocomplete="name">
               </div>
             </fieldset>
 
@@ -121,7 +171,7 @@
               <dl class="summary" id="summary"></dl>
               <label class="check">
                 <input type="checkbox" id="r-agree" required>
-                <span>I’m sharing the login for my own account so Paychi can complete this payment. I understand Paychi reviews the request first, that I only pay if I accept the quote, and that availability depends on location, service, and applicable requirements.</span>
+                <span id="r-agree-text"></span>
               </label>
               <p class="field-error" data-error-for="r-agree">Please confirm to continue.</p>
             </fieldset>
@@ -139,7 +189,7 @@
             <p>Your reference is <strong class="ref" id="w-ref"></strong>. Keep it to check on your request.</p>
             <ol class="next-list">
               <li>Our team reviews your request.</li>
-              <li>We contact you if we have questions.</li>
+              <li>We message you if we have questions.</li>
               <li>We send you a quote. You decide whether to go ahead.</li>
             </ol>
             <div class="cta-actions">
@@ -148,9 +198,27 @@
             </div>
           </div>
         </div>
+
+        <aside class="req-aside" aria-label="Your request">
+          <div class="card req-summary">
+            <h2>Your request</h2>
+            <div class="rs-item" id="rs-item"><span class="rs-logo" id="rs-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span><div><b id="rs-title">Nothing chosen yet</b><small id="rs-sub">Pick a service or paste a link</small></div></div>
+            <p class="rs-note" id="rs-note" hidden></p>
+            <p class="rs-contact" id="rs-contact" hidden></p>
+          </div>
+          <div class="card req-next">
+            <h3>What happens next</h3>
+            <ol>
+              <li><b>Review.</b> A person checks your request.</li>
+              <li><b>Quote.</b> You see the price before paying.</li>
+              <li><b>Payment.</b> If you accept, we pay and send you the confirmation.</li>
+            </ol>
+            <p class="note"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Availability depends on your location, the service, and applicable requirements.</p>
+          </div>
+        </aside>
       </div>
     </section>
-    <script>window.PAYCHI_LOGINS = {"logins":{"spotify":{"name":"Spotify","fields":[["email_user","text"],["password","password"]]},"apple-music":{"name":"Apple","fields":[["apple","text"],["password","password"]],"note":"code_device"},"chatgpt":{"name":"ChatGPT","fields":[["email","email"],["password","password"]],"note":"sso"},"claude":{"name":"Claude","fields":[["email","email"]],"note":"code_email"},"cursor":{"name":"Cursor","fields":[["email","email"],["password","password",true]],"note":"code_email_or_pw"},"google":{"name":"Google","fields":[["email_phone","text"],["password","password"]],"note":"code_2fa"},"steam":{"name":"Steam","fields":[["steam","text"],["password","password"]],"note":"code_steam"},"gift-cards":{"fields":[],"note":"no_login"},"in-game":{"fields":[["game","text"],["password","password"],["player","text",true]],"note":"code_2fa"},"netflix":{"name":"Netflix","fields":[["email_phone","text"],["password","password"]]},"playstation":{"name":"PlayStation","fields":[["psn","email"],["password","password"]],"note":"code_2fa"},"xbox":{"name":"Microsoft","fields":[["microsoft","text"],["password","password"]],"note":"code_2fa"},"midjourney":{"name":"Midjourney","fields":[["email","email"]],"note":"sso"},"github-copilot":{"name":"GitHub","fields":[["user_email","text"],["password","password"]],"note":"code_2fa"},"discord":{"name":"Discord","fields":[["email_phone","text"],["password","password"]],"note":"code_2fa"},"canva":{"name":"Canva","fields":[["email","email"]],"note":"code_email"},"epic-games":{"name":"Epic Games","fields":[["email","email"],["password","password"]],"note":"code_2fa"},"invoice":{"fields":[],"note":"invoice"},"other":{"fields":[["email_user","text"],["password","password",true]],"note":"sso"}},"text":{"email_user":"Email or username","email":"Email","email_phone":"Email or phone number","apple":"Apple Account (email or phone number)","steam":"Steam account name","psn":"Sign-in ID (email address)","microsoft":"Microsoft account (email, phone, or Skype)","user_email":"Username or email address","game":"Game account (email or username)","player":"Player ID","password":"Password","code_device":"Apple sends a verification code to your trusted device when we sign in. We’ll message you for it.","code_email":"This service signs in with a code sent to your email. We’ll message you for it when we sign in.","code_email_or_pw":"No password? Leave it empty and we’ll message you for the code the service emails you.","code_2fa":"If the service asks for a verification code, we’ll message you for it.","code_steam":"Steam Guard will ask for a code from your app or email. We’ll message you for it.","sso":"If you sign in with Google, Apple, Microsoft, or Discord, leave the password empty and say so in the note.","no_login":"No account login is needed. We’ll send you the code once it’s bought.","invoice":"No account login is needed. Paste the invoice link or details in the note.","safety":"We use your login only to complete this payment, and we never ask for card details. Change your password once we confirm it’s done."}};</script>
+    <script>window.PAYCHI_REQUEST = {"catalog":[{"id":"spotify","name":"Spotify Premium","logo":"assets/logos/spotify.svg","mono":"S","login":"spotify","group":"subs"},{"id":"apple-music","name":"Apple Music","logo":"assets/logos/apple-music.svg","mono":"A","login":"apple-music","group":"subs"},{"id":"chatgpt","name":"ChatGPT","logo":"assets/logos/chatgpt.svg","mono":"C","login":"chatgpt","group":"subs"},{"id":"claude","name":"Claude & Claude Code","logo":"assets/logos/claude.svg","mono":"C","login":"claude","group":"subs"},{"id":"cursor","name":"Cursor","logo":"assets/logos/cursor.svg","mono":"C","login":"cursor","group":"subs"},{"id":"google","name":"Google","logo":"assets/logos/google.svg","mono":"G","login":"google","group":"subs"},{"id":"steam","name":"Steam gift cards","logo":"assets/logos/steam.svg","mono":"S","login":"steam","group":"games"},{"id":"gift-cards","name":"Other gift cards","logo":"","mono":"+","login":"gift-cards","group":"games"},{"id":"in-game","name":"In-game purchases","logo":"","mono":"+","login":"in-game","group":"games"},{"id":"netflix","name":"Netflix","logo":"assets/logos/netflix.svg","mono":"N","login":"netflix","group":"subs"},{"id":"playstation","name":"PlayStation","logo":"assets/logos/playstation.svg","mono":"PS","login":"playstation","group":"games"},{"id":"youtube","name":"YouTube Premium","logo":"assets/logos/youtube.svg","mono":"Y","login":"google","group":"subs"},{"id":"midjourney","name":"Midjourney","logo":"assets/logos/midjourney.svg","mono":"M","login":"midjourney","group":"subs"},{"id":"xbox","name":"Xbox","logo":"assets/logos/xbox.svg","mono":"X","login":"xbox","group":"games"},{"id":"epic-games","name":"Fortnite","logo":"assets/logos/epic-games.svg","mono":"V","login":"epic-games","group":"games"},{"id":"github-copilot","name":"GitHub Copilot","logo":"assets/logos/github-copilot.svg","mono":"GH","login":"github-copilot","group":"subs"},{"id":"discord","name":"Discord Nitro","logo":"assets/logos/discord.svg","mono":"D","login":"discord","group":"subs"},{"id":"canva","name":"Canva","logo":"assets/logos/canva.svg","mono":"C","login":"canva","group":"subs"}],"logins":{"spotify":{"name":"Spotify","fields":[["email_user","text"],["password","password"]]},"apple-music":{"name":"Apple","fields":[["apple","text"],["password","password"]],"note":"code_device"},"chatgpt":{"name":"ChatGPT","fields":[["email","email"],["password","password"]],"note":"sso"},"claude":{"name":"Claude","fields":[["email","email"]],"note":"code_email"},"cursor":{"name":"Cursor","fields":[["email","email"],["password","password",true]],"note":"code_email_or_pw"},"google":{"name":"Google","fields":[["email_phone","text"],["password","password"]],"note":"code_2fa"},"steam":{"name":"Steam","fields":[["steam","text"],["password","password"]],"note":"code_steam"},"gift-cards":{"fields":[],"note":"no_login"},"in-game":{"fields":[["game","text"],["password","password"],["player","text",true]],"note":"code_2fa"},"netflix":{"name":"Netflix","fields":[["email_phone","text"],["password","password"]]},"playstation":{"name":"PlayStation","fields":[["psn","email"],["password","password"]],"note":"code_2fa"},"xbox":{"name":"Microsoft","fields":[["microsoft","text"],["password","password"]],"note":"code_2fa"},"midjourney":{"name":"Midjourney","fields":[["email","email"]],"note":"sso"},"github-copilot":{"name":"GitHub","fields":[["user_email","text"],["password","password"]],"note":"code_2fa"},"discord":{"name":"Discord","fields":[["email_phone","text"],["password","password"]],"note":"code_2fa"},"canva":{"name":"Canva","fields":[["email","email"]],"note":"code_email"},"epic-games":{"name":"Epic Games","fields":[["email","email"],["password","password"]],"note":"code_2fa"},"invoice":{"fields":[],"note":"invoice"},"other":{"fields":[["email_user","text"],["password","password",true]],"note":"sso"}},"text":{"email_user":"Email or username","email":"Email","email_phone":"Email or phone number","apple":"Apple Account (email or phone number)","steam":"Steam account name","psn":"Sign-in ID (email address)","microsoft":"Microsoft account (email, phone, or Skype)","user_email":"Username or email address","game":"Game account (email or username)","player":"Player ID","password":"Password","code_device":"Apple sends a verification code to your trusted device when we sign in. We’ll message you for it.","code_email":"This service signs in with a code sent to your email. We’ll message you for it when we sign in.","code_email_or_pw":"No password? Leave it empty and we’ll message you for the code the service emails you.","code_2fa":"If the service asks for a verification code, we’ll message you for it.","code_steam":"Steam Guard will ask for a code from your app or email. We’ll message you for it.","sso":"If you sign in with Google, Apple, Microsoft, or Discord, leave the password empty and say so in the note.","no_login":"No account login is needed. We’ll send you the code once it’s bought.","invoice":"No account login is needed. Paste the invoice link or details in the note.","safety":"We use your login only to complete this payment, and we never ask for card details. Change your password once we confirm it’s done."}};</script>
   </main>
 
   <footer class="site-footer">

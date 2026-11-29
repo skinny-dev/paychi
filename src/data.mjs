@@ -83,7 +83,7 @@ export const faq = [
   {
     group: 'General',
     items: [
-      ['What does Paychi do?', 'You tell us which service to pay, the login for your account, and what to pay for. We review it, send you a quote, and if you accept and pay, we sign in and complete the payment on your behalf.'],
+      ['What does Paychi do?', 'You pick a service we’ve paid for before and share the login for it, or send us a payment link. We review it, send you a quote, and if you accept and pay, we complete the payment on your behalf.'],
       ['Who reviews my request?', 'A person on our team. Requests aren’t paid automatically, and we may ask you questions before quoting.'],
       ['Can you pay for any service from any country?', 'No. Availability depends on your location, the service, and applicable requirements. We confirm during review whether we can help, and we decline requests we’re unable to complete.'],
     ],
@@ -91,8 +91,8 @@ export const faq = [
   {
     group: 'Requests',
     items: [
-      ['What should I include in my request?', 'The service, the login for your account on it, and a note on what to pay for: the plan, amount, region, or anything else that helps.'],
-      ['My service isn’t listed. Can I still ask?', 'Yes. The services on this site are common examples. Tell us what it is and we’ll let you know whether we can do it.'],
+      ['What should I include in my request?', 'Either a service from our list with the login for your account on it, or a link to what you want paid. Add a note on the plan, amount, region, or anything else that helps.'],
+      ['My service isn’t listed. Can I still ask?', 'Yes. The services on this site are common examples. Send it as a link and we’ll let you know whether we can do it. Once we’ve done it, it joins our list.'],
       ['How do I check on my request?', 'Use the reference number you get after submitting on the Track a request page. We’ll also contact you if we need anything.'],
     ],
   },

@@ -49,6 +49,15 @@ There's no backend yet. With `DEMO = true` in `build.mjs`, every page shows a de
 - Don't promise sanctions bypass or universal availability.
 - Service logos come from [svgl](https://svgl.app) and sit on neutral white surfaces. Anything without a logo shows a letter tile.
 
+## Request form
+
+A request is one of two things:
+
+- **A service we’ve paid for before.** The customer picks it from the list, enters that platform’s login fields, and adds a note on what to pay for.
+- **A link.** For anything else: a payment page, invoice, or checkout link, with an optional note.
+
+The list is every service in `src/data.mjs` plus the extra landing-page tiles in `ORBIT` (`build.mjs`). When a link request is completed for something new, add it to one of them and rebuild. It then appears as a service. Services a visitor has requested appear first under "Requested before"; only their names are saved in the browser.
+
 ## Team login
 
 The dashboard isn't linked from the public navigation. Team members sign in at `login.html` (the footer links to it as "Team login") with their mobile number and a 6-digit code. Once signed in, their initials appear in the header, and the menu there opens the dashboard or logs them out. `dashboard.html` sends anyone who isn't signed in to the login page.

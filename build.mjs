@@ -167,7 +167,7 @@ function serviceCard(s, base = '') {
 }
 
 const steps = [
-  ['Request', 'Choose the service, share the login for your account, and add a note on what to pay for.'],
+  ['Request', 'Pick a service we’ve paid before and share your login, or send a link. Add a note on what to pay for.'],
   ['Review', 'Our team checks the request and whether we’re able to complete it for your location and the service.'],
   ['Quote', 'We send you a quote for that specific request. Nothing is charged, and you can decline.'],
   ['Payment', 'If you accept, you pay the quoted amount and we complete the payment with the service on your behalf.'],
@@ -306,11 +306,11 @@ pages['index.html'] = layout({
       <div class="container">
         <div class="section-head">
           <p class="eyebrow">What to send</p>
-          <h2>Three things, and we do the rest</h2>
+          <h2>A service or a link, and we do the rest</h2>
         </div>
         <div class="grid-3">
-          <article class="card feature"><span class="icon-tile">${icon.globe}</span><h3>The service</h3><p>Spotify, ChatGPT, Steam, a game, or anything else you need paid.</p></article>
-          <article class="card feature"><span class="icon-tile">${icon.lock}</span><h3>Your login</h3><p>The details you use to sign in to that service, so we can pay on your account.</p></article>
+          <article class="card feature"><span class="icon-tile">${icon.grid}</span><h3>A service we’ve paid before</h3><p>Pick it from the list and share the login for your account, so we can pay on it.</p></article>
+          <article class="card feature"><span class="icon-tile">${icon.link}</span><h3>Or a link</h3><p>Anything else: a payment page, invoice, or checkout link. Once we’ve done it, it joins our services.</p></article>
           <article class="card feature"><span class="icon-tile">${icon.note}</span><h3>A note</h3><p>What to pay for: the plan, amount, region, or anything else that helps.</p></article>
         </div>
       </div>
@@ -451,7 +451,7 @@ pages['how-it-works.html'] = layout({
       <div class="container narrow">
         <ol class="process">
           ${[
-            ['Request', 'You send us what you want paid.', ['Which service to pay', 'The login for your account on it', 'A note on what to pay for', 'How we can contact you'], ['Receives the request and gives it a reference number']],
+            ['Request', 'You send us what you want paid.', ['A service we’ve paid before and the login for it, or a link', 'A note on what to pay for', 'How we can contact you'], ['Receives the request and gives it a reference number']],
             ['Review', 'We check the request before anything else happens.', ['Answer any questions we send you'], ['Checks the plan, item, and price shown by the service', 'Checks whether we can complete it for your location and the service', 'Asks you if anything is unclear']],
             ['Quote', 'You see what this request will cost before paying.', ['Read the quote', 'Accept it, or decline with no charge'], ['Sends a quote specific to your request']],
             ['Payment', 'Once you pay, we complete the purchase.', ['Pay the quoted amount using an option we offer you', 'Send any verification code the service asks for'], ['Confirms your payment', 'Signs in and pays the service on your behalf', 'Sends you the confirmation, code, or instructions']],
@@ -508,50 +508,95 @@ pages['faq.html'] = layout({
 ${ctaBand()}`,
 });
 
-const serviceOptions = services.map(s => `<option value="${s.slug}">${s.name}</option>`).join('');
+// Services we've paid for before: everything on the services pages plus the
+// popular extras from the landing page. A request for anything else comes in
+// as a link; once it's done, add the service to src/data.mjs or to ORBIT.
+const GAME_SLUGS = ['gift-cards', 'in-game'];
+const REQUEST_CATALOG = [
+  ...services.map(s => ({ id: s.slug, name: s.name, logo: LOGOS[s.slug] ? LOGOS[s.slug].light : '', mono: s.mono, login: s.slug, group: GAME_SLUGS.includes(s.category) ? 'games' : 'subs' })),
+  ...ORBIT.filter(o => !(o.slug && o.logo === o.slug) && o.name !== 'Google One').map(o => ({
+    id: o.logo, name: o.name, logo: LOGOS[o.logo] ? LOGOS[o.logo].light : '', mono: o.glyph || o.name[0],
+    login: { youtube: 'google', fortnite: 'epic-games' }[o.logo] || o.logo, group: GAME_SLUGS.includes(o.slug) ? 'games' : 'subs',
+  })),
+];
+const svcTile = c => `<label class="svc-tile" data-name="${c.name.toLowerCase()}"><input type="radio" name="svc" value="${c.id}"><span class="svc-logo">${c.logo ? `<img src="${c.logo}" alt="" loading="lazy">` : `<b>${c.mono}</b>`}</span><span class="svc-name">${c.name}</span></label>`;
 
 pages['request.html'] = layout({
   title: 'Submit a request — Paychi',
-  description: 'Tell Paychi which service to pay, how to sign in, and what to pay for.',
+  description: 'Choose a service we’ve paid for before, or send us a payment link. We review it and send a quote before anything is charged.',
   pageClass: 'page-request',
   body: `
-    <section class="page-hero">
-      <div class="container narrow">
+    <section class="req-hero">
+      <div class="container">
         <p class="eyebrow">Submit a request</p>
-        <h1>Tell us what you need paid</h1>
-        <p class="lead">We’ll review it and reply with a quote. Submitting a request doesn’t commit you to paying.</p>
+        <h1>What do you need paid?</h1>
+        <p class="lead">Pick a service we’ve paid for before, or paste a link. We review it and send you a quote. Nothing is charged until you accept.</p>
       </div>
     </section>
     <section class="section section-tight">
-      <div class="container narrow">
+      <div class="container req-layout">
         <div class="card wizard" id="wizard">
           <ol class="wizard-steps" aria-label="Progress">
-            <li class="is-current" data-step-label="1"><span>1</span>Details</li>
+            <li class="is-current" data-step-label="1"><span>1</span>Request</li>
             <li data-step-label="2"><span>2</span>Contact</li>
             <li data-step-label="3"><span>3</span>Review</li>
           </ol>
 
           <form id="request-form" novalidate>
             <fieldset class="wizard-panel" data-step="1">
-              <legend class="sr-only">Request details</legend>
-              <div class="field">
-                <label for="r-service">Service</label>
-                <select id="r-service" name="service">
-                  <option value="">Choose a service</option>
-                  ${serviceOptions}
-                  <option value="other">Something else</option>
-                </select>
+              <legend class="sr-only">Request</legend>
+              <div class="mode-tabs" role="tablist" aria-label="Request type">
+                <button type="button" role="tab" class="mode-tab" id="tab-service" aria-controls="mode-service" aria-selected="true" data-mode="service">${icon.grid}<span><b>A service</b><small>One we’ve paid for before</small></span></button>
+                <button type="button" role="tab" class="mode-tab" id="tab-link" aria-controls="mode-link" aria-selected="false" data-mode="link" tabindex="-1">${icon.link}<span><b>A link</b><small>Payment, invoice, or checkout</small></span></button>
               </div>
-              <div class="login-box" id="r-login" aria-live="polite">
-                <div class="login-head">${icon.lock}<h2 id="r-login-title">Your account login</h2></div>
-                <div id="r-login-fields"></div>
-                <p class="hint" id="r-login-note"></p>
-                <p class="login-safety">${icon.shield}<span>${LOGIN_TEXT.safety}</span></p>
+
+              <div class="mode-panel" id="mode-service" role="tabpanel" aria-labelledby="tab-service">
+                <div class="svc-head">
+                  <label class="svc-search">${icon.search}<input id="svc-q" type="search" placeholder="Search services" aria-label="Search services" autocomplete="off"></label>
+                </div>
+                <div class="svc-recent" id="svc-recent-wrap" hidden>
+                  <p class="svc-group">Requested before</p>
+                  <div class="svc-chips" id="svc-recent"></div>
+                </div>
+                <fieldset class="svc-picker" id="svc-picker">
+                  <legend class="sr-only">Service</legend>
+                  <p class="svc-group" data-group="subs">Subscriptions</p>
+                  <div class="svc-grid" data-group="subs">
+                    ${REQUEST_CATALOG.filter(c => c.group === 'subs').map(svcTile).join('\n                    ')}
+                  </div>
+                  <p class="svc-group" data-group="games">Games and gift cards</p>
+                  <div class="svc-grid" data-group="games">
+                    ${REQUEST_CATALOG.filter(c => c.group === 'games').map(svcTile).join('\n                    ')}
+                  </div>
+                </fieldset>
+                <p class="svc-empty" id="svc-empty" hidden>We haven’t paid for that one before. <button type="button" class="text-btn" data-mode-switch="link">Send it as a link</button> and we’ll review it.</p>
+                <p class="field-error" id="svc-error" data-error-for="svc-picker">Choose a service, or send a link instead.</p>
+
+                <div class="login-box" id="r-login" aria-live="polite" hidden>
+                  <div class="login-head"><span class="login-logo" id="r-login-logo"></span><h2 id="r-login-title">Your account login</h2><button type="button" class="text-btn" id="r-change">Change</button></div>
+                  <div id="r-login-fields"></div>
+                  <p class="hint" id="r-login-note"></p>
+                  <p class="login-safety">${icon.shield}<span>${LOGIN_TEXT.safety}</span></p>
+                </div>
               </div>
-              <div class="field">
-                <label for="r-details">Note: what should we pay for?</label>
-                <textarea id="r-details" name="details" rows="4" placeholder="e.g. Spotify Premium Individual, 1 month" required></textarea>
-                <p class="hint">Include the plan, amount, region, or anything else we need to know.</p>
+
+              <div class="mode-panel" id="mode-link" role="tabpanel" aria-labelledby="tab-link" hidden>
+                <div class="field">
+                  <label for="r-link">Link</label>
+                  <div class="link-field">
+                    ${icon.link}
+                    <input id="r-link" name="link" type="url" inputmode="url" dir="ltr" placeholder="https://" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-secondary btn-sm" id="r-paste" hidden>Paste</button>
+                  </div>
+                  <p class="hint" id="r-link-hint">A payment page, invoice, checkout, or product link. It doesn’t have to be a service we’ve done before.</p>
+                  <p class="field-error" data-error-for="r-link">Paste a full link, like https://example.com/checkout</p>
+                </div>
+              </div>
+
+              <div class="field note-field">
+                <label for="r-details"><span id="r-details-label">Note: what should we pay for?</span> <span class="optional" id="r-details-opt" hidden>(optional)</span></label>
+                <textarea id="r-details" name="details" rows="3" placeholder="e.g. Premium Individual, 1 month"></textarea>
+                <p class="hint">The plan, amount, region, or anything else we need to know.</p>
                 <p class="field-error" data-error-for="r-details">Tell us what you want paid.</p>
               </div>
             </fieldset>
@@ -559,21 +604,21 @@ pages['request.html'] = layout({
             <fieldset class="wizard-panel" data-step="2" hidden>
               <legend class="sr-only">Contact</legend>
               <div class="field">
-                <label for="r-method">How should we contact you?</label>
-                <select id="r-method" name="method">
-                  <option>Email</option>
-                  <option>Telegram</option>
-                  <option>WhatsApp</option>
-                </select>
+                <span class="field-label" id="r-method-label">How should we contact you?</span>
+                <div class="seg" role="radiogroup" aria-labelledby="r-method-label">
+                  <label><input type="radio" name="method" value="Telegram" checked><span>Telegram</span></label>
+                  <label><input type="radio" name="method" value="WhatsApp"><span>WhatsApp</span></label>
+                  <label><input type="radio" name="method" value="Email"><span>Email</span></label>
+                </div>
               </div>
               <div class="field">
-                <label for="r-contact" id="r-contact-label">Email address</label>
-                <input id="r-contact" name="contact" type="text" placeholder="you@example.com" required>
+                <label for="r-contact" id="r-contact-label">Telegram username</label>
+                <input id="r-contact" name="contact" type="text" dir="ltr" placeholder="@username" required>
                 <p class="field-error" data-error-for="r-contact">Enter how we can reach you.</p>
               </div>
               <div class="field">
                 <label for="r-name">Your name <span class="optional">(optional)</span></label>
-                <input id="r-name" name="name" type="text">
+                <input id="r-name" name="name" type="text" autocomplete="name">
               </div>
             </fieldset>
 
@@ -582,7 +627,7 @@ pages['request.html'] = layout({
               <dl class="summary" id="summary"></dl>
               <label class="check">
                 <input type="checkbox" id="r-agree" required>
-                <span>I’m sharing the login for my own account so Paychi can complete this payment. I understand Paychi reviews the request first, that I only pay if I accept the quote, and that availability depends on location, service, and applicable requirements.</span>
+                <span id="r-agree-text"></span>
               </label>
               <p class="field-error" data-error-for="r-agree">Please confirm to continue.</p>
             </fieldset>
@@ -600,7 +645,7 @@ pages['request.html'] = layout({
             <p>Your reference is <strong class="ref" id="w-ref"></strong>. Keep it to check on your request.</p>
             <ol class="next-list">
               <li>Our team reviews your request.</li>
-              <li>We contact you if we have questions.</li>
+              <li>We message you if we have questions.</li>
               <li>We send you a quote. You decide whether to go ahead.</li>
             </ol>
             <div class="cta-actions">
@@ -609,9 +654,27 @@ pages['request.html'] = layout({
             </div>
           </div>
         </div>
+
+        <aside class="req-aside" aria-label="Your request">
+          <div class="card req-summary">
+            <h2>Your request</h2>
+            <div class="rs-item" id="rs-item"><span class="rs-logo" id="rs-logo">${icon.grid}</span><div><b id="rs-title">Nothing chosen yet</b><small id="rs-sub">Pick a service or paste a link</small></div></div>
+            <p class="rs-note" id="rs-note" hidden></p>
+            <p class="rs-contact" id="rs-contact" hidden></p>
+          </div>
+          <div class="card req-next">
+            <h3>What happens next</h3>
+            <ol>
+              <li><b>Review.</b> A person checks your request.</li>
+              <li><b>Quote.</b> You see the price before paying.</li>
+              <li><b>Payment.</b> If you accept, we pay and send you the confirmation.</li>
+            </ol>
+            <p class="note">${icon.info}${AVAILABILITY}</p>
+          </div>
+        </aside>
       </div>
     </section>
-    <script>window.PAYCHI_LOGINS = ${JSON.stringify({ logins: LOGINS, text: LOGIN_TEXT })};</script>`,
+    <script>window.PAYCHI_REQUEST = ${JSON.stringify({ catalog: REQUEST_CATALOG, logins: LOGINS, text: LOGIN_TEXT })};</script>`,
 });
 
 pages['login.html'] = layout({

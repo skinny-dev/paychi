@@ -227,46 +227,93 @@
     if (hash()) setFilter(hash());
   }
 
-  /* Request wizard */
+  /* Request form. A request is either a service we've paid for before
+     (catalog, with that platform's login fields) or a link. Logins are never
+     stored; only catalog ids go into "Requested before". */
   var form = $('#request-form');
   if (form) {
-    var step = 1;
+    var R = window.PAYCHI_REQUEST || { catalog: [], logins: {}, text: {} };
+    var byId = function (id) { return R.catalog.filter(function (c) { return c.id === id; })[0]; };
+    var byName = function (n) { n = (n || '').toLowerCase(); return R.catalog.filter(function (c) { return c.name.toLowerCase() === n; })[0]; };
+    var step = 1, mode = 'service', chosen = null;
     var panels = $$('.wizard-panel', form);
     var back = $('#w-back'), next = $('#w-next'), submit = $('#w-submit');
-    var serviceSel = $('#r-service');
-
-    if (hash() && serviceSel.querySelector('option[value="' + hash() + '"]')) serviceSel.value = hash();
+    var linkIn = $('#r-link'), noteIn = $('#r-details'), qIn = $('#svc-q');
     var query = new URLSearchParams(location.search);
-    var preNote = [query.get('item'), query.get('link')].filter(Boolean).join('\n');
-    if (preNote) $('#r-details').value = preNote + '\n';
-    if (query.get('type') === 'invoice' && !serviceSel.value) serviceSel.value = 'other';
+    var RECENT = 'paychi:recent';
 
-    /* Login fields follow the chosen platform's own sign-in screen. Passwords
-       stay in the page: they are never stored, and only the account name shows
-       in the summary. */
-    var LG = window.PAYCHI_LOGINS || { logins: {}, text: {} };
-    var accountKey = query.get('type') === 'invoice' ? 'invoice' : query.get('account');
-    var loginKey = function () {
-      if (accountKey && LG.logins[accountKey]) return accountKey;
-      return LG.logins[serviceSel.value] ? serviceSel.value : 'other';
+    var showError = function (id, show) {
+      var el = $('[data-error-for="' + id + '"]');
+      var input = document.getElementById(id);
+      if (el) el.classList.toggle('show', show);
+      if (input && input.tagName !== 'FIELDSET') input.setAttribute('aria-invalid', String(show));
+      return !show;
     };
-    var eyeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    var normLink = function (v) {
+      v = v.trim();
+      if (v && !/^[a-z][a-z0-9+.-]*:/i.test(v) && /^[^\s/]+\.[a-z]{2,}/i.test(v)) v = 'https://' + v;
+      return v;
+    };
+    var hostOf = function (v) { try { return new URL(v).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+    var logoHtml = function (c) {
+      return c.logo ? '<img src="' + c.logo + '" alt="">' : '<b>' + c.mono + '</b>';
+    };
+
+    /* --- mode tabs --- */
+    var setMode = function (m, focus) {
+      mode = m;
+      $$('.mode-tab', form).forEach(function (t) {
+        var on = t.dataset.mode === m;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on && focus) t.focus();
+      });
+      $('#mode-service').hidden = m !== 'service';
+      $('#mode-link').hidden = m !== 'link';
+      $('#r-details-label').textContent = m === 'link' ? 'Note' : 'Note: what should we pay for?';
+      $('#r-details-opt').hidden = m !== 'link';
+      noteIn.placeholder = m === 'link' ? 'Anything we should know, like the plan or the account to use' : 'e.g. Premium Individual, 1 month';
+      $$('.field-error.show', form).forEach(function (e) { e.classList.remove('show'); });
+      updateAside();
+    };
+    $$('.mode-tab', form).forEach(function (t) {
+      t.addEventListener('click', function () { setMode(t.dataset.mode); });
+      t.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setMode(mode === 'service' ? 'link' : 'service', true); }
+      });
+    });
+    $$('[data-mode-switch]', form).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (qIn.value.trim() && !noteIn.value.trim()) noteIn.value = qIn.value.trim();
+        setMode('link'); linkIn.focus();
+      });
+    });
+
+    /* --- service picker --- */
+    var eye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
     var renderLogin = function () {
-      var def = LG.logins[loginKey()] || { fields: [] }, box = $('#r-login-fields');
-      var svcName = def.name || (loginKey() === 'other' ? query.get('item') || '' : '');
-      $('#r-login-title').textContent = def.fields.length ? (svcName ? 'Your ' + svcName + ' login' : 'Your account login') : 'No login needed';
-      $('#r-login-note').textContent = def.note ? LG.text[def.note] : '';
+      var box = $('#r-login');
+      box.hidden = !chosen;
+      $('#svc-picker').classList.toggle('is-collapsed', !!chosen);
+      $('.svc-head', form).hidden = !!chosen;
+      $('#svc-recent-wrap').hidden = !!chosen || !recentIds().length;
+      if (!chosen) return;
+      var def = R.logins[chosen.login] || R.logins.other || { fields: [] };
+      $('#r-login-logo').innerHTML = logoHtml(chosen);
+      $('#r-login-title').textContent = !def.fields.length ? chosen.name : chosen.login === 'in-game' ? 'Your game account login' : 'Your ' + (def.name || chosen.name) + ' login';
+      $('#r-login-note').textContent = def.note ? R.text[def.note] : '';
       $('#r-login-note').hidden = !def.note;
       $('.login-safety', form).hidden = !def.fields.length;
-      box.innerHTML = '';
+      var fields = $('#r-login-fields');
+      fields.innerHTML = '';
       def.fields.forEach(function (f, i) {
-        var id = 'r-lg-' + i, pw = f[1] === 'password', text = LG.text[f[0]] || f[0];
+        var id = 'r-lg-' + i, pw = f[1] === 'password', text = R.text[f[0]] || f[0];
         var wrap = document.createElement('div'); wrap.className = 'field';
         var label = document.createElement('label'); label.htmlFor = id; label.textContent = text;
         if (f[2]) { var opt = document.createElement('span'); opt.className = 'optional'; opt.textContent = ' (optional)'; label.appendChild(opt); }
         var input = document.createElement('input');
         input.id = id; input.type = pw ? 'password' : f[1] === 'email' ? 'email' : 'text';
-        input.dataset.login = text; input.dataset.optional = f[2] ? '1' : '';
+        input.dir = 'ltr'; input.dataset.login = text; input.dataset.optional = f[2] ? '1' : '';
         input.autocomplete = pw ? 'new-password' : 'off';
         input.setAttribute('autocapitalize', 'off'); input.spellcheck = false;
         if (pw) input.dataset.secret = '1';
@@ -276,7 +323,7 @@
         if (pw) {
           var row = document.createElement('div'); row.className = 'pw-field';
           var toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'pw-toggle';
-          toggle.setAttribute('aria-label', 'Show password'); toggle.setAttribute('aria-pressed', 'false'); toggle.innerHTML = eyeIcon;
+          toggle.setAttribute('aria-label', 'Show password'); toggle.setAttribute('aria-pressed', 'false'); toggle.innerHTML = eye;
           toggle.addEventListener('click', function () {
             var showing = input.type === 'text';
             input.type = showing ? 'password' : 'text';
@@ -286,52 +333,135 @@
           row.appendChild(input); row.appendChild(toggle); wrap.appendChild(row);
         } else wrap.appendChild(input);
         wrap.appendChild(err);
-        box.appendChild(wrap);
+        fields.appendChild(wrap);
       });
     };
-    serviceSel.addEventListener('change', function () { accountKey = null; renderLogin(); });
-    form.addEventListener('input', function (e) {
-      if (e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim()) showError(e.target.id, false);
-    });
-    window.addEventListener('hashchange', function () {
-      if (serviceSel.querySelector('option[value="' + hash() + '"]')) { serviceSel.value = hash(); accountKey = null; renderLogin(); }
-    });
-    renderLogin();
-
-    var contactLabels = { Email: ['Email address', 'you@example.com'], Telegram: ['Telegram username', '@username'], WhatsApp: ['WhatsApp number', '+00 000 000 0000'] };
-    $('#r-method').addEventListener('change', function (e) {
-      var l = contactLabels[e.target.value];
-      $('#r-contact-label').textContent = l[0];
-      $('#r-contact').placeholder = l[1];
-    });
-
-    var showError = function (id, show) {
-      var el = $('[data-error-for="' + id + '"]');
-      var input = document.getElementById(id);
-      if (el) el.classList.toggle('show', show);
-      if (input) input.setAttribute('aria-invalid', String(show));
-      return !show;
+    var choose = function (id, focusLogin) {
+      chosen = byId(id) || null;
+      $$('input[name="svc"]', form).forEach(function (r) { r.checked = chosen && r.value === chosen.id; });
+      showError('svc-picker', false);
+      renderLogin();
+      updateAside();
+      if (chosen && focusLogin) {
+        var first = $('#r-login-fields input') || noteIn;
+        first.focus({ preventScroll: true });
+        $('#r-login').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     };
+    $$('input[name="svc"]', form).forEach(function (r) { r.addEventListener('change', function () { choose(r.value, true); }); });
+    $('#r-change').addEventListener('click', function () {
+      chosen = null;
+      $$('input[name="svc"]', form).forEach(function (r) { r.checked = false; });
+      renderLogin(); updateAside(); qIn.focus();
+    });
+
+    qIn.addEventListener('input', function () {
+      var q = qIn.value.trim().toLowerCase(), any = false;
+      $$('.svc-tile', form).forEach(function (t) { var on = !q || t.dataset.name.indexOf(q) > -1; t.hidden = !on; any = any || on; });
+      ['subs', 'games'].forEach(function (g) {
+        var visible = $$('.svc-grid[data-group="' + g + '"] .svc-tile:not([hidden])', form).length > 0;
+        $$('[data-group="' + g + '"]', form).forEach(function (el) { el.hidden = !visible; });
+      });
+      $('#svc-empty').hidden = any;
+    });
+    qIn.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var vis = $$('.svc-tile:not([hidden]) input', form);
+      if (vis.length === 1) choose(vis[0].value, true);
+    });
+
+    var recentIds = function () { return (store.get(RECENT) || []).filter(byId); };
+    var renderRecent = function () {
+      var ids = recentIds(), wrap = $('#svc-recent');
+      wrap.innerHTML = '';
+      ids.forEach(function (id) {
+        var c = byId(id), b = document.createElement('button');
+        b.type = 'button'; b.className = 'svc-chip';
+        b.innerHTML = '<span class="svc-logo">' + logoHtml(c) + '</span>';
+        b.appendChild(document.createTextNode(c.name));
+        b.addEventListener('click', function () { choose(id, true); });
+        wrap.appendChild(b);
+      });
+      $('#svc-recent-wrap').hidden = !ids.length || !!chosen;
+    };
+
+    /* --- link --- */
+    if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+      var paste = $('#r-paste');
+      paste.hidden = false;
+      paste.addEventListener('click', function () {
+        navigator.clipboard.readText().then(function (t) { linkIn.value = t.trim(); linkIn.dispatchEvent(new Event('input')); linkIn.focus(); }, function () { linkIn.focus(); });
+      });
+    }
+    linkIn.addEventListener('input', updateAside);
+    linkIn.addEventListener('blur', function () { if (linkIn.value.trim()) linkIn.value = normLink(linkIn.value); updateAside(); });
+    noteIn.addEventListener('input', updateAside);
+
+    /* --- contact --- */
+    var contactLabels = { Email: ['Email address', 'you@example.com', 'email'], Telegram: ['Telegram username', '@username', 'text'], WhatsApp: ['WhatsApp number', '+98 912 345 6789', 'tel'] };
+    var method = function () { return $('input[name="method"]:checked', form).value; };
+    $$('input[name="method"]', form).forEach(function (r) {
+      r.addEventListener('change', function () {
+        var l = contactLabels[method()];
+        $('#r-contact-label').textContent = l[0];
+        $('#r-contact').placeholder = l[1];
+        $('#r-contact').type = l[2];
+        updateAside();
+      });
+    });
+    $('#r-contact').addEventListener('input', updateAside);
+
+    /* --- live summary --- */
+    function updateAside() {
+      var logo = $('#rs-logo'), title = $('#rs-title'), sub = $('#rs-sub');
+      var link = normLink(linkIn.value), host = hostOf(link);
+      if (mode === 'service' && chosen) {
+        logo.innerHTML = logoHtml(chosen); logo.classList.add('has-logo');
+        title.textContent = chosen.name; sub.textContent = 'Service we’ve paid for before';
+      } else if (mode === 'link' && host) {
+        logo.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+        logo.classList.remove('has-logo');
+        title.textContent = host; sub.textContent = 'Payment link';
+      } else {
+        logo.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+        logo.classList.remove('has-logo');
+        title.textContent = 'Nothing chosen yet';
+        sub.textContent = mode === 'link' ? 'Paste the link to pay' : 'Pick a service or paste a link';
+      }
+      var note = noteIn.value.trim();
+      $('#rs-note').hidden = !note; $('#rs-note').textContent = note;
+      var contact = $('#r-contact').value.trim();
+      $('#rs-contact').hidden = !contact; $('#rs-contact').textContent = contact ? method() + ': ' + contact : '';
+    }
+
+    /* --- steps --- */
     var validate = function (n) {
       var ok = true;
       if (n === 1) {
-        $$('[data-login]', form).forEach(function (i) { if (!i.dataset.optional) ok = showError(i.id, !i.value.trim()) && ok; });
-        ok = showError('r-details', !$('#r-details').value.trim()) && ok;
+        if (mode === 'service') {
+          if (!chosen) { showError('svc-picker', true); $('#svc-picker').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return false; }
+          $$('[data-login]', form).forEach(function (i) { if (!i.dataset.optional) ok = showError(i.id, !i.value.trim()) && ok; });
+          ok = showError('r-details', !noteIn.value.trim()) && ok;
+        } else {
+          linkIn.value = normLink(linkIn.value);
+          ok = showError('r-link', !/^https?:\/\/\S+\.\S+/i.test(linkIn.value)) && ok;
+          showError('r-details', false);
+        }
       }
       if (n === 2) ok = showError('r-contact', !$('#r-contact').value.trim()) && ok;
       if (n === 3) ok = showError('r-agree', !$('#r-agree').checked) && ok;
       if (!ok) { var bad = $('[aria-invalid="true"]', form); if (bad) bad.focus(); }
       return ok;
     };
-
     var summary = function () {
-      var svc = serviceSel.options[serviceSel.selectedIndex];
-      var rows = [['Service', serviceSel.value && serviceSel.value !== 'other' ? svc.text : (query.get('item') || 'Something else')]];
-      $$('[data-login]', form).forEach(function (i) {
+      var rows = mode === 'service' ? [['Service', chosen.name]] : [['Link', linkIn.value.trim()]];
+      if (mode === 'service') $$('[data-login]', form).forEach(function (i) {
         if (i.value.trim()) rows.push([i.dataset.login, i.dataset.secret ? 'Entered (hidden)' : i.value.trim()]);
       });
-      rows.push(['Note', $('#r-details').value.trim()]);
-      rows.push(['Contact', $('#r-method').value + ': ' + $('#r-contact').value.trim()]);
+      if (noteIn.value.trim()) rows.push(['Note', noteIn.value.trim()]);
+      rows.push(['Contact', method() + ': ' + $('#r-contact').value.trim()]);
+      if ($('#r-name').value.trim()) rows.push(['Name', $('#r-name').value.trim()]);
       var dl = $('#summary');
       dl.innerHTML = '';
       rows.forEach(function (r) {
@@ -340,8 +470,9 @@
         var dd = document.createElement('dd'); dd.textContent = r[1];
         div.appendChild(dt); div.appendChild(dd); dl.appendChild(div);
       });
+      $('#r-agree-text').textContent = (mode === 'service' ? 'I’m sharing the login for my own account so Paychi can complete this payment. ' : '') +
+        'I understand Paychi reviews the request first, that I only pay if I accept the quote, and that availability depends on location, service, and applicable requirements.';
     };
-
     var show = function (n) {
       step = n;
       panels.forEach(function (p) { p.hidden = +p.dataset.step !== n; });
@@ -354,12 +485,17 @@
       next.hidden = n === 3;
       submit.hidden = n !== 3;
       if (n === 3) summary();
-      var first = $('[data-step="' + n + '"] input, [data-step="' + n + '"] select', form);
-      if (first && n !== 1) first.focus();
+      if (n === 2) $('#r-contact').focus();
+      $('#wizard').scrollIntoView({ block: 'start', behavior: 'smooth' });
     };
-
     next.addEventListener('click', function () { if (validate(step)) show(step + 1); });
     back.addEventListener('click', function () { show(step - 1); });
+    form.addEventListener('input', function (e) {
+      if (e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim()) showError(e.target.id, false);
+    });
+    form.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.id !== 'svc-q' && step < 3) { e.preventDefault(); next.click(); }
+    });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (step !== 3) { if (validate(step)) show(step + 1); return; }
@@ -368,8 +504,9 @@
       // limit who can read it, and delete it once the payment is complete.
       // In demo mode nothing leaves the page, and the login is never saved.
       var ref = 'PC-' + String(Math.floor(1000 + Math.random() * 9000));
-      var svc = serviceSel.value ? serviceSel.options[serviceSel.selectedIndex].text : '';
-      store.set('paychi:last', { ref: ref, what: [svc, $('#r-details').value.trim()].filter(Boolean).join(' · ') });
+      var what = mode === 'service' ? chosen.name : hostOf(linkIn.value);
+      store.set('paychi:last', { ref: ref, what: [what, noteIn.value.trim()].filter(Boolean).join(' · ') });
+      if (mode === 'service') store.set(RECENT, [chosen.id].concat(recentIds().filter(function (id) { return id !== chosen.id; })).slice(0, 6));
       $$('[data-login]', form).forEach(function (i) { i.value = ''; });
       form.hidden = true;
       $('.wizard-steps').hidden = true;
@@ -378,7 +515,23 @@
       $('#w-done').hidden = false;
       $('#w-done').scrollIntoView({ block: 'center' });
     });
-    $$('[data-reset]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); location.reload(); }); });
+    $$('[data-reset]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); location.href = 'request.html'; }); });
+
+    /* --- start state from the URL ---
+       #slug or ?account=key  -> that service   ?item=Name -> service by name, else a link request with the name in the note
+       ?link=…                -> link mode      ?type=invoice -> link mode */
+    var pick = byId(query.get('account')) || byName(query.get('item')) || byId(hash());
+    var item = query.get('item');
+    if (query.get('link') || query.get('type') === 'invoice' || (item && !pick)) {
+      setMode('link');
+      if (query.get('link')) linkIn.value = normLink(query.get('link'));
+      if (item && !pick) noteIn.value = item;
+      if (query.get('type') === 'invoice') linkIn.placeholder = 'https:// link to the invoice';
+    } else setMode('service');
+    if (pick && !query.get('link')) choose(pick.id, false);
+    renderRecent();
+    updateAside();
+    window.addEventListener('hashchange', function () { if (byId(hash())) { setMode('service'); choose(hash(), true); } });
   }
 
   /* Track */
