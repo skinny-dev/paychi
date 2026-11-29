@@ -199,7 +199,6 @@ pages['index.html'] = layout({
   body: `
     <section class="orbit-hero" id="orbit-hero">
       <nav aria-label="Popular services" class="orbit">
-        <span class="orbit-scan" aria-hidden="true"></span>
         <ul class="orbit-ring" style="--n:${ORBIT.length}">
           ${ORBIT.map((o, i) => `<li style="--i:${i};--d:${[0, 18, -10, 26, 4, -16, 14, -4][i % 8]}px"><span class="orbit-spin">${orbitTile(o, i)}</span></li>`).join('\n          ')}
         </ul>
@@ -229,18 +228,6 @@ pages['index.html'] = layout({
         </ul>
       </div>
       ${marquee(ORBIT.slice(8), 8, true)}
-      <div class="hero-status s1" aria-hidden="true">
-        <div class="hs-top">${logoImg('spotify')}<div><b>Spotify Premium</b><span>Individual · 1 month</span></div></div>
-        <div class="hs-steps"><i></i><i></i><i></i><i></i></div>
-        <div class="hs-row"><span>Payment</span><span class="hs-badge ok">${icon.check}Completed</span></div>
-        <p class="hs-example">Example</p>
-      </div>
-      <div class="hero-status s2" aria-hidden="true">
-        <div class="hs-top">${logoImg('chatgpt')}<div><b>ChatGPT Plus</b><span>1 month</span></div></div>
-        <div class="hs-steps"><i></i><i></i><i></i><i class="off"></i></div>
-        <div class="hs-row"><span>Quote</span><span class="hs-badge wait">Ready to review</span></div>
-        <p class="hs-example">Example</p>
-      </div>
       <div class="hero-foot">
         <p class="note">${icon.info}${AVAILABILITY}</p>
         <p class="hero-also">Also <a href="request.html?type=invoice">Invoices</a><a href="request.html#gift-cards">Gift cards</a><a href="request.html#in-game">In-game items</a><a href="request.html">Any payment link</a></p>
