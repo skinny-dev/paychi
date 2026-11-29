@@ -13,7 +13,8 @@ Static website for Paychi: users submit a payment link, invoice, or purchase lin
 | FAQ | `site/faq.html` |
 | Submit a request (3-step form) | `site/request.html` |
 | Track a request | `site/track.html` |
-| Dashboard (requests, subscriptions, games, activity, settings) | `site/dashboard.html` |
+| Dashboard, team only (requests, subscriptions, games, activity, settings) | `site/dashboard.html` |
+| Team login | `site/login.html` |
 
 ## Editing
 
@@ -47,6 +48,18 @@ There's no backend yet. With `DEMO = true` in `build.mjs`, every page shows a de
 - Always state that availability depends on location, service, and applicable requirements.
 - Don't promise sanctions bypass or universal availability.
 - Service logos come from [svgl](https://svgl.app) and sit on neutral white surfaces. Anything without a logo shows a letter tile.
+
+## Team login
+
+The dashboard isn't linked from the public navigation. Team members sign in at `login.html` (the footer links to it as "Team login") with their mobile number and a 6-digit code. Once signed in, their initials appear in the header, and the menu there opens the dashboard or logs them out. `dashboard.html` sends anyone who isn't signed in to the login page.
+
+- Team members are listed in `src/team.mjs`. The build ships only a SHA-256 hash of each number, never the number itself.
+- Numbers are accepted with or without the country code, for example `+98 998 185 1537` or `0998 185 1537`.
+- This is demo-grade access control. No text message is sent, any 6 digits are accepted, the session lives in `localStorage`, and the dashboard check runs in the browser.
+- Before real data goes behind it, the server must:
+  - send and verify the code,
+  - issue an httpOnly session cookie,
+  - refuse dashboard data to anyone not signed in.
 
 ## Account logins
 

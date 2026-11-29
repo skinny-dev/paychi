@@ -10,13 +10,128 @@
 
   $$('[data-year]').forEach(function (el) { el.textContent = new Date().getFullYear(); });
 
-  /* Mobile menu */
-  var menuBtn = $('.menu-btn');
-  if (menuBtn) {
-    menuBtn.addEventListener('click', function () {
-      var open = document.body.classList.toggle('menu-open');
-      menuBtn.setAttribute('aria-expanded', String(open));
+  /* Navigation: services menu, mobile drawer, account menu */
+  var closeAll = function (except) {
+    $$('.nav-dd-btn[aria-expanded="true"], .avatar-btn[aria-expanded="true"]').forEach(function (btn) {
+      if (btn === except || btn.classList.contains('menu-btn')) return;
+      btn.setAttribute('aria-expanded', 'false');
+      var panel = document.getElementById(btn.getAttribute('aria-controls'));
+      if (panel) panel.hidden = true;
     });
+  };
+  $$('.nav-dd-btn, .avatar-btn').forEach(function (btn) {
+    var panel = document.getElementById(btn.getAttribute('aria-controls'));
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      closeAll(btn);
+      btn.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+    });
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.nav-panel, .profile-menu')) closeAll(); });
+
+  var menuBtn = $('.menu-btn');
+  var setMenu = function (open) {
+    var header = $('.site-header');
+    if (open && header) document.documentElement.style.setProperty('--drawer-top', Math.max(0, header.getBoundingClientRect().bottom) + 'px');
+    document.body.classList.toggle('menu-open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+    menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  };
+  if (menuBtn) {
+    menuBtn.addEventListener('click', function () { setMenu(!document.body.classList.contains('menu-open')); });
+    window.matchMedia('(min-width: 861px)').addEventListener('change', function (m) { if (m.matches) setMenu(false); });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = $('.nav-dd-btn[aria-expanded="true"], .avatar-btn[aria-expanded="true"]');
+    if (open) { closeAll(); open.focus(); return; }
+    if (menuBtn && document.body.classList.contains('menu-open')) { setMenu(false); menuBtn.focus(); }
+  });
+
+  /* Team session. TODO: replace with a server session (httpOnly cookie) once
+     the backend exists; this one only lives in the browser. */
+  var SESSION = 'paychi:session', WEEK = 7 * 864e5, team = P.team || [];
+  var getSession = function () {
+    var s = store.get(SESSION);
+    return s && Date.now() - s.at < WEEK && team.some(function (m) { return m.h === s.h; }) ? s : null;
+  };
+  var initials = function (name) { return name.split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase(); };
+  var showSession = function () {
+    var s = getSession();
+    $$('[data-profile]').forEach(function (el) { el.hidden = !s; });
+    $$('[data-team-link]').forEach(function (a) { a.textContent = s ? 'Dashboard' : 'Team login'; a.href = (P.base || '') + (s ? 'dashboard.html' : 'login.html'); });
+    if (!s) return;
+    $$('[data-profile-initials]').forEach(function (el) { el.textContent = initials(s.name); });
+    $$('[data-profile-name]').forEach(function (el) { el.textContent = s.name; });
+    $$('[data-profile-meta]').forEach(function (el) { el.textContent = s.role + ' · ' + s.masked; });
+  };
+  $$('[data-logout]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      try { localStorage.removeItem(SESSION); } catch (e) {}
+      if ($('#login-form')) location.reload(); else { closeAll(); showSession(); }
+    });
+  });
+  showSession();
+
+  /* Team login page */
+  var lform = $('#login-form');
+  if (lform) {
+    var phoneIn = $('#l-phone'), codeIn = $('#l-code'), member = null;
+    var setErr = function (input, msg) {
+      var el = $('[data-error-for="' + input.id + '"]');
+      if (msg) el.textContent = msg;
+      el.classList.toggle('show', !!msg);
+      input.setAttribute('aria-invalid', String(!!msg));
+      if (msg) input.focus();
+    };
+    var step = function (name) {
+      $$('[data-login-step]').forEach(function (el) { el.hidden = el.dataset.loginStep !== name; });
+      (name === 'code' ? codeIn : phoneIn).focus();
+    };
+    var norm = function (v) {
+      var d = String(v).replace(/\D/g, '');
+      if (d.indexOf('00') === 0) d = d.slice(2);
+      if (d.length === 11 && d.charAt(0) === '0') d = '98' + d.slice(1);
+      if (d.length === 10 && d.charAt(0) === '9') d = '98' + d;
+      return d;
+    };
+    var sha256 = function (text) {
+      return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      });
+    };
+    var finish = function () {
+      var next = new URLSearchParams(location.search).get('next');
+      if (next === 'dashboard') { location.href = 'dashboard.html'; return; }
+      lform.hidden = true; $('#login-done').hidden = false; showSession();
+    };
+    if (getSession()) { lform.hidden = true; $('#login-done').hidden = false; }
+    lform.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!$('[data-login-step="code"]').hidden) {
+        if (!/^\d{6}$/.test(codeIn.value.trim())) { setErr(codeIn, 'Enter the 6-digit code.'); return; }
+        // TODO: verify the code on the server. In demo mode any 6 digits pass.
+        store.set(SESSION, { h: member.h, name: member.name, role: member.role, masked: member.masked, at: Date.now() });
+        finish();
+        return;
+      }
+      var d = norm(phoneIn.value);
+      if (d.length < 10 || d.length > 15) { setErr(phoneIn, 'Enter your mobile number with its country code, like +98 912 345 6789.'); return; }
+      if (!window.crypto || !crypto.subtle) { setErr(phoneIn, 'Open this page over HTTPS to log in.'); return; }
+      sha256(d).then(function (h) {
+        member = team.filter(function (m) { return m.h === h; })[0];
+        if (!member) { setErr(phoneIn, 'This number doesn’t have team access.'); return; }
+        // TODO: ask the server to text a one-time code to this number.
+        setErr(phoneIn, '');
+        $('#l-masked').textContent = member.masked;
+        codeIn.value = '';
+        step('code');
+      });
+    });
+    $('[data-login-back]').addEventListener('click', function () { setErr(codeIn, ''); step('phone'); });
+    codeIn.addEventListener('input', function () { codeIn.value = codeIn.value.replace(/\D/g, '').slice(0, 6); });
   }
 
   /* Landing page hero: one box to search a service or paste a link */

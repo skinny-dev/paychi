@@ -86,6 +86,16 @@
 
   var ui = { reqFilter: 'all', actQuery: '', menu: false };
 
+  // The signed-in team member (set by login.html). The page's head script has
+  // already sent anyone else to the login page.
+  var me = (function () {
+    var s = null; try { s = JSON.parse(localStorage.getItem('paychi:session')); } catch (e) {}
+    var m = s && (P.team || []).filter(function (x) { return x.h === s.h; })[0];
+    return m || { name: '', nameFa: '', role: '', masked: '' };
+  })();
+  function myName() { return (state.lang === 'fa' && me.nameFa) || me.name; }
+  function myInitials() { return (me.name || 'P').split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
+
   /* ---------- helpers ---------- */
   var $ = function (s, r) { return (r || document).querySelector(s); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -222,7 +232,8 @@
         '<label class="setting"><div><h3>' + esc(t('contact_value')) + '</h3></div><input type="text" dir="ltr" data-set="contact" value="' + esc(s.contact) + '" autocomplete="off"></label>' +
         '<label class="setting"><div><h3>' + esc(t('notify_quote')) + '</h3></div><input class="switch" type="checkbox" role="switch" data-set="notifyQuote"' + (s.notifyQuote ? ' checked' : '') + '></label>' +
         '<label class="setting"><div><h3>' + esc(t('notify_renewal')) + '</h3></div><input class="switch" type="checkbox" role="switch" data-set="notifyRenewal"' + (s.notifyRenewal ? ' checked' : '') + '></label>' +
-        '</div><div class="card flush"><div class="setting"><div><h3>' + esc(t('reset')) + '</h3><p class="muted">' + esc(t('reset_desc')) + '</p></div><button class="btn outlined danger" data-action="reset">' + esc(t('reset')) + '</button></div></div>';
+        '</div><div class="card flush"><div class="setting"><div class="me"><span class="avatar">' + esc(myInitials()) + '</span><div><h3>' + esc(myName()) + '</h3><p class="muted"><span>' + esc(t('role_' + (me.role || '').toLowerCase())) + '</span> · <span class="ltr">' + esc(me.masked) + '</span></p></div></div><button class="btn outlined" data-action="logout">' + esc(t('log_out')) + '</button></div></div>' +
+        '<div class="card flush"><div class="setting"><div><h3>' + esc(t('reset')) + '</h3><p class="muted">' + esc(t('reset_desc')) + '</p></div><button class="btn outlined danger" data-action="reset">' + esc(t('reset')) + '</button></div></div>';
     }
   };
 
@@ -349,7 +360,7 @@
       '<button class="icon-btn lang-btn" data-action="lang-menu" aria-haspopup="menu" aria-expanded="' + ui.menu + '" aria-label="' + esc(t('language')) + '">' + ic.globe + '<span>' + esc(l.name) + '</span></button>' +
       '<button class="icon-btn" data-action="theme" aria-label="' + esc(t('theme')) + '">' + (dark ? ic.sun : ic.moon) + '</button>' +
       '<a class="icon-btn" href="#/settings" aria-label="' + esc(t('nav_settings')) + '">' + ic.settings + '</a>' +
-      '<span class="avatar" role="img" aria-label="' + esc(t('account')) + '">P</span>' +
+      '<a class="avatar" href="#/settings" title="' + esc(myName()) + '" aria-label="' + esc(t('account') + ': ' + myName()) + '">' + esc(myInitials()) + '</a>' +
       (ui.menu ? '<div class="menu" role="menu">' + LANGS.map(function (x) { return '<button role="menuitemradio" aria-checked="' + (x.id === l.id) + '" data-action="set-lang" data-lang="' + x.id + '" lang="' + x.id + '">' + esc(x.name) + (x.id === l.id ? ic.check : '') + '</button>'; }).join('') + '</div>' : '') +
       '</div></header>' +
       (P.demo ? '<p class="demo">' + esc(t('demo')) + '</p>' : '') +
@@ -396,6 +407,7 @@
       state.subs = state.subs.filter(function (x) { return x !== s; }); log('sub_removed', s.name); dlg.close(); commit();
     },
     'renew-sub': function (el) { var s = findSub(el.dataset.id); requestDialog({ service: s.service, type: 'purchase', details: [s.name, s.plan, t('cycle_' + s.cycle)].filter(Boolean).join(' · '), sub: s.id }); },
+    logout: function () { try { localStorage.removeItem('paychi:session'); } catch (e) {} location.href = 'login.html'; },
     reset: function () { if (!confirm(t('reset_confirm'))) return; var keep = { lang: state.lang, theme: state.theme }; state = Object.assign(seed(), keep); commit(); }
   };
 

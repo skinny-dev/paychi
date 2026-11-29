@@ -64,6 +64,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .icon-btn:hover { background: var(--surface-3); }
 .lang-btn { width: auto; padding-inline: 10px 12px; border-radius: 20px; display: inline-flex; gap: 6px; font-weight: 500; }
+a.avatar { text-decoration: none; }
+.me { display: flex; align-items: center; gap: 14px; }
+.me .avatar { width: 44px; height: 44px; margin: 0; font-size: 16px; flex: none; }
 .avatar { width: 32px; height: 32px; margin-inline: 8px 4px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 500; }
 .menu {
   position: absolute; top: 48px; inset-inline-end: 40px; z-index: 40; min-width: 180px; padding: 8px 0;
@@ -89,6 +92,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .rail .back svg { width: 18px; height: 18px; }
 
 main { padding: 8px 24px 96px; outline: 0; }
+main:focus, main:focus-visible { outline: none; }
 .page { max-width: 880px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; padding-top: 16px; }
 .page-head p { margin-top: 4px; color: var(--on-surface-2); font-size: 16px; line-height: 24px; max-width: 34em; }

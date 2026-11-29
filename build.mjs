@@ -1,6 +1,8 @@
 // Builds the static site into ./site from the templates below and src/data.mjs.
 // Run: node build.mjs
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { TEAM } from './src/team.mjs';
 import { categories, services, faq, LOGINS, LOGIN_TEXT } from './src/data.mjs';
 
 // Service logos synced from svgl.app by scripts/sync-logos.mjs (npm run logos).
@@ -29,6 +31,10 @@ const icon = {
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M8.5 9h7 M8.5 13h7 M8.5 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  chevron: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  logout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   arrow: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -36,16 +42,30 @@ const icon = {
 };
 const brandMark = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+/* ---------- team login ---------- */
+// Same normalisation as login.html: digits only, Iranian local formats become 98…
+const normPhone = v => {
+  let d = String(v).replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 11 && d[0] === '0') d = '98' + d.slice(1);
+  if (d.length === 10 && d[0] === '9') d = '98' + d;
+  return d;
+};
+const TEAM_PUBLIC = TEAM.map(m => {
+  const d = normPhone(m.phone);
+  return { h: createHash('sha256').update(d).digest('hex'), name: m.name, nameFa: m.nameFa, role: m.role, masked: `+${d.slice(0, 2)} ${d.slice(2, 5)} ••• ${d.slice(-4)}` };
+});
+
 /* ---------- shared pieces ---------- */
+// Public navigation. The dashboard is not listed: signed-in team members
+// reach it from their profile menu.
 const nav = [
-  ['services.html', 'Services', 'services'],
   ['how-it-works.html', 'How it works', 'how'],
   ['faq.html', 'FAQ', 'faq'],
   ['track.html', 'Track a request', 'track'],
-  ['dashboard.html', 'Dashboard', 'dashboard'],
 ];
 
-function layout({ title, description, active = '', base = '', body, pageClass = '' }) {
+function layout({ title, description, active = '', base = '', body, pageClass = '', robots = '' }) {
   const links = nav.map(([href, label, key]) =>
     `<a href="${base}${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a>`).join('');
   const footerServices = services.map(s => `<a href="${base}services/${s.slug}.html">${s.name}</a>`).join('');
@@ -55,7 +75,8 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${title}</title>
-  <meta name="description" content="${description}">
+  <meta name="description" content="${description}">${robots ? `
+  <meta name="robots" content="${robots}">` : ''}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
@@ -67,11 +88,31 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandMark}<span>Paychi</span></a>
-      <nav class="nav" id="site-nav" aria-label="Main">${links}
-        <a class="btn btn-primary btn-sm nav-cta-mobile" href="${base}request.html">Submit a request</a>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <div class="nav-dd">
+          <button type="button" class="nav-dd-btn${active === 'services' ? ' is-current' : ''}" aria-expanded="false" aria-controls="nav-services">Services ${icon.chevron}</button>
+          <div class="nav-panel" id="nav-services" hidden>
+            <div class="nav-panel-grid">
+              ${services.map(s => `<a class="nav-svc" href="${base}services/${s.slug}.html">${mono(s, '', base)}<span><b>${s.name}</b><small>${s.tagline}</small></span></a>`).join('\n              ')}
+            </div>
+            <a class="nav-panel-all" href="${base}services.html">See all services ${icon.arrow}</a>
+          </div>
+        </div>
+        ${links}
+        <a class="btn btn-primary nav-cta-mobile" href="${base}request.html">Submit a request</a>
       </nav>
-      <a class="btn btn-primary btn-sm nav-cta" href="${base}request.html">Submit a request</a>
-      <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Menu">${icon.menu}</button>
+      <div class="header-actions">
+        <div class="profile" data-profile hidden>
+          <button type="button" class="avatar-btn" aria-expanded="false" aria-controls="profile-menu" aria-label="Account menu"><span data-profile-initials></span></button>
+          <div class="profile-menu" id="profile-menu" hidden>
+            <div class="pm-head"><span class="pm-avatar" data-profile-initials></span><div><b data-profile-name></b><small data-profile-meta></small></div></div>
+            <a class="pm-item" href="${base}dashboard.html">${icon.grid}Dashboard</a>
+            <button type="button" class="pm-item" data-logout>${icon.logout}Log out</button>
+          </div>
+        </div>
+        <a class="btn btn-primary btn-sm nav-cta" href="${base}request.html">Submit a request</a>
+        <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu">${icon.menu}${icon.close}</button>
+      </div>
     </div>
   </header>
 
@@ -96,7 +137,7 @@ ${body}
         <a href="${base}faq.html">FAQ</a>
         <a href="${base}track.html">Track a request</a>
         <a href="${base}request.html">Submit a request</a>
-        <a href="${base}dashboard.html">Dashboard</a>
+        <a href="${base}login.html" data-team-link>Team login</a>
       </nav>
     </div>
     <div class="container footer-legal">
@@ -104,7 +145,7 @@ ${body}
       <p>© <span data-year></span> Paychi</p>
     </div>
   </footer>
-  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name })))} };</script>
+  <script>window.PAYCHI = { demo: ${DEMO}, base: '${base}', team: ${JSON.stringify(TEAM_PUBLIC)}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name })))} };</script>
   <script src="${base}assets/app.js"></script>
 </body>
 </html>
@@ -271,31 +312,6 @@ pages['index.html'] = layout({
           <article class="card feature"><span class="icon-tile">${icon.globe}</span><h3>The service</h3><p>Spotify, ChatGPT, Steam, a game, or anything else you need paid.</p></article>
           <article class="card feature"><span class="icon-tile">${icon.lock}</span><h3>Your login</h3><p>The details you use to sign in to that service, so we can pay on your account.</p></article>
           <article class="card feature"><span class="icon-tile">${icon.note}</span><h3>A note</h3><p>What to pay for: the plan, amount, region, or anything else that helps.</p></article>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-alt">
-      <div class="container lp-dash">
-        <div>
-          <p class="eyebrow">Dashboard</p>
-          <h2>Every request and subscription in one place</h2>
-          <ul class="check-list">
-            <li>${icon.check}<span>Follow each request from received to paid, and accept or decline quotes.</span></li>
-            <li>${icon.check}<span>Keep your subscriptions together and see which renewals are coming up.</span></li>
-            <li>${icon.check}<span>Ask us to renew a subscription when it’s due.</span></li>
-          </ul>
-          <a class="btn btn-primary" href="dashboard.html">Open the dashboard</a>
-          <p class="lp-langs">Available in English, <span lang="fa">فارسی</span>, <span lang="ar">العربية</span>, Türkçe, and Русский.</p>
-        </div>
-        <div class="lp-mock" aria-hidden="true">
-          <div class="lp-mock-stats"><div><b>2</b>Open requests</div><div><b>4</b>Active subscriptions</div></div>
-          <div class="lp-mock-row"><span class="mono">I</span><div><strong>Quote ready</strong>In-game purchases · PC-4821</div><span class="badge">Review quote</span></div>
-          <div class="pass-grid">
-            <div class="pass" style="--tone:${TONES[0]}"><span class="pass-top"><span class="mono">S</span><span><span class="pass-name">Spotify Premium</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 5 days</span></span></div>
-            <div class="pass" style="--tone:${TONES[1]}"><span class="pass-top"><span class="mono">C</span><span><span class="pass-name">Claude</span><small>Monthly</small></span></span><span class="pass-bottom"><span>Renews in 12 days</span></span></div>
-          </div>
-          <p class="lp-mock-label">Example</p>
         </div>
       </div>
     </section>
@@ -598,6 +614,51 @@ pages['request.html'] = layout({
     <script>window.PAYCHI_LOGINS = ${JSON.stringify({ logins: LOGINS, text: LOGIN_TEXT })};</script>`,
 });
 
+pages['login.html'] = layout({
+  title: 'Team login — Paychi',
+  description: 'Sign in for the Paychi team.',
+  pageClass: 'page-login',
+  robots: 'noindex',
+  body: `
+    <section class="section login-wrap">
+      <div class="container">
+        <div class="card login-card">
+          <span class="icon-tile lg">${icon.lock}</span>
+          <form id="login-form" novalidate>
+            <div data-login-step="phone">
+              <h1>Team login</h1>
+              <p class="login-sub">For the Paychi team. Customers don’t need an account: <a href="request.html">submit a request</a> instead.</p>
+              <div class="field">
+                <label for="l-phone">Mobile number</label>
+                <input id="l-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="+98 912 345 6789" required>
+                <p class="field-error" data-error-for="l-phone"></p>
+              </div>
+              <button class="btn btn-primary btn-block" type="submit">Continue</button>
+            </div>
+            <div data-login-step="code" hidden>
+              <h1>Enter your code</h1>
+              <p class="login-sub">We sent a 6-digit code to <b class="ref" id="l-masked"></b>.</p>
+              <div class="field">
+                <label for="l-code">Code</label>
+                <input id="l-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" placeholder="••••••" class="code-input">
+                <p class="field-error" data-error-for="l-code">Enter the 6-digit code.</p>
+              </div>
+              ${DEMO ? '<p class="fine login-demo">Demo: no text message is sent yet, so any 6 digits sign you in.</p>' : ''}
+              <button class="btn btn-primary btn-block" type="submit">Log in</button>
+              <button class="btn btn-secondary btn-block" type="button" data-login-back>Use a different number</button>
+            </div>
+          </form>
+          <div id="login-done" hidden>
+            <h1>You’re signed in</h1>
+            <p class="login-sub">Signed in as <b data-profile-name></b>.</p>
+            <a class="btn btn-primary btn-block" href="dashboard.html">${icon.grid}Open the dashboard</a>
+            <button class="btn btn-secondary btn-block" type="button" data-logout>Log out</button>
+          </div>
+        </div>
+      </div>
+    </section>`,
+});
+
 pages['track.html'] = layout({
   title: 'Track a request — Paychi',
   description: 'Check the status of your Paychi request with its reference number.',
@@ -675,6 +736,15 @@ pages['dashboard.html'] = `<!doctype html>
   <title>Dashboard — Paychi</title>
   <meta name="description" content="Manage your Paychi requests, subscriptions, and game purchases.">
   <meta name="robots" content="noindex">
+  <script>
+    // Team members only. This client-side check hides the page from visitors;
+    // real protection needs the backend to verify the session (see README).
+    (function () {
+      var team = ${JSON.stringify(TEAM_PUBLIC.map(m => m.h))}, s = null;
+      try { s = JSON.parse(localStorage.getItem('paychi:session')); } catch (e) {}
+      if (!s || team.indexOf(s.h) < 0 || Date.now() - s.at > 7 * 864e5) location.replace('login.html?next=dashboard');
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Vazirmatn:wght@400;500&display=swap" rel="stylesheet">
@@ -685,7 +755,7 @@ pages['dashboard.html'] = `<!doctype html>
   <dialog id="dlg"></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
-  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())}, logins: ${JSON.stringify(LOGINS)} };</script>
+  <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())}, logins: ${JSON.stringify(LOGINS)}, team: ${JSON.stringify(TEAM_PUBLIC)} };</script>
   <script src="assets/dashboard-i18n.js"></script>
   <script src="assets/dashboard.js"></script>
 </body>
