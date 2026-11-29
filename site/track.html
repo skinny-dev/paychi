@@ -34,19 +34,24 @@
             <a class="nav-panel-all" href="services.html">See all services <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           </div>
         </div>
-        <a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a><a href="track.html" aria-current="page">Track a request</a>
+        <a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a>
+        <a class="nav-mobile-only" href="requests.html">Your requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="nav-mobile-only" href="login.html" data-login-link>Log in</a>
         <a class="btn btn-primary nav-cta-mobile" href="request.html">Submit a request</a>
       </nav>
       <div class="header-actions">
+        <a class="nav-login" href="login.html" data-login-link>Log in</a>
+        <a class="btn btn-secondary btn-sm nav-req" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="btn btn-primary btn-sm nav-cta" href="request.html">Submit a request</a>
         <div class="profile" data-profile hidden>
           <button type="button" class="avatar-btn" aria-expanded="false" aria-controls="profile-menu" aria-label="Account menu"><span data-profile-initials></span></button>
           <div class="profile-menu" id="profile-menu" hidden>
             <div class="pm-head"><span class="pm-avatar" data-profile-initials></span><div><b data-profile-name></b><small data-profile-meta></small></div></div>
-            <a class="pm-item" href="dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Dashboard</a>
+            <a class="pm-item" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Your requests</a>
+            <a class="pm-item" href="dashboard.html" data-admin-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Dashboard</a>
             <button type="button" class="pm-item" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Log out</button>
           </div>
         </div>
-        <a class="btn btn-primary btn-sm nav-cta" href="request.html">Submit a request</a>
         <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
       </div>
     </div>
@@ -72,6 +77,7 @@
             </div>
             <p class="field-error" data-error-for="t-ref">Enter a reference like PC-1234.</p>
           </div>
+          <p class="fine">Demo: references are looked up in this browser only.</p>
         </form>
 
         <div class="card track-result" id="track-result" hidden>
@@ -80,13 +86,13 @@
             <span class="badge badge-blue" id="t-badge">In review</span>
           </div>
           <p class="muted" id="t-out-what"></p>
-          <ol class="rc-steps track-steps">
-            <li class="done"><span class="dot"></span><div><strong>Request received</strong><span>We have your request.</span></div></li>
-            <li class="current"><span class="dot"></span><div><strong>In review</strong><span>Our team is checking it. We’ll contact you if we have questions.</span></div></li>
+          <ol class="rc-steps track-steps" id="t-steps">
+            <li><span class="dot"></span><div><strong>Request received</strong><span>We have your request.</span></div></li>
+            <li><span class="dot"></span><div><strong>In review</strong><span>Our team is checking it. We’ll contact you if we have questions.</span></div></li>
             <li><span class="dot"></span><div><strong>Quote sent</strong><span>You’ll see the amount before paying and can decline.</span></div></li>
             <li><span class="dot"></span><div><strong>Payment completed</strong><span>We pay the service and send you the confirmation.</span></div></li>
           </ol>
-          <p class="fine">Demo: this is an example status. Tracking isn’t connected yet.</p>
+          <a class="btn btn-secondary btn-sm" id="t-open" href="requests.html" hidden>See it in your requests</a>
         </div>
 
         <div class="status-guide">
@@ -121,7 +127,8 @@
         <a href="faq.html">FAQ</a>
         <a href="track.html">Track a request</a>
         <a href="request.html">Submit a request</a>
-        <a href="login.html" data-team-link>Team login</a>
+        <a href="requests.html">Your requests</a>
+        <a href="login.html" data-team-link>Log in</a>
       </nav>
     </div>
     <div class="container footer-legal">
@@ -130,6 +137,7 @@
     </div>
   </footer>
   <script>window.PAYCHI = { demo: true, base: '', team: [{"h":"22a1ed29a674ddaa7df21fd56546afa293c6aac345a3cd99dfb1e340f8245b8c","name":"Alireza Khodabakhsh","nameFa":"علیرضا خدابخش","role":"Owner","masked":"+98 998 ••• 1537"}], services: [{"slug":"spotify","name":"Spotify Premium"},{"slug":"apple-music","name":"Apple Music"},{"slug":"chatgpt","name":"ChatGPT"},{"slug":"claude","name":"Claude & Claude Code"},{"slug":"cursor","name":"Cursor"},{"slug":"google","name":"Google"},{"slug":"steam","name":"Steam gift cards"},{"slug":"gift-cards","name":"Other gift cards"},{"slug":"in-game","name":"In-game purchases"}] };</script>
+  <script src="assets/store.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

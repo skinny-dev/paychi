@@ -14,7 +14,8 @@ Static website for Paychi: users submit a payment link, invoice, or purchase lin
 | Submit a request (3-step form) | `site/request.html` |
 | Track a request | `site/track.html` |
 | Dashboard, team only (requests, subscriptions, games, activity, settings) | `site/dashboard.html` |
-| Team login | `site/login.html` |
+| Log in (customers and team) | `site/login.html` |
+| Your requests | `site/requests.html` |
 
 ## Editing
 
@@ -58,17 +59,28 @@ A request is one of two things:
 
 The list is every service in `src/data.mjs` plus the extra landing-page tiles in `ORBIT` (`build.mjs`). When a link request is completed for something new, add it to one of them and rebuild. It then appears as a service. Services a visitor has requested appear first under "Requested before"; only their names are saved in the browser.
 
-## Team login
+## Log in, requests, and the dashboard
 
-The dashboard isn't linked from the public navigation. Team members sign in at `login.html` (the footer links to it as "Team login") with their mobile number and a 6-digit code. Once signed in, their initials appear in the header, and the menu there opens the dashboard or logs them out. `dashboard.html` sends anyone who isn't signed in to the login page.
+- **Log in** (`login.html`): anyone signs in with their mobile number and a 6-digit code. Numbers listed in `src/team.mjs` are the team; only a hash of each number ships with the site.
+- **Your requests** (`requests.html`, the "Requests" button in the header): a customer's requests, with status, quotes to accept or decline, and a badge when a quote is waiting. Requests sent before logging in are added to the account when they log in.
+- **Dashboard** (`dashboard.html`): team only. Customers who open it are sent to their requests. The team sends quotes and marks requests completed from a request's details.
+- **One request list:** the website and the dashboard share it through `site/assets/store.js`, so:
+  1. a request submitted on the website appears in the dashboard;
+  2. a quote sent from the dashboard shows up for the customer;
+  3. their answer shows up back in the dashboard.
 
-- Team members are listed in `src/team.mjs`. The build ships only a SHA-256 hash of each number, never the number itself.
-- Numbers are accepted with or without the country code, for example `+98 998 185 1537` or `0998 185 1537`.
-- This is demo-grade access control. No text message is sent, any 6 digits are accepted, the session lives in `localStorage`, and the dashboard check runs in the browser.
-- Before real data goes behind it, the server must:
-  - send and verify the code,
-  - issue an httpOnly session cookie,
-  - refuse dashboard data to anyone not signed in.
+  The track page looks references up in the same list.
+
+This is demo-grade:
+
+- No text message is sent, and any 6 digits are accepted.
+- Sessions and requests live in the browser's `localStorage`.
+
+Before real use, replace `store.js` with calls to a backend that:
+
+- sends and verifies the codes;
+- issues an httpOnly session cookie;
+- only returns a customer's own requests, and dashboard data to the team.
 
 ## Account logins
 

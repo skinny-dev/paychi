@@ -50,35 +50,45 @@
     if (menuBtn && document.body.classList.contains('menu-open')) { setMenu(false); menuBtn.focus(); }
   });
 
-  /* Team session. TODO: replace with a server session (httpOnly cookie) once
-     the backend exists; this one only lives in the browser. */
-  var SESSION = 'paychi:session', WEEK = 7 * 864e5, team = P.team || [];
-  var getSession = function () {
-    var s = store.get(SESSION);
-    return s && Date.now() - s.at < WEEK && team.some(function (m) { return m.h === s.h; }) ? s : null;
-  };
+  /* Session and shared requests (assets/store.js). TODO: replace with a
+     server session (httpOnly cookie) and API calls once the backend exists. */
+  var Store = window.PaychiStore, team = P.team || [];
+  var STATUS = { received: 'Received', review: 'In review', info: 'Needs info', quote: 'Quote ready', accepted: 'Accepted', completed: 'Completed', closed: 'Closed' };
+  var OPEN = ['received', 'review', 'info', 'quote', 'accepted'];
+  var personIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  var getSession = function () { return Store.session(team); };
   var initials = function (name) { return name.split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase(); };
   var showSession = function () {
     var s = getSession();
     $$('[data-profile]').forEach(function (el) { el.hidden = !s; });
-    $$('[data-team-link]').forEach(function (a) { a.textContent = s ? 'Dashboard' : 'Team login'; a.href = (P.base || '') + (s ? 'dashboard.html' : 'login.html'); });
+    $$('[data-login-link]').forEach(function (el) { el.hidden = !!s; });
+    $$('[data-admin-only]').forEach(function (el) { el.hidden = !(s && s.admin); });
+    $$('[data-team-link]').forEach(function (a) {
+      a.hidden = !!s && !s.admin;
+      a.textContent = s ? 'Dashboard' : 'Log in';
+      a.href = (P.base || '') + (s ? 'dashboard.html' : 'login.html');
+    });
+    // Badge: quotes waiting for this person's answer.
+    var waiting = Store.mine(s).filter(function (r) { return r.status === 'quote'; }).length;
+    $$('[data-req-badge]').forEach(function (b) { b.hidden = !waiting; b.textContent = waiting; b.title = waiting + ' quote' + (waiting > 1 ? 's' : '') + ' to review'; });
     if (!s) return;
-    $$('[data-profile-initials]').forEach(function (el) { el.textContent = initials(s.name); });
-    $$('[data-profile-name]').forEach(function (el) { el.textContent = s.name; });
-    $$('[data-profile-meta]').forEach(function (el) { el.textContent = s.role + ' · ' + s.masked; });
+    $$('[data-profile-initials]').forEach(function (el) { if (s.admin) el.textContent = initials(s.name); else el.innerHTML = personIcon; });
+    $$('[data-profile-name]').forEach(function (el) { el.textContent = s.admin ? s.name : 'Your account'; });
+    $$('[data-profile-meta]').forEach(function (el) { el.textContent = (s.admin ? s.role + ' · ' : '') + s.masked; });
   };
   $$('[data-logout]').forEach(function (b) {
     b.addEventListener('click', function () {
-      try { localStorage.removeItem(SESSION); } catch (e) {}
-      if ($('#login-form')) location.reload(); else { closeAll(); showSession(); }
+      Store.clearSession();
+      if ($('#login-form') || $('#rq-in')) location.reload(); else { closeAll(); showSession(); }
     });
   });
+  window.addEventListener('storage', function (e) { if (e.key === 'paychi:requests' || e.key === 'paychi:session') showSession(); });
   showSession();
 
-  /* Team login page */
+  /* Log in: mobile number, then a code. Team numbers also get the dashboard. */
   var lform = $('#login-form');
   if (lform) {
-    var phoneIn = $('#l-phone'), codeIn = $('#l-code'), member = null;
+    var phoneIn = $('#l-phone'), codeIn = $('#l-code'), pending = null;
     var setErr = function (input, msg) {
       var el = $('[data-error-for="' + input.id + '"]');
       if (msg) el.textContent = msg;
@@ -102,9 +112,10 @@
         return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
       });
     };
-    var finish = function () {
-      var next = new URLSearchParams(location.search).get('next');
-      if (next === 'dashboard') { location.href = 'dashboard.html'; return; }
+    var done = function () {
+      var s = getSession(), next = new URLSearchParams(location.search).get('next');
+      if (next === 'dashboard' && s.admin) { location.href = 'dashboard.html'; return; }
+      if (next === 'requests' || (next === 'dashboard' && !s.admin)) { location.href = 'requests.html'; return; }
       lform.hidden = true; $('#login-done').hidden = false; showSession();
     };
     if (getSession()) { lform.hidden = true; $('#login-done').hidden = false; }
@@ -113,25 +124,137 @@
       if (!$('[data-login-step="code"]').hidden) {
         if (!/^\d{6}$/.test(codeIn.value.trim())) { setErr(codeIn, 'Enter the 6-digit code.'); return; }
         // TODO: verify the code on the server. In demo mode any 6 digits pass.
-        store.set(SESSION, { h: member.h, name: member.name, role: member.role, masked: member.masked, at: Date.now() });
-        finish();
+        Store.setSession({ h: pending.h, phone: pending.d, masked: pending.masked, at: Date.now() });
+        Store.claim(pending.h);
+        done();
         return;
       }
       var d = norm(phoneIn.value);
       if (d.length < 10 || d.length > 15) { setErr(phoneIn, 'Enter your mobile number with its country code, like +98 912 345 6789.'); return; }
       if (!window.crypto || !crypto.subtle) { setErr(phoneIn, 'Open this page over HTTPS to log in.'); return; }
       sha256(d).then(function (h) {
-        member = team.filter(function (m) { return m.h === h; })[0];
-        if (!member) { setErr(phoneIn, 'This number doesn’t have team access.'); return; }
         // TODO: ask the server to text a one-time code to this number.
+        pending = { h: h, d: d, masked: '+' + d.slice(0, 2) + ' ' + d.slice(2, 5) + ' ••• ' + d.slice(-4) };
         setErr(phoneIn, '');
-        $('#l-masked').textContent = member.masked;
+        $('#l-masked').textContent = pending.masked;
         codeIn.value = '';
         step('code');
       });
     });
     $('[data-login-back]').addEventListener('click', function () { setErr(codeIn, ''); step('phone'); });
     codeIn.addEventListener('input', function () { codeIn.value = codeIn.value.replace(/\D/g, '').slice(0, 6); });
+  }
+
+  /* Your requests: the same list the team works from in the dashboard */
+  var rqIn = $('#rq-in');
+  if (rqIn) {
+    var LOGOS = window.PAYCHI_LOGOS || {}, filter = 'all', dlg = $('#rq-dialog');
+    var logoFor = function (r) {
+      var n = (r.name || '').toLowerCase(), best = '';
+      Object.keys(LOGOS).forEach(function (k) { if (n.indexOf(k) === 0 && k.length > best.length) best = k; });
+      return best ? LOGOS[best] : '';
+    };
+    var hostOf = function (v) { try { return new URL(v).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+    var nameOf = function (r) { return r.name || hostOf(r.link) || 'Request'; };
+    var money = function (q) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: q.cur || 'USD' }).format(q.amount); };
+    var day = function (ts, long) { return new Intl.DateTimeFormat('en-GB', long ? { day: 'numeric', month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(new Date(ts)); };
+    var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    var icon = function (r) {
+      var box = el('span', 'rq-logo'), src = logoFor(r);
+      if (src) { var img = el('img'); img.src = src; img.alt = ''; box.appendChild(img); box.classList.add('has-logo'); }
+      else if (r.link && !r.service) box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0L5 13.3A4 4 0 0 0 10.7 19l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+      else box.textContent = nameOf(r).charAt(0).toUpperCase();
+      return box;
+    };
+    var chip = function (st) { return el('span', 'status s-' + st, STATUS[st] || st); };
+    var FILTERS = [['all', 'All', function () { return true; }], ['open', 'Open', function (r) { return OPEN.indexOf(r.status) > -1; }], ['quote', 'Quote ready', function (r) { return r.status === 'quote'; }], ['done', 'Completed', function (r) { return r.status === 'completed'; }], ['closed', 'Closed', function (r) { return r.status === 'closed'; }]];
+
+    var render = function () {
+      var s = getSession(), mine = Store.mine(s);
+      $('#rq-out').hidden = !!s;
+      // Signed out: still show what was sent from this browser, under the login prompt.
+      rqIn.hidden = !s && !mine.length;
+      $('#rq-local').hidden = !!s || !mine.length;
+      var bar = $('#rq-filters'); bar.innerHTML = '';
+      FILTERS.forEach(function (f) {
+        var b = el('button', 'chip', f[1] + ' · ' + mine.filter(f[2]).length);
+        b.type = 'button'; b.setAttribute('aria-pressed', String(filter === f[0]));
+        b.addEventListener('click', function () { filter = f[0]; render(); });
+        bar.appendChild(b);
+      });
+      var list = $('#rq-list'); list.innerHTML = '';
+      var rows = mine.filter(FILTERS.filter(function (f) { return f[0] === filter; })[0][2]);
+      if (!rows.length) {
+        var empty = el('div', 'rq-empty');
+        empty.appendChild(el('p', '', mine.length ? 'Nothing here.' : 'You haven’t sent any requests yet.'));
+        var a = el('a', 'btn btn-primary btn-sm', 'Submit a request'); a.href = 'request.html'; empty.appendChild(a);
+        list.appendChild(empty);
+        return;
+      }
+      rows.forEach(function (r) {
+        var b = el('button', 'rq-row' + (r.status === 'quote' ? ' needs-you' : '')); b.type = 'button';
+        b.appendChild(icon(r));
+        var main = el('span', 'rq-main');
+        main.appendChild(el('strong', '', nameOf(r)));
+        main.appendChild(el('span', '', r.status === 'quote' && r.quote ? 'Quote ready: ' + money(r.quote) : (r.details || hostOf(r.link) || '').split('\n')[0]));
+        b.appendChild(main);
+        var end = el('span', 'rq-end'); end.appendChild(chip(r.status)); end.appendChild(el('small', 'ltr', r.ref + ' · ' + day(r.created)));
+        b.appendChild(end);
+        b.addEventListener('click', function () { detail(r.ref); });
+        list.appendChild(b);
+      });
+    };
+
+    var detail = function (ref) {
+      var r = Store.find(ref); if (!r) return;
+      dlg.innerHTML = '';
+      var wrap = el('div', 'rq-d');
+      var head = el('div', 'rq-d-head'); head.appendChild(icon(r));
+      var h = el('h2', '', nameOf(r)); h.id = 'rq-d-title'; head.appendChild(h);
+      var x = el('button', 'icon-btn'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
+      x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+      x.addEventListener('click', function () { dlg.close(); }); head.appendChild(x);
+      wrap.appendChild(head);
+      wrap.appendChild(chip(r.status));
+      if (r.quote && r.status !== 'closed') {
+        var q = el('div', 'rq-quote'); q.appendChild(el('span', '', r.status === 'quote' ? 'Your quote' : 'Quote')); q.appendChild(el('b', '', money(r.quote))); wrap.appendChild(q);
+      }
+      var dl = el('dl', 'rq-kv');
+      [['Reference', r.ref, true], ['Submitted', day(r.created, true)], ['Link', r.link, true], ['Account', r.account, true], ['Note', r.details], ['Contact', r.contact ? r.method + ': ' + r.contact : '', true]].forEach(function (row) {
+        if (!row[1]) return;
+        dl.appendChild(el('dt', '', row[0]));
+        var dd = el('dd', row[2] ? 'ltr' : '', row[1]); dl.appendChild(dd);
+      });
+      wrap.appendChild(dl);
+      var pos = { received: 0, review: 1, info: 1, quote: 2, accepted: 2, completed: 3 }[r.status];
+      if (pos != null) {
+        var ol = el('ol', 'rq-steps');
+        ['Received', 'In review', r.status === 'accepted' ? 'Quote accepted' : 'Quote', 'Completed'].forEach(function (label, i) {
+          ol.appendChild(el('li', i < pos || r.status === 'completed' ? 'done' : i === pos ? 'now' : '', label));
+        });
+        wrap.appendChild(ol);
+      }
+      var acts = el('div', 'rq-actions');
+      if (r.status === 'quote') {
+        wrap.appendChild(el('p', 'fine', 'Nothing is charged until you accept. Declining is free.' + (P.demo ? ' Demo: accepting doesn’t take a payment.' : '')));
+        var dec = el('button', 'btn btn-secondary', 'Decline'); dec.type = 'button';
+        dec.addEventListener('click', function () { Store.update(ref, function (x) { x.status = 'closed'; }); render(); showSession(); detail(ref); });
+        var acc = el('button', 'btn btn-primary', 'Accept quote'); acc.type = 'button';
+        acc.addEventListener('click', function () { Store.update(ref, function (x) { x.status = 'accepted'; }); render(); showSession(); detail(ref); });
+        acts.appendChild(dec); acts.appendChild(acc);
+      } else {
+        if (r.status === 'accepted') wrap.appendChild(el('p', 'fine', 'Thanks. We’ll pay the service and send you the confirmation.'));
+        var close = el('button', 'btn btn-secondary', 'Close'); close.type = 'button';
+        close.addEventListener('click', function () { dlg.close(); }); acts.appendChild(close);
+      }
+      wrap.appendChild(acts);
+      dlg.appendChild(wrap);
+      if (!dlg.open) dlg.showModal();
+    };
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    window.addEventListener('storage', function (e) { if (e.key === 'paychi:requests' && !dlg.open) render(); });
+    render();
+    if (hash() && Store.find(hash())) detail(hash());
   }
 
   /* Landing page hero: one box to search a service or paste a link */
@@ -503,15 +626,23 @@
       // TODO: send to the backend over HTTPS only. Encrypt the login at rest,
       // limit who can read it, and delete it once the payment is complete.
       // In demo mode nothing leaves the page, and the login is never saved.
-      var ref = 'PC-' + String(Math.floor(1000 + Math.random() * 9000));
-      var what = mode === 'service' ? chosen.name : hostOf(linkIn.value);
-      store.set('paychi:last', { ref: ref, what: [what, noteIn.value.trim()].filter(Boolean).join(' · ') });
+      var ref = Store.nextRef(), sess = getSession();
+      var account = '';
+      $$('[data-login]:not([data-secret])', form).forEach(function (i) { if (!account && i.value.trim()) account = i.value.trim(); });
+      Store.add({
+        ref: ref, created: Date.now(), status: 'received', owner: sess ? sess.h : null,
+        service: mode === 'service' ? chosen.id : '', name: mode === 'service' ? chosen.name : hostOf(linkIn.value),
+        link: mode === 'link' ? linkIn.value.trim() : '', account: account, details: noteIn.value.trim(),
+        method: method(), contact: $('#r-contact').value.trim(), customer: $('#r-name').value.trim()
+      });
+      showSession();
       if (mode === 'service') store.set(RECENT, [chosen.id].concat(recentIds().filter(function (id) { return id !== chosen.id; })).slice(0, 6));
       $$('[data-login]', form).forEach(function (i) { i.value = ''; });
       form.hidden = true;
       $('.wizard-steps').hidden = true;
       $('#w-ref').textContent = ref;
-      $('#w-track').href = 'track.html#' + ref;
+      $('#w-track').href = 'requests.html#' + ref;
+      $('#w-track').textContent = 'See it in your requests';
       $('#w-done').hidden = false;
       $('#w-done').scrollIntoView({ block: 'center' });
     });
@@ -530,29 +661,40 @@
     } else setMode('service');
     if (pick && !query.get('link')) choose(pick.id, false);
     renderRecent();
+    var me = getSession();
+    if (me && me.phone) {
+      $('input[name="method"][value="WhatsApp"]', form).checked = true;
+      $('input[name="method"][value="WhatsApp"]', form).dispatchEvent(new Event('change'));
+      $('#r-contact').value = '+' + me.phone;
+    }
     updateAside();
     window.addEventListener('hashchange', function () { if (byId(hash())) { setMode('service'); choose(hash(), true); } });
   }
 
-  /* Track */
+  /* Track by reference, from the shared request list */
   var tform = $('#track-form');
   if (tform) {
-    var input = $('#t-ref');
+    var tIn = $('#t-ref');
     var run = function () {
-      var ref = input.value.trim().toUpperCase();
-      var valid = /^PC-\d{3,}$/.test(ref);
-      var err = $('[data-error-for="t-ref"]');
-      err.classList.toggle('show', !valid);
-      input.setAttribute('aria-invalid', String(!valid));
-      if (!valid) { $('#track-result').hidden = true; return; }
-      // TODO: look the reference up on the backend instead of showing an example status.
-      var last = store.get('paychi:last');
-      $('#t-out-ref').textContent = ref;
-      $('#t-out-what').textContent = last && last.ref === ref ? last.what : 'Example request';
-      $('#track-result').hidden = false;
+      var ref = tIn.value.trim().toUpperCase().replace(/^PC(\d)/, 'PC-$1');
+      var err = $('[data-error-for="t-ref"]'), r = /^PC-\d{3,}$/.test(ref) ? Store.find(ref) : null;
+      err.textContent = !/^PC-\d{3,}$/.test(ref) ? 'Enter a reference like PC-1234.' : r ? '' : 'We couldn’t find ' + ref + '. Check the reference, or log in to see your requests.';
+      err.classList.toggle('show', !r);
+      tIn.setAttribute('aria-invalid', String(!r));
+      $('#track-result').hidden = !r;
+      if (!r) return;
+      $('#t-out-ref').textContent = r.ref;
+      $('#t-out-what').textContent = [r.name, (r.details || '').split('\n')[0]].filter(Boolean).join(' · ');
+      $('#t-badge').textContent = STATUS[r.status] || r.status;
+      var pos = { received: 0, review: 1, info: 1, quote: 2, accepted: 2, completed: 3, closed: -1 }[r.status];
+      $$('#t-steps li').forEach(function (li, i) {
+        li.className = r.status === 'completed' || i < pos ? 'done' : i === pos ? 'current' : '';
+      });
+      $('#t-open').hidden = !Store.mine(getSession()).some(function (x) { return x.ref === r.ref; });
+      $('#t-open').href = 'requests.html#' + r.ref;
     };
     tform.addEventListener('submit', function (e) { e.preventDefault(); run(); });
-    var initial = hash() || ((store.get('paychi:last') || {}).ref) || '';
-    if (initial) { input.value = initial; if (hash()) run(); }
+    if (hash()) { tIn.value = hash(); run(); }
+    window.addEventListener('hashchange', function () { if (hash()) { tIn.value = hash(); run(); } });
   }
 })();

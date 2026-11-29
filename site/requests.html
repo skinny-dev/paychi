@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your requests — Paychi</title>
+  <meta name="description" content="See your Paychi requests and answer quotes.">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="page-requests">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="demo-bar">Demo site: requests and tracking aren’t connected yet, so nothing you enter is sent.</div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
+      <nav class="nav" id="site-nav" aria-label="Main">
+        <div class="nav-dd">
+          <button type="button" class="nav-dd-btn" aria-expanded="false" aria-controls="nav-services">Services <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="nav-panel" id="nav-services" hidden>
+            <div class="nav-panel-grid">
+              <a class="nav-svc" href="services/spotify.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/spotify.svg" alt="" loading="lazy" decoding="async"></span><span><b>Spotify Premium</b><small>Music and podcast streaming.</small></span></a>
+              <a class="nav-svc" href="services/apple-music.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/apple-music.svg" alt="" loading="lazy" decoding="async"></span><span><b>Apple Music</b><small>Music streaming from Apple.</small></span></a>
+              <a class="nav-svc" href="services/chatgpt.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/chatgpt.svg" alt="" loading="lazy" decoding="async"></span><span><b>ChatGPT</b><small>AI assistant subscription plans.</small></span></a>
+              <a class="nav-svc" href="services/claude.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/claude.svg" alt="" loading="lazy" decoding="async"></span><span><b>Claude & Claude Code</b><small>AI assistant and coding tool plans.</small></span></a>
+              <a class="nav-svc" href="services/cursor.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/cursor.svg" alt="" loading="lazy" decoding="async"></span><span><b>Cursor</b><small>AI code editor subscriptions.</small></span></a>
+              <a class="nav-svc" href="services/google.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/google.svg" alt="" loading="lazy" decoding="async"></span><span><b>Google</b><small>Google subscriptions and purchases.</small></span></a>
+              <a class="nav-svc" href="services/steam.html"><span class="mono  has-logo" aria-hidden="true"><img src="assets/logos/steam.svg" alt="" loading="lazy" decoding="async"></span><span><b>Steam gift cards</b><small>Wallet credit for Steam.</small></span></a>
+              <a class="nav-svc" href="services/gift-cards.html"><span class="mono " aria-hidden="true">+</span><span><b>Other gift cards</b><small>Gift cards for other stores and platforms.</small></span></a>
+              <a class="nav-svc" href="services/in-game.html"><span class="mono " aria-hidden="true">+</span><span><b>In-game purchases</b><small>Currency, items, and passes inside games.</small></span></a>
+            </div>
+            <a class="nav-panel-all" href="services.html">See all services <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          </div>
+        </div>
+        <a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a>
+        <a class="nav-mobile-only is-current" href="requests.html">Your requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="nav-mobile-only" href="login.html" data-login-link>Log in</a>
+        <a class="btn btn-primary nav-cta-mobile" href="request.html">Submit a request</a>
+      </nav>
+      <div class="header-actions">
+        <a class="nav-login" href="login.html" data-login-link>Log in</a>
+        <a class="btn btn-secondary btn-sm nav-req is-current" href="requests.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="btn btn-primary btn-sm nav-cta" href="request.html">Submit a request</a>
+        <div class="profile" data-profile hidden>
+          <button type="button" class="avatar-btn" aria-expanded="false" aria-controls="profile-menu" aria-label="Account menu"><span data-profile-initials></span></button>
+          <div class="profile-menu" id="profile-menu" hidden>
+            <div class="pm-head"><span class="pm-avatar" data-profile-initials></span><div><b data-profile-name></b><small data-profile-meta></small></div></div>
+            <a class="pm-item" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Your requests</a>
+            <a class="pm-item" href="dashboard.html" data-admin-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Dashboard</a>
+            <button type="button" class="pm-item" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Log out</button>
+          </div>
+        </div>
+        <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <section class="req-hero">
+      <div class="container">
+        <p class="eyebrow">Requests</p>
+        <h1>Your requests</h1>
+        <p class="lead">Everything you’ve asked us to pay, where it’s at, and quotes waiting for you.</p>
+      </div>
+    </section>
+    <section class="section section-tight">
+      <div class="container">
+        <div class="card rq-gate" id="rq-out" hidden>
+          <span class="icon-tile lg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
+          <div>
+            <h2>Log in to see your requests</h2>
+            <p>Use your mobile number. We’ll text you a code. No password needed.</p>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="login.html?next=requests">Log in</a>
+            <a class="btn btn-secondary" href="track.html">Track with a reference</a>
+          </div>
+        </div>
+        <div id="rq-local" hidden>
+          <h2 class="rq-sub">Sent from this browser</h2>
+        </div>
+        <div id="rq-in" hidden>
+          <div class="rq-bar">
+            <div class="chips" id="rq-filters" role="group" aria-label="Filter requests"></div>
+            <a class="btn btn-primary btn-sm" href="request.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>New request</a>
+          </div>
+          <div class="card rq-list" id="rq-list"></div>
+        </div>
+      </div>
+    </section>
+    <dialog class="rq-dialog" id="rq-dialog" aria-labelledby="rq-d-title"></dialog>
+    <script>window.PAYCHI_LOGOS = {"spotify premium":"assets/logos/spotify.svg","apple music":"assets/logos/apple-music.svg","chatgpt":"assets/logos/chatgpt.svg","claude & claude code":"assets/logos/claude.svg","cursor":"assets/logos/cursor.svg","google":"assets/logos/google.svg","steam gift cards":"assets/logos/steam.svg","spotify":"assets/logos/spotify.svg","openai":"assets/logos/chatgpt.svg","netflix":"assets/logos/netflix.svg","claude":"assets/logos/claude.svg","claude ai":"assets/logos/claude.svg","playstation":"assets/logos/playstation.svg","youtube premium":"assets/logos/youtube.svg","youtube":"assets/logos/youtube.svg","steam":"assets/logos/steam.svg","midjourney":"assets/logos/midjourney.svg","xbox":"assets/logos/xbox.svg","google one":"assets/logos/google.svg","fortnite":"assets/logos/epic-games.svg","epic games":"assets/logos/epic-games.svg","github copilot":"assets/logos/github-copilot.svg","discord nitro":"assets/logos/discord.svg","discord":"assets/logos/discord.svg","canva":"assets/logos/canva.svg"};</script>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="index.html" aria-label="Paychi home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b57d0"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paychi</span></a>
+        <p>Tell us what to pay and how to sign in. We review it, quote it, and pay on your behalf.</p>
+        <a class="btn btn-primary btn-sm" href="request.html">Submit a request</a>
+      </div>
+      <nav class="footer-col" aria-label="Services">
+        <h2>Services</h2>
+        <a href="services/spotify.html">Spotify Premium</a><a href="services/apple-music.html">Apple Music</a><a href="services/chatgpt.html">ChatGPT</a><a href="services/claude.html">Claude & Claude Code</a><a href="services/cursor.html">Cursor</a><a href="services/google.html">Google</a><a href="services/steam.html">Steam gift cards</a><a href="services/gift-cards.html">Other gift cards</a><a href="services/in-game.html">In-game purchases</a>
+      </nav>
+      <nav class="footer-col" aria-label="Paychi">
+        <h2>Paychi</h2>
+        <a href="how-it-works.html">How it works</a>
+        <a href="faq.html">FAQ</a>
+        <a href="track.html">Track a request</a>
+        <a href="request.html">Submit a request</a>
+        <a href="requests.html">Your requests</a>
+        <a href="login.html" data-team-link>Log in</a>
+      </nav>
+    </div>
+    <div class="container footer-legal">
+      <p>Availability depends on your location, the service, and applicable requirements. Service names are trademarks of their respective owners. Paychi is not affiliated with or endorsed by them.</p>
+      <p>© <span data-year></span> Paychi</p>
+    </div>
+  </footer>
+  <script>window.PAYCHI = { demo: true, base: '', team: [{"h":"22a1ed29a674ddaa7df21fd56546afa293c6aac345a3cd99dfb1e340f8245b8c","name":"Alireza Khodabakhsh","nameFa":"علیرضا خدابخش","role":"Owner","masked":"+98 998 ••• 1537"}], services: [{"slug":"spotify","name":"Spotify Premium"},{"slug":"apple-music","name":"Apple Music"},{"slug":"chatgpt","name":"ChatGPT"},{"slug":"claude","name":"Claude & Claude Code"},{"slug":"cursor","name":"Cursor"},{"slug":"google","name":"Google"},{"slug":"steam","name":"Steam gift cards"},{"slug":"gift-cards","name":"Other gift cards"},{"slug":"in-game","name":"In-game purchases"}] };</script>
+  <script src="assets/store.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

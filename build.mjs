@@ -31,6 +31,7 @@ const icon = {
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z M8.5 9h7 M8.5 13h7 M8.5 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   chevron: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   grid: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
   logout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -62,7 +63,6 @@ const TEAM_PUBLIC = TEAM.map(m => {
 const nav = [
   ['how-it-works.html', 'How it works', 'how'],
   ['faq.html', 'FAQ', 'faq'],
-  ['track.html', 'Track a request', 'track'],
 ];
 
 function layout({ title, description, active = '', base = '', body, pageClass = '', robots = '' }) {
@@ -99,18 +99,23 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
           </div>
         </div>
         ${links}
+        <a class="nav-mobile-only${active === 'requests' ? ' is-current' : ''}" href="${base}requests.html">Your requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="nav-mobile-only" href="${base}login.html" data-login-link>Log in</a>
         <a class="btn btn-primary nav-cta-mobile" href="${base}request.html">Submit a request</a>
       </nav>
       <div class="header-actions">
+        <a class="nav-login" href="${base}login.html" data-login-link>Log in</a>
+        <a class="btn btn-secondary btn-sm nav-req${active === 'requests' ? ' is-current' : ''}" href="${base}requests.html"${active === 'requests' ? ' aria-current="page"' : ''}>${icon.receipt}Requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="btn btn-primary btn-sm nav-cta" href="${base}request.html">Submit a request</a>
         <div class="profile" data-profile hidden>
           <button type="button" class="avatar-btn" aria-expanded="false" aria-controls="profile-menu" aria-label="Account menu"><span data-profile-initials></span></button>
           <div class="profile-menu" id="profile-menu" hidden>
             <div class="pm-head"><span class="pm-avatar" data-profile-initials></span><div><b data-profile-name></b><small data-profile-meta></small></div></div>
-            <a class="pm-item" href="${base}dashboard.html">${icon.grid}Dashboard</a>
+            <a class="pm-item" href="${base}requests.html">${icon.receipt}Your requests</a>
+            <a class="pm-item" href="${base}dashboard.html" data-admin-only hidden>${icon.grid}Dashboard</a>
             <button type="button" class="pm-item" data-logout>${icon.logout}Log out</button>
           </div>
         </div>
-        <a class="btn btn-primary btn-sm nav-cta" href="${base}request.html">Submit a request</a>
         <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu">${icon.menu}${icon.close}</button>
       </div>
     </div>
@@ -137,7 +142,8 @@ ${body}
         <a href="${base}faq.html">FAQ</a>
         <a href="${base}track.html">Track a request</a>
         <a href="${base}request.html">Submit a request</a>
-        <a href="${base}login.html" data-team-link>Team login</a>
+        <a href="${base}requests.html">Your requests</a>
+        <a href="${base}login.html" data-team-link>Log in</a>
       </nav>
     </div>
     <div class="container footer-legal">
@@ -146,6 +152,7 @@ ${body}
     </div>
   </footer>
   <script>window.PAYCHI = { demo: ${DEMO}, base: '${base}', team: ${JSON.stringify(TEAM_PUBLIC)}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name })))} };</script>
+  <script src="${base}assets/store.js"></script>
   <script src="${base}assets/app.js"></script>
 </body>
 </html>
@@ -677,9 +684,52 @@ pages['request.html'] = layout({
     <script>window.PAYCHI_REQUEST = ${JSON.stringify({ catalog: REQUEST_CATALOG, logins: LOGINS, text: LOGIN_TEXT })};</script>`,
 });
 
+pages['requests.html'] = layout({
+  title: 'Your requests — Paychi',
+  description: 'See your Paychi requests and answer quotes.',
+  active: 'requests',
+  pageClass: 'page-requests',
+  robots: 'noindex',
+  body: `
+    <section class="req-hero">
+      <div class="container">
+        <p class="eyebrow">Requests</p>
+        <h1>Your requests</h1>
+        <p class="lead">Everything you’ve asked us to pay, where it’s at, and quotes waiting for you.</p>
+      </div>
+    </section>
+    <section class="section section-tight">
+      <div class="container">
+        <div class="card rq-gate" id="rq-out" hidden>
+          <span class="icon-tile lg">${icon.lock}</span>
+          <div>
+            <h2>Log in to see your requests</h2>
+            <p>Use your mobile number. We’ll text you a code. No password needed.</p>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="login.html?next=requests">Log in</a>
+            <a class="btn btn-secondary" href="track.html">Track with a reference</a>
+          </div>
+        </div>
+        <div id="rq-local" hidden>
+          <h2 class="rq-sub">Sent from this browser</h2>
+        </div>
+        <div id="rq-in" hidden>
+          <div class="rq-bar">
+            <div class="chips" id="rq-filters" role="group" aria-label="Filter requests"></div>
+            <a class="btn btn-primary btn-sm" href="request.html">${icon.plus}New request</a>
+          </div>
+          <div class="card rq-list" id="rq-list"></div>
+        </div>
+      </div>
+    </section>
+    <dialog class="rq-dialog" id="rq-dialog" aria-labelledby="rq-d-title"></dialog>
+    <script>window.PAYCHI_LOGOS = ${JSON.stringify(dashLogos())};</script>`,
+});
+
 pages['login.html'] = layout({
-  title: 'Team login — Paychi',
-  description: 'Sign in for the Paychi team.',
+  title: 'Log in — Paychi',
+  description: 'Log in to Paychi with your mobile number to see your requests.',
   pageClass: 'page-login',
   robots: 'noindex',
   body: `
@@ -689,8 +739,8 @@ pages['login.html'] = layout({
           <span class="icon-tile lg">${icon.lock}</span>
           <form id="login-form" novalidate>
             <div data-login-step="phone">
-              <h1>Team login</h1>
-              <p class="login-sub">For the Paychi team. Customers don’t need an account: <a href="request.html">submit a request</a> instead.</p>
+              <h1>Log in</h1>
+              <p class="login-sub">Use your mobile number to see your requests and answer quotes. You don’t need to log in to <a href="request.html">submit a request</a>.</p>
               <div class="field">
                 <label for="l-phone">Mobile number</label>
                 <input id="l-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="+98 912 345 6789" required>
@@ -714,7 +764,8 @@ pages['login.html'] = layout({
           <div id="login-done" hidden>
             <h1>You’re signed in</h1>
             <p class="login-sub">Signed in as <b data-profile-name></b>.</p>
-            <a class="btn btn-primary btn-block" href="dashboard.html">${icon.grid}Open the dashboard</a>
+            <a class="btn btn-primary btn-block" href="requests.html">${icon.receipt}Your requests</a>
+            <a class="btn btn-secondary btn-block" href="dashboard.html" data-admin-only hidden>${icon.grid}Open the dashboard</a>
             <button class="btn btn-secondary btn-block" type="button" data-logout>Log out</button>
           </div>
         </div>
@@ -746,6 +797,7 @@ pages['track.html'] = layout({
             </div>
             <p class="field-error" data-error-for="t-ref">Enter a reference like PC-1234.</p>
           </div>
+          ${DEMO ? '<p class="fine">Demo: references are looked up in this browser only.</p>' : ''}
         </form>
 
         <div class="card track-result" id="track-result" hidden>
@@ -754,13 +806,13 @@ pages['track.html'] = layout({
             <span class="badge badge-blue" id="t-badge">In review</span>
           </div>
           <p class="muted" id="t-out-what"></p>
-          <ol class="rc-steps track-steps">
-            <li class="done"><span class="dot"></span><div><strong>Request received</strong><span>We have your request.</span></div></li>
-            <li class="current"><span class="dot"></span><div><strong>In review</strong><span>Our team is checking it. We’ll contact you if we have questions.</span></div></li>
+          <ol class="rc-steps track-steps" id="t-steps">
+            <li><span class="dot"></span><div><strong>Request received</strong><span>We have your request.</span></div></li>
+            <li><span class="dot"></span><div><strong>In review</strong><span>Our team is checking it. We’ll contact you if we have questions.</span></div></li>
             <li><span class="dot"></span><div><strong>Quote sent</strong><span>You’ll see the amount before paying and can decline.</span></div></li>
             <li><span class="dot"></span><div><strong>Payment completed</strong><span>We pay the service and send you the confirmation.</span></div></li>
           </ol>
-          ${DEMO ? '<p class="fine">Demo: this is an example status. Tracking isn’t connected yet.</p>' : ''}
+          <a class="btn btn-secondary btn-sm" id="t-open" href="requests.html" hidden>See it in your requests</a>
         </div>
 
         <div class="status-guide">
@@ -805,7 +857,8 @@ pages['dashboard.html'] = `<!doctype html>
     (function () {
       var team = ${JSON.stringify(TEAM_PUBLIC.map(m => m.h))}, s = null;
       try { s = JSON.parse(localStorage.getItem('paychi:session')); } catch (e) {}
-      if (!s || team.indexOf(s.h) < 0 || Date.now() - s.at > 7 * 864e5) location.replace('login.html?next=dashboard');
+      if (!s || Date.now() - s.at > 7 * 864e5) location.replace('login.html?next=dashboard');
+      else if (team.indexOf(s.h) < 0) location.replace('requests.html');
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -819,6 +872,7 @@ pages['dashboard.html'] = `<!doctype html>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p style="padding:24px">The Paychi dashboard needs JavaScript. <a href="index.html">Back to the website</a></p></noscript>
   <script>window.PAYCHI = { demo: ${DEMO}, services: ${JSON.stringify(services.map(s => ({ slug: s.slug, name: s.name, category: s.category })))}, logos: ${JSON.stringify(dashLogos())}, logins: ${JSON.stringify(LOGINS)}, team: ${JSON.stringify(TEAM_PUBLIC)} };</script>
+  <script src="assets/store.js"></script>
   <script src="assets/dashboard-i18n.js"></script>
   <script src="assets/dashboard.js"></script>
 </body>

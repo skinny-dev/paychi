@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team login — Paychi</title>
-  <meta name="description" content="Sign in for the Paychi team.">
+  <title>Log in — Paychi</title>
+  <meta name="description" content="Log in to Paychi with your mobile number to see your requests.">
   <meta name="robots" content="noindex">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -35,19 +35,24 @@
             <a class="nav-panel-all" href="services.html">See all services <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
           </div>
         </div>
-        <a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a><a href="track.html">Track a request</a>
+        <a href="how-it-works.html">How it works</a><a href="faq.html">FAQ</a>
+        <a class="nav-mobile-only" href="requests.html">Your requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="nav-mobile-only" href="login.html" data-login-link>Log in</a>
         <a class="btn btn-primary nav-cta-mobile" href="request.html">Submit a request</a>
       </nav>
       <div class="header-actions">
+        <a class="nav-login" href="login.html" data-login-link>Log in</a>
+        <a class="btn btn-secondary btn-sm nav-req" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Requests<span class="nav-badge" data-req-badge hidden></span></a>
+        <a class="btn btn-primary btn-sm nav-cta" href="request.html">Submit a request</a>
         <div class="profile" data-profile hidden>
           <button type="button" class="avatar-btn" aria-expanded="false" aria-controls="profile-menu" aria-label="Account menu"><span data-profile-initials></span></button>
           <div class="profile-menu" id="profile-menu" hidden>
             <div class="pm-head"><span class="pm-avatar" data-profile-initials></span><div><b data-profile-name></b><small data-profile-meta></small></div></div>
-            <a class="pm-item" href="dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Dashboard</a>
+            <a class="pm-item" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Your requests</a>
+            <a class="pm-item" href="dashboard.html" data-admin-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Dashboard</a>
             <button type="button" class="pm-item" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Log out</button>
           </div>
         </div>
-        <a class="btn btn-primary btn-sm nav-cta" href="request.html">Submit a request</a>
         <button class="menu-btn" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
       </div>
     </div>
@@ -61,8 +66,8 @@
           <span class="icon-tile lg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span>
           <form id="login-form" novalidate>
             <div data-login-step="phone">
-              <h1>Team login</h1>
-              <p class="login-sub">For the Paychi team. Customers don’t need an account: <a href="request.html">submit a request</a> instead.</p>
+              <h1>Log in</h1>
+              <p class="login-sub">Use your mobile number to see your requests and answer quotes. You don’t need to log in to <a href="request.html">submit a request</a>.</p>
               <div class="field">
                 <label for="l-phone">Mobile number</label>
                 <input id="l-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="+98 912 345 6789" required>
@@ -86,7 +91,8 @@
           <div id="login-done" hidden>
             <h1>You’re signed in</h1>
             <p class="login-sub">Signed in as <b data-profile-name></b>.</p>
-            <a class="btn btn-primary btn-block" href="dashboard.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Open the dashboard</a>
+            <a class="btn btn-primary btn-block" href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z M9 9h6 M9 13h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Your requests</a>
+            <a class="btn btn-secondary btn-block" href="dashboard.html" data-admin-only hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Open the dashboard</a>
             <button class="btn btn-secondary btn-block" type="button" data-logout>Log out</button>
           </div>
         </div>
@@ -111,7 +117,8 @@
         <a href="faq.html">FAQ</a>
         <a href="track.html">Track a request</a>
         <a href="request.html">Submit a request</a>
-        <a href="login.html" data-team-link>Team login</a>
+        <a href="requests.html">Your requests</a>
+        <a href="login.html" data-team-link>Log in</a>
       </nav>
     </div>
     <div class="container footer-legal">
@@ -120,6 +127,7 @@
     </div>
   </footer>
   <script>window.PAYCHI = { demo: true, base: '', team: [{"h":"22a1ed29a674ddaa7df21fd56546afa293c6aac345a3cd99dfb1e340f8245b8c","name":"Alireza Khodabakhsh","nameFa":"علیرضا خدابخش","role":"Owner","masked":"+98 998 ••• 1537"}], services: [{"slug":"spotify","name":"Spotify Premium"},{"slug":"apple-music","name":"Apple Music"},{"slug":"chatgpt","name":"ChatGPT"},{"slug":"claude","name":"Claude & Claude Code"},{"slug":"cursor","name":"Cursor"},{"slug":"google","name":"Google"},{"slug":"steam","name":"Steam gift cards"},{"slug":"gift-cards","name":"Other gift cards"},{"slug":"in-game","name":"In-game purchases"}] };</script>
+  <script src="assets/store.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>

@@ -82,7 +82,19 @@
     var want = (navigator.language || 'en').slice(0, 2).toLowerCase();
     state.lang = I18N[want] ? want : 'en';
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  // Requests are shared with the website through PaychiStore (assets/store.js).
+  var Store = window.PaychiStore;
+  if (Store.all()) state.requests = Store.all(); else Store.saveAll(state.requests);
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    Store.saveAll(state.requests);
+  }
+  // Pick up requests sent or answered on the website in another tab.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== 'paychi:requests' || !e.newValue) return;
+    state.requests = Store.all() || state.requests;
+    if (!(dlg && dlg.open)) render();
+  });
 
   var ui = { reqFilter: 'all', actQuery: '', menu: false };
 
@@ -112,7 +124,7 @@
   function rel(days) { return new Intl.RelativeTimeFormat(lang().locale, { numeric: 'auto' }).format(days, 'day'); }
   function service(slug) { return P.services.filter(function (s) { return s.slug === slug; })[0]; }
   function host(link) { try { return new URL(link).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
-  function reqName(r) { var s = service(r.service); return s ? s.name : (host(r.link) || (r.details || '').split(/\n| · /)[0] || t('f_service_other')); }
+  function reqName(r) { var s = service(r.service); return s ? s.name : (r.name || host(r.link) || (r.details || '').split(/\n| · /)[0] || t('f_service_other')); }
   function monoOf(name) { return esc((name || '?').trim().charAt(0).toUpperCase()); }
   // App icon for a service: its svgl logo when one is known, otherwise its first letter.
   function logoFor(name, slug) {
@@ -315,7 +327,13 @@
       '<dl class="kv"><dt>' + esc(t('d_ref')) + '</dt><dd class="ltr">' + esc(r.ref) + '</dd>' + (r.type ? '<dt>' + esc(t('d_type')) + '</dt><dd>' + esc(t('type_' + r.type)) + '</dd>' : '') + '<dt>' + esc(t('d_created')) + '</dt><dd>' + esc(date(r.created)) + '</dd>' +
       (r.account ? '<dt>' + esc(t('d_account')) + '</dt><dd class="ltr">' + esc(r.account) + '</dd>' : '') +
       (r.link ? '<dt>' + esc(t('f_link')) + '</dt><dd class="ltr">' + (safe ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.link) + '</a>' : esc(r.link)) + '</dd>' : '') +
-      (r.details ? '<dt>' + esc(t('f_note').split(/[:：]/)[0]) + '</dt><dd>' + esc(r.details) + '</dd>' : '') + '</dl>' + timeline +
+      (r.details ? '<dt>' + esc(t('f_note').split(/[:：]/)[0]) + '</dt><dd>' + esc(r.details) + '</dd>' : '') +
+      (r.contact ? '<dt>' + esc(t('d_contact')) + '</dt><dd class="ltr">' + esc((r.method ? r.method + ': ' : '') + r.contact) + '</dd>' : '') + '</dl>' + timeline +
+      (['received', 'review', 'info'].indexOf(r.status) > -1 ? '<form class="admin-box" data-form="quote" data-ref="' + esc(r.ref) + '" novalidate><div class="grid-2">' +
+        field(t('quote_amount'), '<input name="amount" type="number" inputmode="decimal" min="0" step="0.01" dir="ltr">', false, 's_amount_err') +
+        field(t('s_currency'), '<select name="cur">' + CURRENCIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>') +
+        '</div><button class="btn">' + esc(t('send_quote')) + '</button></form>' : '') +
+      (r.status === 'accepted' ? '<div class="admin-box"><button class="btn" data-action="mark-completed" data-ref="' + esc(r.ref) + '">' + esc(t('mark_completed')) + '</button></div>' : '') +
       (r.status === 'quote' ? '<p class="fine">' + esc(t('accept_note')) + '</p>' : r.status === 'accepted' && P.demo ? '<p class="fine">' + esc(t('accepted_note')) + '</p>' : '') +
       '<div class="dlg-actions">' + actions + '</div>');
   }
@@ -395,6 +413,7 @@
     'filter-req': function (el) { ui.reqFilter = el.dataset.f; render(); },
     // TODO: accepting or declining should call the backend; here it only updates local state.
     'accept-quote': function (el) { var r = findReq(el.dataset.ref); r.status = 'accepted'; log('accepted', reqName(r), { ref: r.ref, amount: r.quote.amount, cur: r.quote.cur }); commit(); requestDetail(r.ref); },
+    'mark-completed': function (el) { var r = findReq(el.dataset.ref); r.status = 'completed'; log('completed', reqName(r), { ref: r.ref, amount: r.quote && r.quote.amount, cur: r.quote && r.quote.cur }); commit(); requestDetail(r.ref); },
     'decline-quote': function (el) { var r = findReq(el.dataset.ref); r.status = 'closed'; log('declined', reqName(r), { ref: r.ref }); dlg.close(); commit(); },
     'add-sub': function () { subDialog(); },
     'open-sub': function (el) { subDetail(el.dataset.id); },
@@ -426,12 +445,20 @@
       Array.prototype.forEach.call(f.querySelectorAll('[data-login]:not([data-secret])'), function (i) { if (!account && i.value.trim()) account = i.value.trim(); });
       // TODO: send the request, including the login, to the backend over HTTPS
       // and use the reference it returns. Only the account name is kept here.
-      var r = { ref: 'PC-' + (state.seq++), service: f.service.value, account: account, details: f.details.value.trim(), status: 'received', created: Date.now() };
+      var r = { ref: Store.nextRef(), service: f.service.value, account: account, details: f.details.value.trim(), status: 'received', created: Date.now() };
       Array.prototype.forEach.call(f.querySelectorAll('[data-login]'), function (i) { i.value = ''; });
       state.requests.unshift(r);
       log('submitted', reqName(r), { ref: r.ref });
       var s = findSub(f.sub.value); if (s) s.pendingRef = r.ref;
       dlg.close(); commit(); toast(t('submitted_toast', { ref: r.ref }));
+    },
+    quote: function (f) {
+      var amount = parseFloat(f.amount.value);
+      if (invalid(f.amount, !(amount > 0))) { f.amount.focus(); return; }
+      var r = findReq(f.dataset.ref);
+      r.quote = { amount: amount, cur: f.cur.value }; r.status = 'quote';
+      log('quote', reqName(r), { ref: r.ref, amount: amount, cur: f.cur.value });
+      commit(); requestDetail(r.ref);
     },
     sub: function (f) {
       var svc = service(f.service.value), name = svc ? svc.name : f.name.value.trim(), amount = parseFloat(f.amount.value);
