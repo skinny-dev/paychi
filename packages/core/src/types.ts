@@ -1,0 +1,92 @@
+import type { OrderStatus } from './status.ts';
+
+export type Platform = 'telegram' | 'miniapp' | 'web';
+export type Role = 'customer' | 'operator' | 'admin';
+export type Lang = 'fa' | 'en';
+
+export interface User {
+  id: number;
+  platform: Platform;
+  platformUserId: string;
+  displayName: string | null;
+  username: string | null;
+  language: Lang;
+  role: Role;
+  blocked: boolean;
+}
+
+export interface Category { id: string; nameEn: string; nameFa: string; sort: number }
+
+export interface Product {
+  id: number;
+  slug: string;
+  categoryId: string;
+  nameEn: string;
+  nameFa: string;
+  descriptionEn: string;
+  descriptionFa: string;
+  merchantHosts: string[];
+  source: 'seed' | 'admin' | 'promoted';
+  active: boolean;
+  timesOrdered: number;
+}
+
+export interface Variant {
+  id: number;
+  productId: number;
+  labelEn: string;
+  labelFa: string;
+  amountMinor: number | null;
+  currency: string | null;
+  active: boolean;
+}
+
+export interface Order {
+  id: number;
+  ref: string;
+  userId: number;
+  kind: 'custom' | 'catalog';
+  status: OrderStatus;
+  productId: number | null;
+  variantId: number | null;
+  title: string;
+  link: string | null;
+  details: string;
+  merchantHost: string | null;
+  hasCredentials: boolean;
+  itemAmountMinor: number | null;
+  itemCurrency: string | null;
+  feeMinor: number | null;
+  totalMinor: number | null;
+  paymentMethodId: string | null;
+  payAmountMinor: number | null;
+  payCurrency: string | null;
+  fxRate: number | null;
+  payDeadline: Date | null;
+  quoteNote: string | null;
+  deliveryNote: string | null;
+  rejectReason: string | null;
+  promotedProductId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Attachment {
+  id: number;
+  orderId: number;
+  kind: 'invoice' | 'receipt' | 'delivery';
+  platform: Platform;
+  fileRef: string;
+  text: string | null;
+  createdAt: Date;
+}
+
+export interface FileInput { platform: Platform; fileRef: string; text?: string | null }
+
+export interface OrderEvent {
+  order: Order;
+  from: OrderStatus | null;
+  to: OrderStatus;
+  actor: { type: 'user' | 'operator' | 'system'; userId?: number };
+  note?: string | null;
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@paychi/telegram-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@paychi/core": "*",
+    "grammy": "^1.30.0"
+  }
+}

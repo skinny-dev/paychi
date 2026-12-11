@@ -1,7 +1,24 @@
 {
-  "name": "paychi-web",
+  "name": "paychi",
   "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "typecheck": "tsc -p packages/core && tsc -p apps/telegram-bot",
+    "test": "npm test -w @paychi/core && npm test -w @paychi/telegram-bot",
+    "migrate": "npm run migrate -w @paychi/core",
+    "seed": "npm run seed -w @paychi/core",
+    "bot": "npm start -w @paychi/telegram-bot",
+    "bot:dev": "npm run dev -w @paychi/telegram-bot"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
   }
 }

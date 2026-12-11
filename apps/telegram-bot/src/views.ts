@@ -1,0 +1,69 @@
+import { InlineKeyboard } from 'grammy';
+import { formatMoney, type Lang, type Order, type Paychi } from '@paychi/core';
+import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
+
+export function mainMenu(lang: Lang, isStaff = false): InlineKeyboard {
+  const kb = new InlineKeyboard()
+    .text(t(lang, 'btn_new_request'), 'req:new').row()
+    .text(t(lang, 'btn_catalog'), 'cat:home').row()
+    .text(t(lang, 'btn_my_orders'), 'ord:list').row()
+    .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang');
+  if (isStaff) kb.row().text('🛠 Admin', 'adm:home');
+  return kb;
+}
+
+export const languageKeyboard = () => new InlineKeyboard().text('فارسی 🇮🇷', 'lang:fa').text('English 🇬🇧', 'lang:en');
+
+export const homeButton = (lang: Lang) => new InlineKeyboard().text(t(lang, 'btn_home'), 'm:home');
+
+export function methodLabel(paychi: Paychi, methodId: string | null, lang: Lang): string {
+  const m = paychi.config.paymentMethods.find(pm => pm.id === methodId);
+  return m ? m.label[lang] : methodId ?? '';
+}
+
+/** The order as a customer sees it. */
+export function orderText(paychi: Paychi, o: Order, lang: Lang): string {
+  const lines = [t(lang, 'order_card', {
+    ref: o.ref, title: escapeHtml(o.title), status: STATUS_LABELS[lang][o.status], created: formatDate(o.createdAt, lang),
+  })];
+  const money = (n: number | null, c: string | null) => (n !== null && c ? formatMoney(n, c, lang) : null);
+  const item = money(o.itemAmountMinor, o.itemCurrency);
+  if (item && o.status !== 'submitted') {
+    lines.push('', t(lang, 'order_item', { amount: item }));
+    if (o.feeMinor !== null) lines.push(t(lang, 'order_fee', { amount: money(o.feeMinor, o.itemCurrency)! }));
+    if (o.totalMinor !== null) lines.push(t(lang, 'order_total', { amount: money(o.totalMinor, o.itemCurrency)! }));
+  }
+  if (o.payAmountMinor !== null && o.payCurrency && ['awaiting_payment', 'payment_submitted', 'paid', 'completed'].includes(o.status)) {
+    lines.push(t(lang, 'order_pay', { amount: formatMoney(o.payAmountMinor, o.payCurrency, lang), method: methodLabel(paychi, o.paymentMethodId, lang) }));
+    if (o.status === 'awaiting_payment' && o.payDeadline) lines.push(t(lang, 'order_deadline', { deadline: formatDate(o.payDeadline, lang) }));
+  }
+  if (o.quoteNote) lines.push(t(lang, 'order_note', { note: escapeHtml(o.quoteNote) }));
+  if (o.deliveryNote && o.status === 'completed') lines.push('', t(lang, 'order_delivery', { note: escapeHtml(o.deliveryNote) }));
+  if (o.rejectReason && o.status === 'rejected') lines.push('', t(lang, 'order_reason', { reason: escapeHtml(o.rejectReason) }));
+  return lines.join('\n');
+}
+
+export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  if (o.status === 'quoted') kb.text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row();
+  if (o.status === 'awaiting_payment') {
+    kb.text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`).row();
+    kb.text(t(lang, 'btn_change_method'), `ord:pay:${o.ref}`).row();
+  }
+  if (o.status === 'payment_submitted') kb.text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`).row();
+  if (['submitted', 'quoted', 'awaiting_payment', 'payment_submitted', 'paid'].includes(o.status)) kb.text(t(lang, 'btn_add_login'), `ord:login:${o.ref}`).row();
+  if (['submitted', 'quoted', 'awaiting_payment'].includes(o.status)) kb.text(t(lang, 'btn_cancel_order'), `ord:cx:${o.ref}`).row();
+  kb.text(t(lang, 'btn_back'), 'ord:list').text(t(lang, 'btn_home'), 'm:home');
+  return kb;
+}
+
+/** Fills {amount} {ref} {deadline} in a payment method's instructions. */
+export function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): string {
+  const m = paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
+  if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
+  const text = m.instructions[lang]
+    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
+    .replace('{ref}', o.ref)
+    .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-');
+  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) });
+}

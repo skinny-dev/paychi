@@ -1,0 +1,61 @@
+# Architecture
+
+```
+apps/telegram-bot ─┐
+apps/miniapp (next)├──> packages/core ──> Postgres
+website (later)   ─┘
+```
+
+Every client is a thin adapter. Business rules live in `packages/core`, so the bot, the Mini App and the website all quote, price and track orders the same way.
+
+## Core (`packages/core`)
+
+`createPaychi({ db, config, encryptionKey })` returns:
+
+| Service | Does |
+| --- | --- |
+| `users` | One user per platform identity (`telegram`, `miniapp`, `web`), language, role (`customer`, `operator`, `admin`). |
+| `orders` | Intake for both flows, quoting, payment method choice, receipts, operator actions, credentials. Emits an event on every status change. |
+| `catalog` | Categories, products, optional fixed-price variants, popularity, auto-promotion of completed orders. |
+| `rates` | FX rates set by operators (`USD/IRR`, `USD/USDT`, ...). Inverse pairs are derived. |
+
+### Order lifecycle
+
+```
+submitted ──> quoted ──> awaiting_payment ──> payment_submitted ──> paid ──> completed
+    │            │              │  ^                  │               │
+    └────────────┴──────────────┴──┴── rejected / cancelled ──────────┘
+```
+
+- **submitted**: user sent a link/invoice/details (custom) or picked a product (catalog).
+- **quoted**: price + fee known. In `quoteMode: "manual"` (default) an operator confirms every quote; the bot shows them the computed fee and what each payment method would cost. In `"auto"`, orders with a known price and available FX rates are quoted immediately.
+- **awaiting_payment**: user picked a payment method; the amount in that currency is locked until `paymentWindowMinutes`. After the deadline, picking a method again re-prices at current rates.
+- **payment_submitted** → **paid**: operator checks the receipt. A bad receipt goes back to awaiting_payment with a note.
+- **completed**: operator delivers a note, code or file. The order is then recorded in the catalog (below).
+
+Status changes use an optimistic lock (`WHERE status = <what we read>`), so two operators can't act on the same order twice.
+
+### Fees and payment methods
+
+`computeFee` picks a tier by order value in `baseCurrency`, applies `percent` + `fixed`, then `min`. Categories can have their own rules (`fees.byCategory`). `quoteMethods` converts the total into each enabled method's currency, adds the method's surcharge and rounds up (`roundTo`, e.g. 10,000 rials). Methods without a rate are shown to operators as unavailable.
+
+Amounts are integers in minor units everywhere.
+
+### Catalog promotion
+
+When a custom order completes, the merchant domain of its link (e.g. `udemy.com`) becomes a catalog product (`source = 'promoted'`), or bumps `times_ordered` on the product that already covers that domain. New custom links to that domain are matched to the product at intake. `catalog.autoPublish: false` keeps promoted items hidden until an admin enables them.
+
+### Credentials
+
+- Encrypted with AES-256-GCM, key from `PAYCHI_ENCRYPTION_KEY` (never stored in the DB). The order ref is bound as associated data, so a ciphertext can't be moved to another order.
+- Only operators can decrypt; each read is written to `audit_log`.
+- Deleted when the order is completed, rejected or cancelled.
+- In Telegram: the customer's message is deleted right after it's captured, the plaintext is dropped from the chat session at submit, and the operator copy is sent as a protected spoiler that self-deletes after 60 seconds. The bot only works in private chats.
+
+## Telegram bot (`apps/telegram-bot`)
+
+grammY, long polling. Session state (half-finished requests) is stored in Postgres (`kv_sessions`) so restarts don't lose it. Customer UI is Persian and English (`src/i18n.ts`); the operator panel is English for now. Core events drive notifications: customers get quotes and outcomes, operators get new requests and receipts (in DMs, or in `OPERATOR_CHAT_ID`).
+
+## Adding the Mini App / website
+
+Build an HTTP API on top of `createPaychi` (same services, `platform: 'miniapp'` or `'web'` users), validate Telegram `initData` for the Mini App, and subscribe to `orders.onEvent` for notifications.

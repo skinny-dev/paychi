@@ -1,0 +1,65 @@
+{
+  "baseCurrency": "USD",
+  "itemCurrencies": [
+    "USD",
+    "EUR"
+  ],
+  "quoteMode": "manual",
+  "fees": {
+    "default": {
+      "tiers": [
+        {
+          "upTo": 50,
+          "percent": 0,
+          "fixed": 0
+        },
+        {
+          "percent": 0,
+          "fixed": 0
+        }
+      ],
+      "min": 0
+    },
+    "byCategory": {}
+  },
+  "paymentMethods": [
+    {
+      "id": "card_irr",
+      "type": "card_to_card",
+      "currency": "IRR",
+      "enabled": true,
+      "label": {
+        "en": "Card to card (Rial)",
+        "fa": "کارت به کارت (ریال)"
+      },
+      "instructions": {
+        "en": "Transfer {amount} to card XXXX-XXXX-XXXX-XXXX (placeholder) before {deadline}, then send the receipt here. Reference: {ref}",
+        "fa": "مبلغ {amount} را تا {deadline} به کارت XXXX-XXXX-XXXX-XXXX (نمونه) واریز کنید و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
+      },
+      "surchargePercent": 0,
+      "roundTo": 10000
+    },
+    {
+      "id": "usdt_trc20",
+      "type": "crypto",
+      "currency": "USDT",
+      "enabled": true,
+      "label": {
+        "en": "Tether USDT (TRC20)",
+        "fa": "تتر USDT (شبکه TRC20)"
+      },
+      "instructions": {
+        "en": "Send exactly {amount} on TRC20 to the address T... (placeholder) before {deadline}, then send the transaction hash or a screenshot here. Reference: {ref}",
+        "fa": "دقیقاً {amount} را روی شبکه TRC20 تا {deadline} به آدرس T... (نمونه) بفرستید و هش تراکنش یا اسکرین‌شات را همین‌جا ارسال کنید. کد پیگیری: {ref}"
+      },
+      "surchargePercent": 0,
+      "roundTo": 1
+    }
+  ],
+  "paymentWindowMinutes": 60,
+  "catalog": {
+    "autoPromote": true,
+    "autoPublish": true,
+    "promotedCategory": "other"
+  }
+}

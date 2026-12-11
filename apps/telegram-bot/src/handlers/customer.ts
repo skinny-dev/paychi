@@ -1,0 +1,326 @@
+import { Composer, InlineKeyboard } from 'grammy';
+import { formatMoney, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import type { BotContext, Draft } from '../context.ts';
+import { escapeHtml, t } from '../i18n.ts';
+import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
+import { errorKey, fileFromMessage, show } from '../util.ts';
+
+export const customer = new Composer<BotContext>();
+
+const draftAad = (ctx: BotContext) => `draft:${ctx.user.id}`;
+
+const REF_RE = /\bPC-?[2-9A-Z]{6}\b/i;
+
+async function home(ctx: BotContext) {
+  ctx.session.step = undefined;
+  ctx.session.draft = undefined;
+  await show(ctx, t(ctx.lang, 'menu_title'), mainMenu(ctx.lang, ctx.isStaff));
+}
+
+customer.command('start', async ctx => {
+  ctx.session.step = undefined;
+  ctx.session.draft = undefined;
+  const payload = ctx.match?.trim();
+  if (payload && REF_RE.test(payload)) return viewOrder(ctx, payload);
+  await ctx.reply(t(ctx.lang, 'choose_language'), { reply_markup: languageKeyboard() });
+});
+customer.command('menu', home);
+customer.command('help', ctx => ctx.reply(t(ctx.lang, 'help'), { parse_mode: 'HTML', reply_markup: homeButton(ctx.lang) }));
+customer.command('orders', ctx => listOrders(ctx));
+customer.command('cancel', home);
+
+customer.callbackQuery('m:home', async ctx => { await ctx.answerCallbackQuery(); await home(ctx); });
+customer.callbackQuery('m:help', async ctx => { await ctx.answerCallbackQuery(); await show(ctx, t(ctx.lang, 'help'), homeButton(ctx.lang)); });
+customer.callbackQuery('m:lang', async ctx => { await ctx.answerCallbackQuery(); await show(ctx, t(ctx.lang, 'choose_language'), languageKeyboard()); });
+customer.callbackQuery(/^lang:(fa|en)$/, async ctx => {
+  const lang = ctx.match[1] as 'fa' | 'en';
+  await ctx.paychi.users.setLanguage(ctx.user.id, lang);
+  ctx.lang = lang;
+  await ctx.answerCallbackQuery();
+  await show(ctx, t(lang, 'welcome'));
+  await ctx.reply(t(lang, 'menu_title'), { reply_markup: mainMenu(lang, ctx.isStaff) });
+});
+
+// ---------- custom payment request ----------
+
+const draftKb = (ctx: BotContext) => new InlineKeyboard().text(t(ctx.lang, 'btn_continue'), 'req:next').text(t(ctx.lang, 'btn_cancel'), 'm:home');
+
+customer.callbackQuery('req:new', async ctx => {
+  await ctx.answerCallbackQuery();
+  ctx.session.draft = { details: [], files: [] };
+  ctx.session.step = { name: 'req_details' };
+  await show(ctx, t(ctx.lang, 'req_intro'), new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), 'm:home'));
+});
+
+customer.callbackQuery('req:next', async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  if (!d.details.length && !d.files.length) return show(ctx, t(ctx.lang, 'req_need_details'), draftKb(ctx));
+  ctx.session.step = undefined;
+  const kb = new InlineKeyboard();
+  for (const c of ctx.paychi.config.itemCurrencies) kb.text(c, `req:cur:${c}`);
+  kb.row().text(t(ctx.lang, 'btn_unknown_price'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
+  await show(ctx, t(ctx.lang, 'req_price_q'), kb);
+});
+
+customer.callbackQuery(/^req:cur:(\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  if (ctx.match[1] === 'none') {
+    d.currency = undefined; d.amountMinor = undefined;
+    return askLogin(ctx);
+  }
+  d.currency = ctx.match[1];
+  ctx.session.step = { name: 'req_amount' };
+  await show(ctx, t(ctx.lang, 'req_amount_q', { currency: d.currency! }), new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), 'm:home'));
+});
+
+async function askLogin(ctx: BotContext) {
+  ctx.session.step = undefined;
+  const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_yes_login'), 'req:login:yes').row().text(t(ctx.lang, 'btn_no_login'), 'req:login:no');
+  await show(ctx, t(ctx.lang, 'req_login_q'), kb);
+}
+
+customer.callbackQuery(/^req:login:(yes|no)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  if (ctx.match[1] === 'yes') {
+    if (!ctx.paychi.secrets) return show(ctx, t(ctx.lang, 'credentials_unavailable'), new InlineKeyboard().text(t(ctx.lang, 'btn_no_login'), 'req:login:no'));
+    ctx.session.step = { name: 'req_login' };
+    return show(ctx, t(ctx.lang, 'req_login_prompt'), new InlineKeyboard().text(t(ctx.lang, 'btn_no_login'), 'req:login:no'));
+  }
+  d.credentials = undefined;
+  await showSummary(ctx);
+});
+
+async function showSummary(ctx: BotContext) {
+  ctx.session.step = undefined;
+  const d = ctx.session.draft!;
+  const lines: string[] = [];
+  if (d.productId) {
+    const p = await ctx.paychi.catalog.product(d.productId);
+    lines.push(t(ctx.lang, 'sum_service', { name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn) }));
+  }
+  if (d.details.length) lines.push(t(ctx.lang, 'sum_details', { details: escapeHtml(d.details.join('\n').slice(0, 1500)) }));
+  if (d.files.length) lines.push(t(ctx.lang, 'sum_files', { count: d.files.length }));
+  lines.push(d.amountMinor && d.currency
+    ? t(ctx.lang, 'sum_price', { price: formatMoney(d.amountMinor, d.currency, ctx.lang) })
+    : t(ctx.lang, 'sum_price_unknown'));
+  lines.push(t(ctx.lang, 'sum_login', { value: t(ctx.lang, d.credentials ? 'yes' : 'no') }));
+  const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_submit'), 'req:submit').row()
+    .text(t(ctx.lang, 'btn_restart'), d.productId ? `cat:p:${d.productId}` : 'req:new').text(t(ctx.lang, 'btn_cancel'), 'm:home');
+  await show(ctx, t(ctx.lang, 'req_summary', { summary: lines.join('\n') }), kb);
+}
+
+customer.callbackQuery('req:submit', async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  // Drop the draft (and the encrypted credentials in it) before anything else can fail.
+  ctx.session.draft = undefined;
+  ctx.session.step = undefined;
+  const details = d.details.join('\n');
+  const credentials = d.credentials ? ctx.paychi.secrets!.decrypt(d.credentials, draftAad(ctx)) : undefined;
+  const order = d.productId
+    ? await ctx.paychi.orders.createFromCatalog(ctx.user.id, { productId: d.productId, variantId: d.variantId, details, credentials })
+    : await ctx.paychi.orders.createCustom(ctx.user.id, {
+        details, files: d.files, itemAmountMinor: d.amountMinor, itemCurrency: d.currency, credentials,
+      });
+  for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
+  await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
+    new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
+});
+
+// ---------- catalog ----------
+
+customer.callbackQuery('cat:home', async ctx => {
+  await ctx.answerCallbackQuery();
+  const cats = await ctx.paychi.catalog.categories();
+  if (!cats.length) return show(ctx, t(ctx.lang, 'catalog_empty'), homeButton(ctx.lang));
+  const kb = new InlineKeyboard().text(t(ctx.lang, 'catalog_popular'), 'cat:c:_popular').row();
+  for (const c of cats) kb.text(ctx.lang === 'fa' ? c.nameFa : c.nameEn, `cat:c:${c.id}`).row();
+  kb.text(t(ctx.lang, 'btn_home'), 'm:home');
+  await show(ctx, t(ctx.lang, 'catalog_title'), kb);
+});
+
+customer.callbackQuery(/^cat:c:(.+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const id = ctx.match[1]!;
+  const popular = id === '_popular';
+  const products = popular ? await ctx.paychi.catalog.popular(10) : await ctx.paychi.catalog.products(id);
+  const cats = await ctx.paychi.catalog.categories();
+  const cat = cats.find(c => c.id === id);
+  const kb = new InlineKeyboard();
+  products.forEach((p, i) => {
+    kb.text(ctx.lang === 'fa' ? p.nameFa : p.nameEn, `cat:p:${p.id}`);
+    if (i % 2 === 1) kb.row();
+  });
+  kb.row().text(t(ctx.lang, 'btn_back'), 'cat:home');
+  const title = popular ? t(ctx.lang, 'catalog_popular') : escapeHtml(cat ? (ctx.lang === 'fa' ? cat.nameFa : cat.nameEn) : id);
+  await show(ctx, t(ctx.lang, 'catalog_products', { category: title }), kb);
+});
+
+customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const p = await ctx.paychi.catalog.product(Number(ctx.match[1]));
+  const variants = await ctx.paychi.catalog.variants(p.id);
+  const kb = new InlineKeyboard();
+  for (const v of variants) {
+    const price = v.amountMinor && v.currency ? ` · ${formatMoney(v.amountMinor, v.currency, ctx.lang)}` : '';
+    kb.text((ctx.lang === 'fa' ? v.labelFa : v.labelEn) + price, `cat:o:${p.id}:${v.id}`).row();
+  }
+  if (!variants.length) kb.text(t(ctx.lang, 'btn_order_this'), `cat:o:${p.id}:0`).row();
+  kb.text(t(ctx.lang, 'btn_back'), `cat:c:${p.categoryId}`).text(t(ctx.lang, 'btn_home'), 'm:home');
+  const text = t(ctx.lang, 'product_page', {
+    name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn),
+    description: escapeHtml(ctx.lang === 'fa' ? p.descriptionFa : p.descriptionEn),
+  });
+  await show(ctx, variants.length ? `${text}\n\n${t(ctx.lang, 'product_variant_pick')}` : text, kb);
+});
+
+customer.callbackQuery(/^cat:o:(\d+):(\d+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const p = await ctx.paychi.catalog.product(Number(ctx.match[1]));
+  const variantId = Number(ctx.match[2]) || undefined;
+  ctx.session.draft = { productId: p.id, variantId, details: [], files: [] };
+  ctx.session.step = { name: 'cat_details' };
+  await show(ctx, t(ctx.lang, 'cat_details_q', { name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn) }),
+    new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), 'm:home'));
+});
+
+// ---------- my orders ----------
+
+async function listOrders(ctx: BotContext) {
+  const orders = await ctx.paychi.orders.listForUser(ctx.user.id, 10);
+  if (!orders.length) return show(ctx, t(ctx.lang, 'orders_empty'), mainMenu(ctx.lang, ctx.isStaff));
+  const kb = new InlineKeyboard();
+  for (const o of orders) kb.text(`${o.ref} · ${o.title.slice(0, 24)}`, `ord:v:${o.ref}`).row();
+  kb.text(t(ctx.lang, 'btn_home'), 'm:home');
+  await show(ctx, t(ctx.lang, 'orders_title'), kb);
+}
+
+async function viewOrder(ctx: BotContext, ref: string) {
+  try {
+    const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
+    let text = orderText(ctx.paychi, o, ctx.lang);
+    if (o.status === 'awaiting_payment') text += '\n\n' + paymentInstructions(ctx.paychi, o, ctx.lang);
+    await show(ctx, text, orderKeyboard(o, ctx.lang));
+  } catch (err) {
+    if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
+    throw err;
+  }
+}
+
+customer.callbackQuery('ord:list', async ctx => { await ctx.answerCallbackQuery(); await listOrders(ctx); });
+customer.callbackQuery(/^ord:v:(PC-\w+)$/, async ctx => { await ctx.answerCallbackQuery(); await viewOrder(ctx, ctx.match[1]!); });
+
+customer.callbackQuery(/^ord:pay:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const ref = ctx.match[1]!;
+  const options = (await ctx.paychi.orders.paymentOptions(ref, ctx.user.id)).filter(o => o.available);
+  if (!options.length) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
+  const kb = new InlineKeyboard();
+  for (const o of options) kb.text(`${o.method.label[ctx.lang]} · ${formatMoney(o.payAmountMinor!, o.method.currency, ctx.lang)}`, `ord:pm:${ref}:${o.method.id}`).row();
+  kb.text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`);
+  await show(ctx, t(ctx.lang, 'pay_choose', { ref }), kb);
+});
+
+customer.callbackQuery(/^ord:pm:(PC-\w+):([a-z0-9_]+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.paychi.orders.choosePaymentMethod(ctx.match[1]!, ctx.user.id, ctx.match[2]!);
+  await viewOrder(ctx, ctx.match[1]!);
+});
+
+customer.callbackQuery(/^ord:rcpt:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  ctx.session.step = { name: 'receipt', ref: ctx.match[1]! };
+  await show(ctx, t(ctx.lang, 'receipt_prompt'), new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), `ord:v:${ctx.match[1]}`));
+});
+
+customer.callbackQuery(/^ord:login:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  ctx.session.step = { name: 'add_login', ref: ctx.match[1]! };
+  await show(ctx, t(ctx.lang, 'req_login_q') + '\n\n' + t(ctx.lang, 'req_login_prompt'), new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), `ord:v:${ctx.match[1]}`));
+});
+
+customer.callbackQuery(/^ord:cx:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const ref = ctx.match[1]!;
+  await show(ctx, t(ctx.lang, 'cancel_confirm', { ref }),
+    new InlineKeyboard().text(t(ctx.lang, 'btn_confirm_cancel'), `ord:cxy:${ref}`).text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
+});
+
+customer.callbackQuery(/^ord:cxy:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const o = await ctx.paychi.orders.cancel(ctx.match[1]!, ctx.user.id);
+  await show(ctx, t(ctx.lang, 'order_cancelled', { ref: o.ref }), homeButton(ctx.lang));
+});
+
+// ---------- free-form input, routed by the current step ----------
+
+customer.on('message', async (ctx, next) => {
+  const step = ctx.session.step;
+  const text = ctx.message.text?.trim() ?? '';
+  const file = fileFromMessage(ctx);
+
+  switch (step?.name) {
+    case 'req_details': {
+      const d = ctx.session.draft!;
+      if (file) d.files.push(file);
+      if (file?.text) d.details.push(file.text);
+      else if (text) d.details.push(text);
+      return ctx.reply(t(ctx.lang, 'req_got', { count: d.details.length + d.files.length }), { reply_markup: draftKb(ctx) });
+    }
+    case 'cat_details': {
+      const d = ctx.session.draft!;
+      if (file) d.files.push(file);
+      const body = file?.text ?? text;
+      if (body) d.details.push(body);
+      return askLogin(ctx);
+    }
+    case 'req_amount': {
+      const d = ctx.session.draft!;
+      const amount = parseAmount(text, d.currency!);
+      if (!amount) return ctx.reply(t(ctx.lang, 'req_amount_bad'));
+      d.amountMinor = amount;
+      return askLogin(ctx);
+    }
+    case 'req_login': {
+      if (!text) return ctx.reply(t(ctx.lang, 'req_login_prompt'));
+      await ctx.deleteMessage().catch(() => {});
+      ctx.session.draft!.credentials = ctx.paychi.secrets!.encrypt(text, draftAad(ctx));
+      await ctx.reply(t(ctx.lang, 'req_login_saved'));
+      return showSummary(ctx);
+    }
+    case 'add_login': {
+      if (!text) return ctx.reply(t(ctx.lang, 'req_login_prompt'));
+      ctx.session.step = undefined;
+      await ctx.deleteMessage().catch(() => {});
+      await ctx.paychi.orders.addCredentials(step.ref, ctx.user.id, text);
+      return ctx.reply(t(ctx.lang, 'login_added', { ref: step.ref }), { parse_mode: 'HTML', reply_markup: homeButton(ctx.lang) });
+    }
+    case 'receipt': {
+      const proof = file ?? (text ? { platform: 'telegram' as const, fileRef: 'text', text } : null);
+      if (!proof) return ctx.reply(t(ctx.lang, 'receipt_prompt'));
+      ctx.session.step = undefined;
+      await ctx.paychi.orders.submitPayment(step.ref, ctx.user.id, proof);
+      return ctx.reply(t(ctx.lang, 'receipt_saved', { ref: step.ref }), { parse_mode: 'HTML', reply_markup: homeButton(ctx.lang) });
+    }
+  }
+  if (step) return next(); // admin steps
+
+  const ref = text.match(REF_RE)?.[0];
+  if (ref) return viewOrder(ctx, ref);
+  // A link outside any flow: start a request with it.
+  if (/https?:\/\//i.test(text)) {
+    ctx.session.draft = { details: [text], files: [] } satisfies Draft;
+    ctx.session.step = { name: 'req_details' };
+    return ctx.reply(t(ctx.lang, 'req_got', { count: 1 }), { reply_markup: draftKb(ctx) });
+  }
+  return next();
+});
+
+export { errorKey };

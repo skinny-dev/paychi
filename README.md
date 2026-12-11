@@ -1,6 +1,35 @@
-# Paychi web
+# Paychi
 
-Static website for Paychi: users submit a payment link, invoice, or purchase link; Paychi reviews it, sends a quote, and pays on their behalf once accepted.
+Paychi pays for foreign services on behalf of people who can't pay directly: users submit a payment link, invoice, or product; Paychi reviews it, sends a quote, and pays once the user has paid through a local rail (rial card-to-card, crypto, ...).
+
+| Part | Where | Status |
+| --- | --- | --- |
+| Core services (orders, fees, payment methods, catalog) | `packages/core` | Phase 1 |
+| Telegram bot with inline buttons (Persian + English) | `apps/telegram-bot` | Phase 1 |
+| Telegram Mini App | | Next |
+| Website | `build.mjs`, `site/` | Static demo, not wired to the core yet |
+
+See [docs/architecture.md](docs/architecture.md) for how the pieces fit.
+
+## Telegram bot
+
+Needs Node 22+ and Postgres.
+
+```
+cp .env.example .env          # fill in BOT_TOKEN, PAYCHI_ENCRYPTION_KEY, ADMIN_TELEGRAM_IDS
+npm install
+npm run bot                   # migrates, seeds the catalog, starts long polling
+```
+
+Or with Docker: `docker compose up -d --build` (starts Postgres and the bot).
+
+Checks: `npm test` (runs against in-process Postgres, no setup needed) and `npm run typecheck`.
+
+Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). The built-in defaults are placeholders: zero fees, a dummy card number and wallet address. FX rates are set by operators in the bot with `/rate USD IRR 1000000`.
+
+Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/rate`, `/rates`, `/order PC-XXXXXX`.
+
+# Website
 
 ## Pages
 

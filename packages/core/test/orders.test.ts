@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { setup } from './helpers.ts';
+import type { OrderEvent } from '../src/types.ts';
+
+describe('custom order lifecycle', () => {
+  it('goes from link to completed and lands in the catalog', async () => {
+    const { paychi, customer, operator } = await setup();
+    const events: OrderEvent[] = [];
+    paychi.orders.onEvent(e => { events.push(e); });
+    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+
+    const order = await paychi.orders.createCustom(customer.id, {
+      details: 'Please pay this course https://www.udemy.com/course/xyz/ 1 year',
+      itemAmountMinor: 2000, itemCurrency: 'usd', credentials: 'login: me@x.com pw: secret',
+      files: [{ platform: 'telegram', fileRef: 'file-1' }],
+    });
+    expect(order.ref).toMatch(/^PC-[2-9A-Z]{6}$/);
+    expect(order.status).toBe('submitted'); // manual quote mode
+    expect(order.merchantHost).toBe('udemy.com');
+    expect(order.hasCredentials).toBe(true);
+    expect(await paychi.orders.attachments(order.id)).toHaveLength(1);
+
+    // Ciphertext only in the DB.
+    const { rows } = await paychi.db.query<{ payload: string }>('SELECT payload FROM order_secrets');
+    expect(rows[0]!.payload).not.toContain('secret');
+
+    // Customers can't act as operators.
+    await expect(paychi.orders.setQuote(order.ref, customer.id, { itemAmountMinor: 2000, itemCurrency: 'USD' })).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(paychi.orders.revealCredentials(order.ref, customer.id)).rejects.toMatchObject({ code: 'forbidden' });
+
+    const quoted = await paychi.orders.setQuote(order.ref, operator.id, { itemAmountMinor: 2000, itemCurrency: 'USD', feeMinor: 300 });
+    expect(quoted).toMatchObject({ status: 'quoted', feeMinor: 300, totalMinor: 2300 });
+
+    const opts = await paychi.orders.paymentOptions(order.ref, customer.id);
+    expect(opts.find(o => o.method.id === 'card_irr')).toMatchObject({ available: true, payAmountMinor: 23_000_000 });
+    await expect(paychi.orders.choosePaymentMethod(order.ref, customer.id, 'usdt_trc20')).rejects.toMatchObject({ code: 'method_unavailable' });
+
+    const awaiting = await paychi.orders.choosePaymentMethod(order.ref, customer.id, 'card_irr');
+    expect(awaiting).toMatchObject({ status: 'awaiting_payment', payCurrency: 'IRR', payAmountMinor: 23_000_000 });
+    expect(awaiting.payDeadline!.getTime()).toBeGreaterThan(Date.now());
+
+    await paychi.orders.submitPayment(order.ref, customer.id, { platform: 'telegram', fileRef: 'receipt-1' });
+    await paychi.orders.verifyPayment(order.ref, operator.id);
+    expect(await paychi.orders.revealCredentials(order.ref, operator.id)).toBe('login: me@x.com pw: secret');
+
+    const done = await paychi.orders.complete(order.ref, operator.id, 'Paid, receipt attached');
+    expect(done.status).toBe('completed');
+    expect(done.promotedProductId).toBeTruthy();
+    expect(await paychi.orders.revealCredentials(order.ref, operator.id)).toBeNull(); // purged
+
+    const promoted = await paychi.catalog.product(done.promotedProductId!);
+    expect(promoted).toMatchObject({ source: 'promoted', active: true, merchantHosts: ['udemy.com'], timesOrdered: 1 });
+
+    // A second order on the same merchant is recognised and bumps popularity.
+    const again = await paychi.orders.createCustom(customer.id, { details: 'https://udemy.com/course/other' });
+    expect(again.productId).toBe(promoted.id);
+    await paychi.orders.setQuote(again.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD' });
+    await paychi.orders.choosePaymentMethod(again.ref, customer.id, 'card_irr');
+    await paychi.orders.submitPayment(again.ref, customer.id, { platform: 'telegram', fileRef: 'r2' });
+    await paychi.orders.verifyPayment(again.ref, operator.id);
+    await paychi.orders.complete(again.ref, operator.id, 'done');
+    expect((await paychi.catalog.product(promoted.id)).timesOrdered).toBe(2);
+
+    expect(events.map(e => e.to).slice(0, 6)).toEqual(['submitted', 'quoted', 'awaiting_payment', 'payment_submitted', 'paid', 'completed']);
+    const audit = await paychi.db.query('SELECT * FROM audit_log');
+    expect(audit.rows.length).toBe(1); // the purged read logs nothing
+  });
+
+  it('auto-quotes when configured and the amount is known', async () => {
+    const { paychi, customer } = await setup({ quoteMode: 'auto' });
+    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const order = await paychi.orders.createCustom(customer.id, { details: 'https://chatgpt.com plus', itemAmountMinor: 2000, itemCurrency: 'USD' });
+    expect(order.status).toBe('quoted');
+    expect(order.totalMinor).toBe(2000); // placeholder fees are zero
+    const chatgpt = (await paychi.catalog.products('subscriptions')).find(p => p.slug === 'chatgpt')!;
+    expect(order.productId).toBe(chatgpt.id);
+  });
+
+  it('stays submitted in auto mode when no rate exists', async () => {
+    const { paychi, customer } = await setup({ quoteMode: 'auto' });
+    const order = await paychi.orders.createCustom(customer.id, { details: 'x', itemAmountMinor: 2000, itemCurrency: 'EUR' });
+    expect(order.status).toBe('submitted');
+  });
+
+  it('only lets the owner see or cancel an order', async () => {
+    const { paychi, customer } = await setup();
+    const other = await paychi.users.upsert({ platform: 'telegram', platformUserId: '200' });
+    const order = await paychi.orders.createCustom(customer.id, { details: 'gift card please' });
+    await expect(paychi.orders.getForUser(order.ref, other.id)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(paychi.orders.cancel(order.ref, other.id)).rejects.toMatchObject({ code: 'not_found' });
+    expect((await paychi.orders.cancel(order.ref.toLowerCase(), customer.id)).status).toBe('cancelled');
+    await expect(paychi.orders.cancel(order.ref, customer.id)).rejects.toMatchObject({ code: 'invalid_transition' });
+  });
+
+  it('rejects late receipts and lets operators bounce a bad receipt', async () => {
+    const { paychi, customer, operator } = await setup();
+    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const order = await paychi.orders.createCustom(customer.id, { details: 'x' });
+    await paychi.orders.setQuote(order.ref, operator.id, { itemAmountMinor: 500, itemCurrency: 'USD' });
+    await paychi.orders.choosePaymentMethod(order.ref, customer.id, 'card_irr');
+    await paychi.db.query(`UPDATE orders SET pay_deadline = now() - interval '1 minute' WHERE id = $1`, [order.id]);
+    await expect(paychi.orders.submitPayment(order.ref, customer.id, { platform: 'telegram', fileRef: 'r' })).rejects.toMatchObject({ code: 'payment_window_expired' });
+    // Picking a method again re-prices and reopens the window.
+    await paychi.orders.choosePaymentMethod(order.ref, customer.id, 'card_irr');
+    await paychi.orders.submitPayment(order.ref, customer.id, { platform: 'telegram', fileRef: 'r' });
+    const back = await paychi.orders.rejectPayment(order.ref, operator.id, 'amount does not match');
+    expect(back.status).toBe('awaiting_payment');
+  });
+});
+
+describe('catalog', () => {
+  it('lists seeded categories and products, and orders from them', async () => {
+    const { paychi, customer } = await setup();
+    const cats = await paychi.catalog.categories();
+    expect(cats.map(c => c.id)).toEqual(['subscriptions', 'gift-cards', 'in-game']);
+    const steam = (await paychi.catalog.products('gift-cards')).find(p => p.slug === 'steam')!;
+    const order = await paychi.orders.createFromCatalog(customer.id, { productId: steam.id, details: '20 USD, region TR' });
+    expect(order).toMatchObject({ kind: 'catalog', status: 'submitted', productId: steam.id });
+  });
+
+  it('uses a fixed-price variant as the item amount', async () => {
+    const { paychi, customer } = await setup({ quoteMode: 'auto' });
+    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const steam = (await paychi.catalog.products('gift-cards')).find(p => p.slug === 'steam')!;
+    const { rows } = await paychi.db.query<{ id: number }>(
+      `INSERT INTO product_variants (product_id, label_en, label_fa, amount_minor, currency) VALUES ($1, '$20', '۲۰ دلار', 2000, 'USD') RETURNING id`, [steam.id]);
+    const order = await paychi.orders.createFromCatalog(customer.id, { productId: steam.id, variantId: rows[0]!.id });
+    expect(order).toMatchObject({ status: 'quoted', itemAmountMinor: 2000, itemCurrency: 'USD' });
+  });
+});

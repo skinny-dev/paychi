@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: paychi
+      POSTGRES_PASSWORD: paychi
+      POSTGRES_DB: paychi
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]
+  bot:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paychi:paychi@db:5432/paychi
+    depends_on: [db]
+    restart: unless-stopped
+volumes:
+  pgdata:

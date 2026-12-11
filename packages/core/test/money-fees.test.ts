@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { parseAmount, formatMoney, convertMinor, roundUp } from '../src/money.ts';
+import { computeFee, quoteMethods } from '../src/fees.ts';
+import { configSchema, defaultConfig } from '../src/config.ts';
+import { SecretBox } from '../src/crypto.ts';
+import { extractUrls, hostOf, rootDomain } from '../src/links.ts';
+
+const rates = (m: Record<string, number>) => (a: string, b: string) => (a === b ? 1 : m[`${a}/${b}`]);
+
+describe('money', () => {
+  it('parses Latin and Persian digits', () => {
+    expect(parseAmount('20', 'USD')).toBe(2000);
+    expect(parseAmount('19.99', 'USD')).toBe(1999);
+    expect(parseAmount('۲۰٫۵', 'USD')).toBe(2050);
+    expect(parseAmount('1,500,000', 'IRR')).toBe(1_500_000);
+    expect(parseAmount('1.5', 'IRR')).toBeNull();
+    expect(parseAmount('abc', 'USD')).toBeNull();
+    expect(parseAmount('0', 'USD')).toBeNull();
+  });
+  it('converts and rounds up', () => {
+    expect(convertMinor(2000, 'USD', 'IRR', 1_000_000)).toBe(20_000_000);
+    expect(roundUp(20_003_000, 10_000)).toBe(20_010_000);
+    expect(formatMoney(2000, 'USD')).toBe('20.00 USD');
+  });
+});
+
+describe('fees', () => {
+  const config = configSchema.parse({
+    ...defaultConfig,
+    fees: {
+      default: { tiers: [{ upTo: 50, percent: 10, fixed: 2 }, { percent: 5, fixed: 0 }], min: 3 },
+      byCategory: { 'gift-cards': { tiers: [{ percent: 3 }], min: 0 } },
+    },
+  });
+  it('picks the tier by value in base currency', () => {
+    expect(computeFee(config, 2000, 'USD', rates({}))).toEqual({ feeMinor: 400, totalMinor: 2400 });
+    expect(computeFee(config, 10000, 'USD', rates({}))).toEqual({ feeMinor: 500, totalMinor: 10500 });
+  });
+  it('applies the minimum', () => {
+    expect(computeFee(config, 500, 'USD', rates({}))?.feeMinor).toBe(300);
+  });
+  it('uses category rules', () => {
+    expect(computeFee(config, 10000, 'USD', rates({}), 'gift-cards')?.feeMinor).toBe(300);
+  });
+  it('converts fixed fees for other item currencies and needs a rate', () => {
+    expect(computeFee(config, 2000, 'EUR', rates({}))).toBeNull();
+    expect(computeFee(config, 2000, 'EUR', rates({ 'EUR/USD': 1, 'USD/EUR': 1 }))?.feeMinor).toBe(400);
+  });
+  it('prices each payment method', () => {
+    const q = quoteMethods(config, 2400, 'USD', rates({ 'USD/IRR': 1_000_000 }));
+    const irr = q.find(m => m.method.id === 'card_irr')!;
+    expect(irr.available).toBe(true);
+    expect(irr.payAmountMinor).toBe(24_000_000);
+    const usdt = q.find(m => m.method.id === 'usdt_trc20')!;
+    expect(usdt).toMatchObject({ available: false, reason: 'rate_missing' });
+  });
+});
+
+describe('SecretBox', () => {
+  it('round-trips and binds to the order ref', () => {
+    const box = new SecretBox(SecretBox.generateKey());
+    const enc = box.encrypt('user: a@b.c / pass: hunter2', 'PC-ABC123');
+    expect(enc).not.toContain('hunter2');
+    expect(box.decrypt(enc, 'PC-ABC123')).toBe('user: a@b.c / pass: hunter2');
+    expect(() => box.decrypt(enc, 'PC-OTHER1')).toThrow();
+  });
+});
+
+describe('links', () => {
+  it('extracts hosts', () => {
+    expect(extractUrls('pay this https://www.chatgpt.com/#pricing please')).toEqual(['https://www.chatgpt.com/#pricing']);
+    expect(hostOf('https://www.Spotify.com/ir/premium')).toBe('spotify.com');
+    expect(rootDomain('pay.openai.com')).toBe('openai.com');
+    expect(rootDomain('shop.example.co.uk')).toBe('example.co.uk');
+  });
+});

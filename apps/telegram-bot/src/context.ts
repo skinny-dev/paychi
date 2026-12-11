@@ -1,0 +1,64 @@
+import type { Context, SessionFlavor, StorageAdapter } from 'grammy';
+import type { FileInput, Lang, Paychi, User } from '@paychi/core';
+import type { Key } from './i18n.ts';
+
+export interface Draft {
+  productId?: number;
+  variantId?: number;
+  details: string[];
+  files: FileInput[];
+  currency?: string;
+  amountMinor?: number;
+  /** Encrypted (SecretBox, bound to the user) while the draft sits in the session store. */
+  credentials?: string;
+  wantsLogin?: boolean;
+}
+
+export type Step =
+  | { name: 'req_details' }
+  | { name: 'req_amount' }
+  | { name: 'req_login' }
+  | { name: 'cat_details' }
+  | { name: 'add_login'; ref: string }
+  | { name: 'receipt'; ref: string }
+  | { name: 'admin_quote'; ref: string }
+  | { name: 'admin_reject'; ref: string }
+  | { name: 'admin_payment_problem'; ref: string }
+  | { name: 'admin_complete'; ref: string };
+
+export interface SessionData {
+  step?: Step;
+  draft?: Draft;
+  pendingQuote?: { ref: string; itemAmountMinor: number; itemCurrency: string; feeMinor?: number; note?: string };
+}
+
+export interface BotFlavor {
+  paychi: Paychi;
+  user: User;
+  lang: Lang;
+  t: (key: Key, params?: Record<string, string | number>) => string;
+  isStaff: boolean;
+}
+
+export type BotContext = Context & SessionFlavor<SessionData> & BotFlavor;
+
+/** Keeps chat state in Postgres so a restart doesn't drop half-finished requests. */
+export function dbSessionStorage(paychi: Paychi): StorageAdapter<SessionData> {
+  const db = paychi.db;
+  return {
+    async read(key) {
+      const { rows } = await db.query<{ value: SessionData }>('SELECT value FROM kv_sessions WHERE key = $1', ['tg:' + key]);
+      return rows[0]?.value;
+    },
+    async write(key, value) {
+      await db.query(
+        `INSERT INTO kv_sessions (key, value, updated_at) VALUES ($1, $2, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+        ['tg:' + key, JSON.stringify(value)],
+      );
+    },
+    async delete(key) {
+      await db.query('DELETE FROM kv_sessions WHERE key = $1', ['tg:' + key]);
+    },
+  };
+}
