@@ -49,6 +49,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
     user.phone ? `Phone: <code>${escapeHtml(user.phone)}</code>` : 'Phone: not shared',
     `Created: ${formatDate(o.createdAt, 'en')}`,
     `Title: ${escapeHtml(o.title)}`,
+    o.planName ? `Plan picked: ${escapeHtml(o.planName)}${o.variantId ? ' (verified price)' : ' (price read from site, please confirm)'}` : '',
     o.link ? `Link: ${escapeHtml(o.link)}` : '',
     o.details ? `Details:\n<blockquote>${escapeHtml(o.details.slice(0, 1500))}</blockquote>` : '',
     `Item: ${m(o.itemAmountMinor, o.itemCurrency)} · Fee: ${m(o.feeMinor, o.itemCurrency)} · Total: ${m(o.totalMinor, o.itemCurrency)}`,
@@ -64,7 +65,9 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
     if (o.detected) kb.text(`✅ Quote ${formatMoney(o.detected.amountMinor, o.detected.currency)}`, `adm:qdet:${o.ref}`).row();
     kb.text('💲 Set quote', `adm:quote:${o.ref}`).text('🔎 Detect price', `adm:det:${o.ref}`).row();
   }
-  kb.text('💬 Message customer', `adm:msg:${o.ref}`).row();
+  kb.text('💬 Message customer', `adm:msg:${o.ref}`);
+  if (o.link) kb.text('📋 Site plans', `adm:plans:${o.ref}`);
+  kb.row();
   if (o.status === 'payment_submitted') kb.text('✅ Payment OK', `adm:paid:${o.ref}`).text('⚠️ Payment problem', `adm:pp:${o.ref}`).row();
   if (o.status === 'paid') kb.text('📦 Complete', `adm:done:${o.ref}`).row();
   if (files.length) kb.text(`📎 Files (${files.length})`, `adm:files:${o.ref}`);
@@ -77,6 +80,36 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
 
 staff.callbackQuery(/^adm:o:(PC-\w+)$/, async ctx => { await ctx.answerCallbackQuery(); await adminOrderView(ctx, ctx.match[1]!); });
 staff.command('order', async ctx => { if (ctx.match) await adminOrderView(ctx, ctx.match.trim()); });
+
+// Plans read from the order's site. Approving them makes them exact prices that auto-quote for customers.
+staff.callbackQuery(/^adm:plans:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const o = await ctx.paychi.orders.get(ctx.match[1]!);
+  if (!o.link) return;
+  await show(ctx, `🔎 Reading plans for ${escapeHtml(o.link)}…`);
+  const { verified, drafted, pageUrl } = await ctx.paychi.pricing.plansFor(o.link);
+  const lines = [
+    `<b>Plans for ${o.ref}</b>${pageUrl ? `\nFrom: ${escapeHtml(pageUrl)}` : ''}`,
+    ...verified.map(p => `✅ ${escapeHtml(p.name)}: ${formatMoney(p.amountMinor, p.currency)}`),
+    ...drafted.map(p => `≈ ${escapeHtml(p.name)}: ${formatMoney(p.amountMinor, p.currency)}`),
+  ];
+  if (!verified.length && !drafted.length) lines.push('No plans found on this site. Set the quote by hand.');
+  const kb = new InlineKeyboard();
+  if (drafted.length) kb.text(`✅ Approve ${drafted.length} plan(s) as exact prices`, `adm:plansok:${o.ref}`).row();
+  kb.text('🔙 Order', `adm:o:${o.ref}`);
+  if (drafted.length) lines.push('', 'Check these against the site (region and currency matter). Once approved, customers who pick them get an instant quote.');
+  await show(ctx, lines.join('\n'), kb);
+});
+
+staff.callbackQuery(/^adm:plansok:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const o = await ctx.paychi.orders.get(ctx.match[1]!);
+  if (!o.link || !o.merchantHost) return;
+  const { drafted } = await ctx.paychi.pricing.plansFor(o.link);
+  await ctx.paychi.pricing.approvePlans(o.merchantHost, ctx.user.id, drafted);
+  await ctx.reply(`✅ ${drafted.length} plan(s) for ${escapeHtml(o.merchantHost)} approved.`, { parse_mode: 'HTML' });
+  await adminOrderView(ctx, o.ref);
+});
 
 staff.callbackQuery(/^adm:files:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();

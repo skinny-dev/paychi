@@ -2,6 +2,9 @@ import type { Db } from '../db/db.ts';
 import { toOrder } from '../mappers.ts';
 import type { PriceDetector } from '../pricing/detector.ts';
 import type { DetectedPrice } from '../pricing/extract.ts';
+import type { PlanOption } from '../pricing/plans.ts';
+import { hostOf } from '../links.ts';
+import type { CatalogService } from './catalog.ts';
 import type { Order } from '../types.ts';
 import type { OrderService } from './orders.ts';
 
@@ -11,7 +14,32 @@ export type FileLoader = (fileRef: string) => Promise<{ bytes: Buffer; mime: str
 export interface PriceChange { order: Order; previous: { amountMinor: number; currency: string }; current: DetectedPrice }
 
 export class PricingService {
-  constructor(private db: Db, private orders: OrderService, readonly detector: PriceDetector) {}
+  constructor(private db: Db, private orders: OrderService, private catalog: CatalogService, readonly detector: PriceDetector) {}
+
+  /**
+   * Plans a customer can pick for a link: ones we've paid for or an operator
+   * approved (exact price), then ones read from the site's pricing page
+   * (estimates until an operator confirms).
+   */
+  async plansFor(url: string): Promise<{ verified: PlanOption[]; drafted: PlanOption[]; pageUrl: string | null }> {
+    const host = hostOf(url);
+    if (!host) return { verified: [], drafted: [], pageUrl: null };
+    const verified = (await this.catalog.verifiedPlansForHost(host)).map(v => ({
+      name: v.labelEn, amountMinor: v.amountMinor!, currency: v.currency!, source: 'paid',
+    }));
+    const found = await this.detector.plansFromUrl(url).catch(() => null);
+    const known = new Set(verified.map(v => v.name.toLowerCase()));
+    const drafted = (found?.plans ?? []).filter(p => !known.has(p.name.toLowerCase()));
+    return { verified, drafted, pageUrl: found?.pageUrl ?? null };
+  }
+
+  /** Operator approves plans read from a site, so customers get exact prices from now on. */
+  async approvePlans(host: string, operatorId: number, plans: PlanOption[]): Promise<number> {
+    await this.orders.assertStaff(operatorId);
+    const productId = await this.catalog.productForHost(host);
+    for (const p of plans) await this.catalog.upsertPlan(productId, p.name, p.amountMinor, p.currency, true);
+    return productId;
+  }
 
   /**
    * Looks for the price of a new order: its link first, then invoice files.

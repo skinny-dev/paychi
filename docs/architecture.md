@@ -61,6 +61,15 @@ AI steps run only when `ANTHROPIC_API_KEY` is set. Pages that render prices with
 
 `pricing.recheckOpenOrders` (hourly in the bot, structured page data only, never AI) re-reads links of quoted / awaiting-payment orders and reports price moves above 1% once per new price. Operators get "Re-quote at new price"; a re-quote reaches the customer as an updated quote.
 
+### Plans from a link
+
+When a customer sends a site link, `pricing.plansFor(url)` looks for the site's plans: the page itself, then same-site pricing pages (`/pricing`, `/plans`, `/premium`, links that mention pricing or plans). Plans come from schema.org offers or from plan headings followed by a price and billing period, up to 8, cached for 6 hours.
+
+- The bot lists each plan as price + fee = total, plus the amount in the first available payment method.
+- ✅ plans are exact: we paid for them before, or an operator approved them (`product_variants.verified_at`). Picking one quotes the order instantly.
+- ≈ plans were read from the site. The order stays `submitted` until an operator confirms the price; in the order view, "📋 Site plans" shows them and approves them all at once.
+- Many sites (ChatGPT, Netflix, Canva) render prices with scripts or block servers, so customers can always pick "Other amount".
+
 ### Talking to customers
 
 Operators can message the customer of an order from the admin view; customers reply with the button under the message or "Message us about this order". Messages are kept in `order_messages` and the last few show in the admin view. After their first order, customers are offered a Telegram "share phone number" button (own number only), shown to operators for calls.

@@ -17,5 +17,6 @@ export * from './services/rates.ts';
 export * from './services/users.ts';
 export * from './pricing/extract.ts';
 export * from './pricing/detector.ts';
+export * from './pricing/plans.ts';
 export * from './pricing/ai.ts';
 export * from './services/pricing.ts';

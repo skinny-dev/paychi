@@ -44,6 +44,7 @@ export interface Variant {
   amountMinor: number | null;
   currency: string | null;
   active: boolean;
+  verified: boolean;
 }
 
 export interface Order {
@@ -55,6 +56,7 @@ export interface Order {
   productId: number | null;
   variantId: number | null;
   title: string;
+  planName: string | null;
   link: string | null;
   details: string;
   merchantHost: string | null;

@@ -63,10 +63,77 @@ customer.callbackQuery('req:next', async ctx => {
   if (!d) return home(ctx);
   if (!d.details.length && !d.files.length) return show(ctx, t(ctx.lang, 'req_need_details'), draftKb(ctx));
   ctx.session.step = undefined;
+  const url = d.details.join('\n').match(URL_RE)?.[0];
+  if (url && await showPlans(ctx, url)) return;
+  await askCurrency(ctx);
+});
+
+const URL_RE = /https?:\/\/[^\s<>"']+/i;
+
+async function askCurrency(ctx: BotContext) {
   const kb = new InlineKeyboard();
   for (const c of ctx.paychi.config.itemCurrencies) kb.text(c, `req:cur:${c}`);
   kb.row().text(t(ctx.lang, 'btn_unknown_price'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
   await show(ctx, t(ctx.lang, 'req_price_q'), kb);
+}
+
+/** Total the customer pays for a price, in the first payment method that can take it. */
+async function priceWithFee(ctx: BotContext, amountMinor: number, currency: string, categoryId?: string | null) {
+  const q = await ctx.paychi.orders.preview(amountMinor, currency, categoryId).catch(() => null);
+  if (!q) return null;
+  const method = q.methods.find(m => m.available);
+  return { q, method };
+}
+
+/** Lists the site's plans with our fee included. Returns false when none were found. */
+async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
+  await show(ctx, t(ctx.lang, 'plans_looking'));
+  const { verified, drafted } = await ctx.paychi.pricing.plansFor(url).catch(() => ({ verified: [], drafted: [] }));
+  const plans = [
+    ...verified.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: true })),
+    ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false })),
+  ].slice(0, 8);
+  if (!plans.length) return false;
+  const d = ctx.session.draft!;
+  d.plans = plans;
+  const lines: string[] = [];
+  const kb = new InlineKeyboard();
+  for (const [i, p] of plans.entries()) {
+    const priced = await priceWithFee(ctx, p.amountMinor, p.currency);
+    const price = formatMoney(p.amountMinor, p.currency, ctx.lang);
+    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : '?';
+    const pay = priced?.method?.payAmountMinor !== undefined
+      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
+    lines.push(t(ctx.lang, 'plan_line', {
+      mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
+      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
+    }));
+    kb.text(`${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
+  }
+  kb.text(t(ctx.lang, 'btn_plan_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
+  let site = url;
+  try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { /* keep the raw link */ }
+  await show(ctx, t(ctx.lang, 'plans_title', { site: escapeHtml(site), lines: lines.join('\n') }), kb);
+  return true;
+}
+
+customer.callbackQuery('req:other', async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  d.planName = undefined;
+  await askCurrency(ctx);
+});
+
+customer.callbackQuery(/^req:plan:(\d)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  const plan = d?.plans?.[Number(ctx.match[1])];
+  if (!d || !plan) return home(ctx);
+  d.planName = plan.name;
+  d.amountMinor = plan.amountMinor;
+  d.currency = plan.currency;
+  await askLogin(ctx);
 });
 
 customer.callbackQuery(/^req:cur:(\w+)$/, async ctx => {
@@ -111,9 +178,18 @@ async function showSummary(ctx: BotContext) {
   }
   if (d.details.length) lines.push(t(ctx.lang, 'sum_details', { details: escapeHtml(d.details.join('\n').slice(0, 1500)) }));
   if (d.files.length) lines.push(t(ctx.lang, 'sum_files', { count: d.files.length }));
+  if (d.planName) lines.push(t(ctx.lang, 'sum_plan', { name: escapeHtml(d.planName) }));
   lines.push(d.amountMinor && d.currency
     ? t(ctx.lang, 'sum_price', { price: formatMoney(d.amountMinor, d.currency, ctx.lang) })
     : t(ctx.lang, 'sum_price_unknown'));
+  if (d.amountMinor && d.currency && !d.productId) {
+    const priced = await priceWithFee(ctx, d.amountMinor, d.currency);
+    if (priced) {
+      const pay = priced.method?.payAmountMinor !== undefined
+        ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
+      lines.push(t(ctx.lang, 'sum_total', { total: formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) + pay }));
+    }
+  }
   lines.push(t(ctx.lang, 'sum_login', { value: t(ctx.lang, d.credentials ? 'yes' : 'no') }));
   const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_submit'), 'req:submit').row()
     .text(t(ctx.lang, 'btn_restart'), d.productId ? `cat:p:${d.productId}` : 'req:new').text(t(ctx.lang, 'btn_cancel'), 'm:home');
@@ -132,11 +208,15 @@ customer.callbackQuery('req:submit', async ctx => {
   const order = d.productId
     ? await ctx.paychi.orders.createFromCatalog(ctx.user.id, { productId: d.productId, variantId: d.variantId, details, credentials })
     : await ctx.paychi.orders.createCustom(ctx.user.id, {
-        details, files: d.files, itemAmountMinor: d.amountMinor, itemCurrency: d.currency, credentials,
+        details, files: d.files, itemAmountMinor: d.amountMinor, itemCurrency: d.currency, credentials, planName: d.planName,
       });
   for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
-  await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
-    new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
+  if (order.status === 'quoted') {
+    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang));
+  } else {
+    await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
+      new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
+  }
   if (!ctx.user.phone) await askPhone(ctx);
 });
 
@@ -182,7 +262,12 @@ customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
   const variants = await ctx.paychi.catalog.variants(p.id);
   const kb = new InlineKeyboard();
   for (const v of variants) {
-    const price = v.amountMinor && v.currency ? ` · ${formatMoney(v.amountMinor, v.currency, ctx.lang)}` : '';
+    let price = '';
+    if (v.amountMinor && v.currency) {
+      // Show what the customer actually pays: the price plus our fee.
+      const priced = await priceWithFee(ctx, v.amountMinor, v.currency, p.categoryId);
+      price = ` · ${formatMoney(priced?.q.totalMinor ?? v.amountMinor, v.currency, ctx.lang)}`;
+    }
     kb.text((ctx.lang === 'fa' ? v.labelFa : v.labelEn) + price, `cat:o:${p.id}:${v.id}`).row();
   }
   if (!variants.length) kb.text(t(ctx.lang, 'btn_order_this'), `cat:o:${p.id}:0`).row();

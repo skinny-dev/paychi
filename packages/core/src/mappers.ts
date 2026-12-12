@@ -20,12 +20,12 @@ export const toProduct = (r: Row): Product => ({
 
 export const toVariant = (r: Row): Variant => ({
   id: r.id, productId: r.product_id, labelEn: r.label_en, labelFa: r.label_fa,
-  amountMinor: num(r.amount_minor), currency: r.currency, active: r.active,
+  amountMinor: num(r.amount_minor), currency: r.currency, active: r.active, verified: !!r.verified_at,
 });
 
 export const toOrder = (r: Row): Order => ({
   id: r.id, ref: r.ref, userId: r.user_id, kind: r.kind, status: r.status,
-  productId: r.product_id, variantId: r.variant_id, title: r.title, link: r.link, details: r.details,
+  productId: r.product_id, variantId: r.variant_id, title: r.title, planName: r.plan_name ?? null, link: r.link, details: r.details,
   merchantHost: r.merchant_host, hasCredentials: r.has_credentials,
   itemAmountMinor: num(r.item_amount_minor), itemCurrency: r.item_currency,
   feeMinor: num(r.fee_minor), totalMinor: num(r.total_minor),

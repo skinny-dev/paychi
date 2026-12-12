@@ -19,6 +19,8 @@ export type OrderListener = (event: OrderEvent) => void | Promise<void>;
 
 export interface CustomOrderInput {
   details: string;
+  /** Plan the customer picked from the site's plan list, e.g. "Plus · monthly". */
+  planName?: string | null;
   link?: string | null;
   itemAmountMinor?: number | null;
   itemCurrency?: string | null;
@@ -73,11 +75,18 @@ export class OrderService {
     const title = product?.nameEn ?? host ?? details.split('\n')[0]!.slice(0, 60);
     const currency = input.itemCurrency ? normalizeCurrency(input.itemCurrency) : null;
 
+    const planName = input.planName?.trim().slice(0, 60) || null;
+    // A plan we've already paid for (or an operator approved) at this exact price is quoted right away.
+    const verified = product && planName && input.itemAmountMinor && currency
+      ? (await this.catalog.variants(product.id)).find(v => v.verified && v.labelEn.toLowerCase() === planName.toLowerCase()
+          && v.amountMinor === input.itemAmountMinor && v.currency === currency)
+      : undefined;
     const order = await this.insert(userId, {
-      kind: 'custom', title, link, details, merchant_host: host, product_id: product?.id ?? null,
+      kind: 'custom', title: planName ? `${title} · ${planName}` : title, plan_name: planName, link, details, merchant_host: host,
+      product_id: product?.id ?? null, variant_id: verified?.id ?? null,
       item_amount_minor: input.itemAmountMinor ?? null, item_currency: currency,
     }, input.credentials, input.files?.map(f => ({ ...f, kind: 'invoice' as const })));
-    return this.maybeAutoQuote(order);
+    return this.maybeAutoQuote(order, !!verified);
   }
 
   async createFromCatalog(userId: number, input: CatalogOrderInput): Promise<Order> {
@@ -95,8 +104,9 @@ export class OrderService {
       variant_id: variant?.id ?? null,
       item_amount_minor: variant?.amountMinor ?? null,
       item_currency: variant?.currency ?? null,
+      plan_name: variant?.labelEn ?? null,
     }, input.credentials);
-    return this.maybeAutoQuote(order);
+    return this.maybeAutoQuote(order, !!variant?.verified);
   }
 
   private async insert(
@@ -149,8 +159,8 @@ export class OrderService {
     return this.preview(order.itemAmountMinor, order.itemCurrency, categoryId);
   }
 
-  private async maybeAutoQuote(order: Order): Promise<Order> {
-    if (this.config.quoteMode !== 'auto' || !order.itemAmountMinor || !order.itemCurrency) return order;
+  private async maybeAutoQuote(order: Order, verifiedPrice = false): Promise<Order> {
+    if ((this.config.quoteMode !== 'auto' && !verifiedPrice) || !order.itemAmountMinor || !order.itemCurrency) return order;
     try {
       const p = await this.previewFor(order);
       if (!p || !p.methods.some(m => m.available)) return order;
@@ -168,7 +178,14 @@ export class OrderService {
     if (input.itemAmountMinor <= 0) throw new PaychiError('invalid_input', 'amount must be positive');
     const categoryId = order.productId ? (await this.catalog.product(order.productId)).categoryId : null;
     const p = await this.preview(input.itemAmountMinor, input.itemCurrency, categoryId, input.feeMinor);
-    return this.applyQuote(order, p, input.note ?? null, { type: 'operator', userId: operatorId });
+    const quoted = await this.applyQuote(order, p, input.note ?? null, { type: 'operator', userId: operatorId });
+    // The operator has checked this plan's price: remember it for the next customer.
+    if (order.planName && order.merchantHost) {
+      const productId = order.productId ?? await this.catalog.productForHost(order.merchantHost);
+      await this.catalog.upsertPlan(productId, order.planName, p.itemAmountMinor, p.itemCurrency, true);
+      if (!order.productId) await this.db.query('UPDATE orders SET product_id = $2 WHERE id = $1', [order.id, productId]);
+    }
+    return quoted;
   }
 
   private async applyQuote(order: Order, p: QuotePreview, note: string | null, actor: Actor): Promise<Order> {
@@ -321,6 +338,10 @@ export class OrderService {
   async addFile(ref: string, userId: number, file: FileInput): Promise<void> {
     const order = await this.getForUser(ref, userId);
     await this.addAttachment(this.db, order.id, 'invoice', file);
+  }
+
+  async assertStaff(userId: number) {
+    return this.users.assertStaff(userId);
   }
 
   // ---------- detected price ----------

@@ -171,6 +171,15 @@ ALTER TABLE products ADD COLUMN sort INT NOT NULL DEFAULT 0;
 UPDATE categories SET name_en = 'Services', name_fa = 'سرویس‌ها' WHERE id = 'other';
 `,
   },
+  {
+    version: 4,
+    sql: `
+-- The plan a customer picked (e.g. "Plus · monthly"); saved to the catalog once paid.
+ALTER TABLE orders ADD COLUMN plan_name TEXT;
+-- Plans an operator approved or that came from a paid order.
+ALTER TABLE product_variants ADD COLUMN verified_at TIMESTAMPTZ;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

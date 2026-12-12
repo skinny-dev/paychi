@@ -1,5 +1,6 @@
 import type { AiPriceReader } from './ai.ts';
 import { extractFromHtml, htmlToText, type DetectedPrice } from './extract.ts';
+import { dedupePlans, extractPlans, pricingCandidates, type PlanOption } from './plans.ts';
 
 export type PageFetch = (url: string) => Promise<{ html: string; contentType: string } | null>;
 
@@ -54,6 +55,40 @@ export class PriceDetector {
     }
     return found;
   }
+
+  /**
+   * Finds the plans and prices for a site: the page itself, then its pricing
+   * page (links like /pricing, /plans, /premium). Uses AI only if configured
+   * and nothing was found without it. Results are cached for a few hours.
+   */
+  async plansFromUrl(url: string): Promise<{ pageUrl: string; plans: PlanOption[] } | null> {
+    if (!isFetchableUrl(url)) return null;
+    const key = new URL(url).hostname + new URL(url).pathname;
+    const hit = this.planCache.get(key);
+    if (hit && hit.at > Date.now() - 6 * 3600_000) return hit.value;
+
+    const first = await this.fetchPage(url).catch(() => null);
+    let best: { pageUrl: string; plans: PlanOption[]; html: string } | null = first ? { pageUrl: url, plans: extractPlans(first.html), html: first.html } : null;
+    if (!best || best.plans.length < 2) {
+      for (const candidate of first ? pricingCandidates(first.html, url) : []) {
+        if (!isFetchableUrl(candidate)) continue;
+        const page = await this.fetchPage(candidate).catch(() => null);
+        if (!page) continue;
+        const plans = extractPlans(page.html);
+        if (plans.length > (best?.plans.length ?? 0)) best = { pageUrl: candidate, plans, html: page.html };
+        if (plans.length >= 2) break;
+      }
+    }
+    if (this.ai?.plansFromPage && best && best.plans.length < 2) {
+      const viaAi = await this.ai.plansFromPage(best.pageUrl, htmlToText(best.html)).catch(() => []);
+      if (viaAi.length) best = { ...best, plans: dedupePlans(viaAi) };
+    }
+    const value = best && best.plans.length ? { pageUrl: best.pageUrl, plans: best.plans } : null;
+    this.planCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  private planCache = new Map<string, { at: number; value: { pageUrl: string; plans: PlanOption[] } | null }>();
 
   async fromFile(bytes: Buffer, mime: string, caption?: string | null): Promise<DetectedPrice | null> {
     if (!this.ai) return null;

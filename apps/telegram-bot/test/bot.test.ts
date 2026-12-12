@@ -16,10 +16,13 @@ const botInfo: UserFromGetMe = {
 
 type Call = { method: string; payload: any };
 
-async function harness() {
+type PageFetch = (url: string) => Promise<{ html: string; contentType: string } | null>;
+const jsonLdPage: PageFetch = async () => ({ html: '<script type="application/ld+json">{"@type":"Offer","price":"25.00","priceCurrency":"USD"}</script>', contentType: 'text/html' });
+
+async function harness(pageFetch: PageFetch = jsonLdPage) {
   const db = await createPgliteDb();
   await migrate(db);
-  const paychi: Paychi = createPaychi({ db, pageFetch: async () => ({ html: '<script type="application/ld+json">{"@type":"Offer","price":"25.00","priceCurrency":"USD"}</script>', contentType: 'text/html' }), config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
+  const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const bot = createBot('test-token', paychi, { botInfo });
@@ -242,5 +245,48 @@ describe('telegram flow', () => {
       message: { message_id: 1, date: 0, chat: { id: -5, type: 'group', title: 'g' }, from: { id: 100, is_bot: false, first_name: 'a' }, text: 'hi' },
     } as Update);
     expect(calls).toHaveLength(0);
+  });
+
+  it('lists a site\'s plans with our fee included and quotes approved plans instantly', async () => {
+    const pages: Record<string, string> = {
+      'https://www.spotify.com/': '<a href="/premium">Premium</a>',
+      'https://www.spotify.com/premium': '<h3>Individual</h3><p>$10.00 / month</p><h3>Duo</h3><p>$15.00 / month</p>',
+    };
+    const p = await harness(async url => pages[url] ? { html: pages[url]!, contentType: 'text/html' } : null);
+    const order = async (userId: number) => {
+      await p.text(userId, '/start');
+      await p.press(userId, 'lang:en');
+      await p.press(userId, 'req:new');
+      await p.text(userId, 'https://www.spotify.com/');
+      await p.press(userId, 'req:next');
+    };
+    await order(100);
+    // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR at the test rate.
+    expect(p.lastText()).toContain('Plans on spotify.com');
+    expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: 10\.00 USD \+ fee 1\.40 USD = 11\.40 USD ≈ 11,400,000 IRR/);
+    await p.press(100, 'req:plan:0');
+    await p.press(100, 'req:login:no');
+    expect(p.lastText()).toContain('Plan: Individual · monthly');
+    expect(p.lastText()).toContain('Total with fee: 11.40 USD');
+    await p.press(100, 'req:submit');
+    const c1 = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [first] = await p.paychi.orders.listForUser(c1.id);
+    expect(first).toMatchObject({ status: 'submitted', planName: 'Individual · monthly', itemAmountMinor: 1000 });
+
+    // The operator checks the site's plans and approves them.
+    await p.press(900, `adm:plans:${first!.ref}`);
+    expect(p.lastText()).toContain('≈ Duo · monthly: 15.00 USD');
+    await p.press(900, `adm:plansok:${first!.ref}`);
+
+    // The next customer sees exact prices and gets a quote straight away.
+    await order(101);
+    expect(p.lastText()).toContain('✅ <b>Duo · monthly</b>');
+    await p.press(101, 'req:plan:1');
+    await p.press(101, 'req:login:no');
+    await p.press(101, 'req:submit');
+    const c2 = (await p.paychi.users.findByPlatform('telegram', '101'))!;
+    const [second] = await p.paychi.orders.listForUser(c2.id);
+    expect(second).toMatchObject({ status: 'quoted', planName: 'Duo · monthly', totalMinor: 1710 });
+    expect(p.calls.some(c => c.payload?.text?.includes('ready to pay'))).toBe(true);
   });
 });

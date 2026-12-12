@@ -28,14 +28,14 @@ export class CatalogService {
   }
 
   async popular(limit = 8): Promise<Product[]> {
-    const { rows } = await this.db.query('SELECT * FROM products WHERE active ORDER BY times_ordered DESC, id LIMIT $1', [limit]);
+    const { rows } = await this.db.query('SELECT * FROM products WHERE active AND times_ordered > 0 ORDER BY times_ordered DESC, id LIMIT $1', [limit]);
     return rows.map(toProduct);
   }
 
   /** What customers see: pinned products first (in admin order), then the rest by popularity. */
   async storefront(limit = 50): Promise<Product[]> {
     const { rows } = await this.db.query(
-      'SELECT * FROM products WHERE active ORDER BY featured DESC, CASE WHEN featured THEN sort END, times_ordered DESC, id LIMIT $1',
+      'SELECT * FROM products WHERE active AND times_ordered > 0 ORDER BY featured DESC, CASE WHEN featured THEN sort END, times_ordered DESC, id LIMIT $1',
       [limit],
     );
     return rows.map(toProduct);
@@ -43,7 +43,7 @@ export class CatalogService {
 
   /** Pinned products only, for the first screen. */
   async featured(limit = 8): Promise<Product[]> {
-    const { rows } = await this.db.query('SELECT * FROM products WHERE active AND featured ORDER BY sort, id LIMIT $1', [limit]);
+    const { rows } = await this.db.query('SELECT * FROM products WHERE active AND featured AND times_ordered > 0 ORDER BY sort, id LIMIT $1', [limit]);
     return rows.map(toProduct);
   }
 
@@ -94,6 +94,7 @@ export class CatalogService {
     return toVariant(rows[0]);
   }
 
+
   async setActive(productId: number, active: boolean): Promise<void> {
     await this.db.query('UPDATE products SET active = $2 WHERE id = $1', [productId, active]);
   }
@@ -105,23 +106,64 @@ export class CatalogService {
     return hit ?? null;
   }
 
+  /** Saves a plan price for a product; verified plans are quoted to customers without waiting for an operator. */
+  async upsertPlan(productId: number, name: string, amountMinor: number, currency: string, verified: boolean, q: Queryable = this.db): Promise<number> {
+    const { rows } = await q.query<{ id: number }>('SELECT id FROM product_variants WHERE product_id = $1 AND lower(label_en) = lower($2)', [productId, name]);
+    if (rows[0]) {
+      await q.query(
+        `UPDATE product_variants SET amount_minor = $2, currency = $3, active = true,
+           verified_at = CASE WHEN $4::boolean THEN now() ELSE verified_at END WHERE id = $1`,
+        [rows[0].id, amountMinor, currency, verified],
+      );
+      return rows[0].id;
+    }
+    const ins = await q.query<{ id: number }>(
+      `INSERT INTO product_variants (product_id, label_en, label_fa, amount_minor, currency, verified_at)
+       VALUES ($1, $2, $2, $3, $4, CASE WHEN $5::boolean THEN now() END) RETURNING id`,
+      [productId, name.slice(0, 60), amountMinor, currency, verified],
+    );
+    return ins.rows[0]!.id;
+  }
+
+  /** Verified plans for the site a link points to. */
+  async verifiedPlansForHost(host: string): Promise<Variant[]> {
+    const p = await this.matchHost(host);
+    if (!p) return [];
+    return (await this.variants(p.id)).filter(v => v.verified && v.amountMinor && v.currency);
+  }
+
   /**
-   * Called when an order completes. Catalog orders bump their product's
-   * popularity; custom orders become (or bump) a catalog entry for the merchant.
+   * Called when an order completes. The product's popularity goes up (it is
+   * created for a new site), and the plan and price we actually paid become a
+   * verified plan for the next customer.
    */
   async recordCompletion(order: Order, q: Queryable): Promise<number | null> {
+    const productId = await this.bumpForCompletion(order, q);
+    if (productId && order.planName && order.itemAmountMinor && order.itemCurrency) {
+      await this.upsertPlan(productId, order.planName, order.itemAmountMinor, order.itemCurrency, true, q);
+    }
+    return productId;
+  }
+
+  private async bumpForCompletion(order: Order, q: Queryable): Promise<number | null> {
     if (order.productId) {
       await q.query('UPDATE products SET times_ordered = times_ordered + 1 WHERE id = $1', [order.productId]);
-      return order.kind === 'custom' ? order.productId : null;
+      return order.productId;
     }
     if (order.kind !== 'custom' || !this.config.catalog.autoPromote || !order.merchantHost) return null;
+    const id = await this.productForHost(order.merchantHost, q);
+    await q.query('UPDATE products SET times_ordered = times_ordered + 1 WHERE id = $1', [id]);
+    return id;
+  }
 
-    const domain = rootDomain(order.merchantHost);
-    const existing = await this.matchHost(order.merchantHost, q);
-    if (existing) {
-      await q.query('UPDATE products SET times_ordered = times_ordered + 1 WHERE id = $1', [existing.id]);
-      return existing.id;
-    }
+  /**
+   * The product for a site, created if needed. A new product stays out of the
+   * customer list until an order for it has been paid (times_ordered > 0).
+   */
+  async productForHost(host: string, q: Queryable = this.db): Promise<number> {
+    const existing = await this.matchHost(host, q);
+    if (existing) return existing.id;
+    const domain = rootDomain(host);
     const category = this.config.catalog.promotedCategory;
     await q.query(
       `INSERT INTO categories (id, name_en, name_fa, sort) VALUES ($1, $1, $1, 100) ON CONFLICT (id) DO NOTHING`,
@@ -129,15 +171,15 @@ export class CatalogService {
     );
     const { rows } = await q.query(
       `INSERT INTO products (slug, category_id, name_en, name_fa, description_en, description_fa, merchant_hosts, source, active, times_ordered)
-       VALUES ($1, $2, $3, $3, $4, $5, $6, 'promoted', $7, 1)
-       ON CONFLICT (slug) DO UPDATE SET times_ordered = products.times_ordered + 1
+       VALUES ($1, $2, $3, $3, $4, $5, $6, 'promoted', $7, 0)
+       ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug
        RETURNING id`,
       [
         'auto-' + domain.replace(/[^a-z0-9]+/g, '-'),
         category,
         domain,
-        `Payments on ${domain}. Send the link to what you want and we will quote it.`,
-        `پرداخت در ${domain}. لینک موردنظرتان را بفرستید تا قیمت را اعلام کنیم.`,
+        `Payments on ${domain}. Pick a plan or send the link to what you want.`,
+        `پرداخت در ${domain}. یک پلن را انتخاب کنید یا لینک موردنظرتان را بفرستید.`,
         [domain],
         this.config.catalog.autoPublish,
       ],

@@ -35,6 +35,6 @@ export function createPaychi(opts: {
   const catalog = new CatalogService(opts.db, opts.config);
   const rates = new RateService(opts.db);
   const orders = new OrderService(opts.db, opts.config, users, catalog, rates, secrets);
-  const pricing = new PricingService(opts.db, orders, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch));
+  const pricing = new PricingService(opts.db, orders, catalog, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch));
   return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, secrets };
 }

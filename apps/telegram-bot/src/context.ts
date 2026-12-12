@@ -12,6 +12,9 @@ export interface Draft {
   /** Encrypted (SecretBox, bound to the user) while the draft sits in the session store. */
   credentials?: string;
   wantsLogin?: boolean;
+  /** Plans found for the link, so a button press can pick one. */
+  plans?: { name: string; amountMinor: number; currency: string; verified: boolean }[];
+  planName?: string;
 }
 
 export type Step =
