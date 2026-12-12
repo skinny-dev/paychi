@@ -41,6 +41,12 @@ export class PricingService {
     return productId;
   }
 
+  /** Forgets an approved plan. Customers see the site's own price (≈) again, if there is one. */
+  async removePlan(variantId: number, operatorId: number): Promise<void> {
+    await this.orders.assertStaff(operatorId);
+    await this.catalog.deactivatePlan(variantId);
+  }
+
   /**
    * Looks for the price of a new order: its link first, then invoice files.
    * Saves what it finds on the order as a suggestion for operators.

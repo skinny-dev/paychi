@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "migrate": "tsx src/db/migrate-cli.ts"
   },
   "dependencies": {

@@ -2,6 +2,7 @@ import type { Db, Queryable } from '../db/db.ts';
 import { toCategory, toProduct, toVariant } from '../mappers.ts';
 import type { Category, Order, Product, Variant } from '../types.ts';
 import { hostMatches, rootDomain } from '../links.ts';
+import { planSourceFor } from '../pricing/sources.ts';
 import { PaychiError } from '../errors.ts';
 import type { PaychiConfig } from '../config.ts';
 
@@ -125,6 +126,10 @@ export class CatalogService {
     return ins.rows[0]!.id;
   }
 
+  async deactivatePlan(variantId: number): Promise<void> {
+    await this.db.query('UPDATE product_variants SET active = false, verified_at = NULL WHERE id = $1', [variantId]);
+  }
+
   /** Verified plans for the site a link points to. */
   async verifiedPlansForHost(host: string): Promise<Variant[]> {
     const p = await this.matchHost(host);
@@ -163,7 +168,9 @@ export class CatalogService {
   async productForHost(host: string, q: Queryable = this.db): Promise<number> {
     const existing = await this.matchHost(host, q);
     if (existing) return existing.id;
-    const domain = rootDomain(host);
+    // Sites with several domains (chatgpt.com, openai.com) share one product, so an approved price covers them all.
+    const domains = planSourceFor(host)?.domains ?? [rootDomain(host)];
+    const domain = domains[0]!;
     const category = this.config.catalog.promotedCategory;
     await q.query(
       `INSERT INTO categories (id, name_en, name_fa, sort) VALUES ($1, $1, $1, 100) ON CONFLICT (id) DO NOTHING`,
@@ -180,7 +187,7 @@ export class CatalogService {
         domain,
         `Payments on ${domain}. Pick a plan or send the link to what you want.`,
         `پرداخت در ${domain}. یک پلن را انتخاب کنید یا لینک موردنظرتان را بفرستید.`,
-        [domain],
+        domains,
         this.config.catalog.autoPublish,
       ],
     );

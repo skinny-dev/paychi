@@ -249,20 +249,20 @@ describe('telegram flow', () => {
 
   it('lists a site\'s plans with our fee included and quotes approved plans instantly', async () => {
     const pages: Record<string, string> = {
-      'https://www.spotify.com/': '<a href="/premium">Premium</a>',
-      'https://www.spotify.com/premium': '<h3>Individual</h3><p>$10.00 / month</p><h3>Duo</h3><p>$15.00 / month</p>',
+      'https://www.tunes.example/': '<a href="/premium">Premium</a>',
+      'https://www.tunes.example/premium': '<h3>Individual</h3><p>$10.00 / month</p><h3>Duo</h3><p>$15.00 / month</p>',
     };
     const p = await harness(async url => pages[url] ? { html: pages[url]!, contentType: 'text/html' } : null);
     const order = async (userId: number) => {
       await p.text(userId, '/start');
       await p.press(userId, 'lang:en');
       await p.press(userId, 'req:new');
-      await p.text(userId, 'https://www.spotify.com/');
+      await p.text(userId, 'https://www.tunes.example/');
       await p.press(userId, 'req:next');
     };
     await order(100);
     // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR at the test rate.
-    expect(p.lastText()).toContain('Plans on spotify.com');
+    expect(p.lastText()).toContain('Plans on tunes.example');
     expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: 10\.00 USD \+ fee 1\.40 USD = 11\.40 USD ≈ 11,400,000 IRR/);
     await p.press(100, 'req:plan:0');
     await p.press(100, 'req:login:no');
@@ -288,5 +288,51 @@ describe('telegram flow', () => {
     const [second] = await p.paychi.orders.listForUser(c2.id);
     expect(second).toMatchObject({ status: 'quoted', planName: 'Duo · monthly', totalMinor: 1710 });
     expect(p.calls.some(c => c.payload?.text?.includes('ready to pay'))).toBe(true);
+  });
+
+  it('lets staff teach, list and remove a plan price; the site stays out of the catalog', async () => {
+    const p = await harness(async () => null);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+
+    // Customers can't use it.
+    await p.text(100, '/plan chatgpt.com Plus monthly 20 USD');
+    expect(await p.paychi.catalog.all()).toEqual([]);
+
+    await p.text(900, '/plan chatgpt.com Plus 20');
+    expect(p.lastText()).toContain('/plan spotify.com');
+    await p.text(900, '/plan chatgpt.com Plus monthly 20 XYZ');
+    expect(p.lastText()).toContain('Currency must be one of');
+    expect(await p.paychi.catalog.all()).toEqual([]);
+
+    await p.text(900, '/plan https://chatgpt.com/pricing Plus monthly 20 USD');
+    expect(p.lastText()).toContain('✅ Plus · monthly: 20.00 USD');
+    expect(await p.paychi.catalog.storefront()).toEqual([]);
+    expect((await p.paychi.catalog.all())[0]).toMatchObject({ timesOrdered: 0 });
+
+    // It also covers the site's other domain, and quotes straight away.
+    const ask = async () => {
+      await p.press(100, 'req:new');
+      await p.text(100, 'https://openai.com/');
+      await p.press(100, 'req:next');
+    };
+    await ask();
+    expect(p.lastText()).toContain('✅ <b>Plus · monthly</b>');
+    await p.press(100, 'req:plan:0');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    expect((await p.paychi.orders.listForUser(c.id))[0]).toMatchObject({ status: 'quoted', totalMinor: 2280 });
+
+    const [v] = await p.paychi.catalog.verifiedPlansForHost('chatgpt.com');
+    await p.press(100, `adm:plrm:${v!.id}`);
+    expect(await p.paychi.catalog.verifiedPlansForHost('chatgpt.com')).toHaveLength(1);
+    await p.text(900, '/plans chatgpt.com');
+    await p.press(900, `adm:plrm:${v!.id}`);
+    expect(p.lastText()).toContain('None. Requests for this site go to an operator.');
+
+    // With nothing known or found, the customer is told an operator will check.
+    await ask();
+    expect(p.lastText()).toContain('our operator checks the price');
   });
 });

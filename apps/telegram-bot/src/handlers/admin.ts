@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard } from 'grammy';
-import { formatMoney, normalizeCurrency, parseAmount, STATUS_LABELS_EN, TERMINAL, type Order } from '@paychi/core';
+import { formatMoney, hostOf, normalizeCurrency, normalizePlanName, parseAmount, STATUS_LABELS_EN, TERMINAL, type Order } from '@paychi/core';
 import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { sendStoredFile, show } from '../util.ts';
@@ -109,6 +109,61 @@ staff.callbackQuery(/^adm:plansok:(PC-\w+)$/, async ctx => {
   await ctx.paychi.pricing.approvePlans(o.merchantHost, ctx.user.id, drafted);
   await ctx.reply(`✅ ${drafted.length} plan(s) for ${escapeHtml(o.merchantHost)} approved.`, { parse_mode: 'HTML' });
   await adminOrderView(ctx, o.ref);
+});
+
+/** "spotify.com", "www.spotify.com/premium" or a full link -> "spotify.com". */
+function siteHost(input: string): string | null {
+  const host = hostOf(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+  return host && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+$/.test(host) ? host : null;
+}
+
+const PLAN_USAGE = 'Teach an exact price:\n<code>/plan spotify.com Duo monthly 18.99 USD</code>\n\nSee and remove taught prices:\n<code>/plans spotify.com</code>';
+
+// Teaches a price before the first order. The site stays out of the customer catalog until an order for it is paid.
+staff.command('plan', async ctx => {
+  const m = ctx.match.trim().match(/^(\S+)\s+([\s\S]+?)\s+(\S+)\s+([A-Za-z]{3,4})$/);
+  const host = m && siteHost(m[1]!);
+  const currency = m ? normalizeCurrency(m[4]!) : '';
+  const amountMinor = m ? parseAmount(m[3]!, currency) : null;
+  if (!m || !host || !amountMinor) return ctx.reply(PLAN_USAGE, { parse_mode: 'HTML' });
+  const allowed = ctx.paychi.config.itemCurrencies;
+  if (!allowed.includes(currency)) return ctx.reply(`Currency must be one of: ${allowed.join(', ')}.`);
+  const name = normalizePlanName(m[2]!);
+  if (name.length > 60) return ctx.reply('The plan name is too long (60 characters at most).');
+  await ctx.paychi.pricing.approvePlans(host, ctx.user.id, [{ name, amountMinor, currency, source: 'operator' }]);
+  await ctx.reply(`✅ Saved. Customers who pick this plan get an instant quote.`);
+  await sitePlansView(ctx, host);
+});
+
+async function sitePlansView(ctx: BotContext, host: string) {
+  const taught = await ctx.paychi.catalog.verifiedPlansForHost(host);
+  const { drafted, pageUrl } = await ctx.paychi.pricing.plansFor(`https://${host}/`);
+  const lines = [
+    `<b>Plans for ${escapeHtml(host)}</b>`,
+    ...taught.map(v => `✅ ${escapeHtml(v.labelEn)}: ${formatMoney(v.amountMinor!, v.currency!)}`),
+    ...drafted.map(p => `≈ ${escapeHtml(p.name)}: ${formatMoney(p.amountMinor, p.currency)}`),
+  ];
+  if (!taught.length && !drafted.length) lines.push('None. Requests for this site go to an operator.');
+  if (drafted.length) lines.push('', `≈ read from ${escapeHtml(pageUrl ?? host)}. Check the price, then approve a plan by sending:`,
+    ...drafted.map(p => `<code>/plan ${escapeHtml(host)} ${escapeHtml(p.name)} ${formatMoney(p.amountMinor, p.currency)}</code>`));
+  const kb = new InlineKeyboard();
+  for (const v of taught) kb.text(`🗑 Remove ${v.labelEn}`.slice(0, 60), `adm:plrm:${v.id}`).row();
+  kb.text('🔙 Admin', 'adm:home');
+  await show(ctx, lines.join('\n'), kb);
+}
+
+staff.command('plans', async ctx => {
+  const host = siteHost(ctx.match.trim());
+  if (!host) return ctx.reply(PLAN_USAGE, { parse_mode: 'HTML' });
+  await sitePlansView(ctx, host);
+});
+
+staff.callbackQuery(/^adm:plrm:(\d+)$/, async ctx => {
+  await ctx.answerCallbackQuery({ text: 'Removed' });
+  const v = await ctx.paychi.catalog.variant(Number(ctx.match[1]));
+  await ctx.paychi.pricing.removePlan(v.id, ctx.user.id);
+  const product = await ctx.paychi.catalog.product(v.productId);
+  if (product.merchantHosts[0]) await sitePlansView(ctx, product.merchantHosts[0]);
 });
 
 staff.callbackQuery(/^adm:files:(PC-\w+)$/, async ctx => {

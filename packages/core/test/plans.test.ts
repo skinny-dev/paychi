@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extractPlans, pricingCandidates } from '../src/pricing/plans.ts';
+import { extractFromSource, extractPlans, normalizePlanName, pricingCandidates } from '../src/pricing/plans.ts';
+import { isInvoiceLink, planSourceFor } from '../src/pricing/sources.ts';
 import { PriceDetector } from '../src/pricing/detector.ts';
 import { setup } from './helpers.ts';
 
@@ -46,48 +47,121 @@ describe('plan lookup and approval', () => {
 
   it('follows the link to the pricing page', async () => {
     const d = new PriceDetector(null, site({
-      'https://www.spotify.com/': '<a href="/premium">Premium</a><h1>Music for everyone</h1>',
-      'https://www.spotify.com/premium': SPOTIFY_LIKE,
+      'https://www.tunes.example/': '<a href="/premium">Premium</a><h1>Music for everyone</h1>',
+      'https://www.tunes.example/premium': SPOTIFY_LIKE,
     }));
-    const r = await d.plansFromUrl('https://www.spotify.com/');
-    expect(r?.pageUrl).toBe('https://www.spotify.com/premium');
+    const r = await d.plansFromUrl('https://www.tunes.example/');
+    expect(r?.pageUrl).toBe('https://www.tunes.example/premium');
     expect(r?.plans).toHaveLength(4);
   });
 
   it('turns an operator-confirmed plan into an instant price for the next customer', async () => {
-    const pageFetch = site({ 'https://www.spotify.com/premium': SPOTIFY_LIKE });
+    const pageFetch = site({ 'https://www.tunes.example/premium': SPOTIFY_LIKE });
     const { paychi, customer, operator } = await setup({}, { pageFetch });
     await paychi.rates.set('USD', 'IRR', 1_000_000, 't');
 
-    const first = await paychi.pricing.plansFor('https://www.spotify.com/premium');
+    const first = await paychi.pricing.plansFor('https://www.tunes.example/premium');
     expect(first.verified).toEqual([]);
     const duo = first.drafted.find(p => p.name.startsWith('Duo'))!;
 
     // First customer: estimate only; operator confirms.
-    const o1 = await paychi.orders.createCustom(customer.id, { details: 'https://www.spotify.com/premium', planName: duo.name, itemAmountMinor: duo.amountMinor, itemCurrency: duo.currency });
-    expect(o1).toMatchObject({ status: 'submitted', planName: 'Duo · monthly', title: 'spotify.com · Duo · monthly' });
+    const o1 = await paychi.orders.createCustom(customer.id, { details: 'https://www.tunes.example/premium', planName: duo.name, itemAmountMinor: duo.amountMinor, itemCurrency: duo.currency });
+    expect(o1).toMatchObject({ status: 'submitted', planName: 'Duo · monthly', title: 'tunes.example · Duo · monthly' });
     await paychi.orders.setQuote(o1.ref, operator.id, { itemAmountMinor: duo.amountMinor, itemCurrency: 'USD' });
 
     // Not on the customer list yet (nothing paid), but the plan is now verified.
     expect(await paychi.catalog.storefront()).toEqual([]);
-    const second = await paychi.pricing.plansFor('https://www.spotify.com/premium');
+    const second = await paychi.pricing.plansFor('https://www.tunes.example/premium');
     expect(second.verified.map(p => p.name)).toEqual(['Duo · monthly']);
     expect(second.drafted.map(p => p.name)).not.toContain('Duo · monthly');
 
     // Next customer picking it is quoted immediately, even in manual mode.
-    const o2 = await paychi.orders.createCustom(customer.id, { details: 'https://spotify.com/premium', planName: 'Duo · monthly', itemAmountMinor: 1699, itemCurrency: 'USD' });
+    const o2 = await paychi.orders.createCustom(customer.id, { details: 'https://tunes.example/premium', planName: 'Duo · monthly', itemAmountMinor: 1699, itemCurrency: 'USD' });
     expect(o2).toMatchObject({ status: 'quoted', feeMinor: 238, totalMinor: 1937 });
 
     // A different price for the same plan name is not trusted.
-    const o3 = await paychi.orders.createCustom(customer.id, { details: 'https://spotify.com/premium', planName: 'Duo · monthly', itemAmountMinor: 999, itemCurrency: 'USD' });
+    const o3 = await paychi.orders.createCustom(customer.id, { details: 'https://tunes.example/premium', planName: 'Duo · monthly', itemAmountMinor: 999, itemCurrency: 'USD' });
     expect(o3.status).toBe('submitted');
   });
 
   it('lets operators approve all plans of a site at once', async () => {
-    const { paychi, operator, customer } = await setup({}, { pageFetch: site({ 'https://www.spotify.com/premium': SPOTIFY_LIKE }) });
-    const { drafted } = await paychi.pricing.plansFor('https://www.spotify.com/premium');
-    await expect(paychi.pricing.approvePlans('spotify.com', customer.id, drafted)).rejects.toMatchObject({ code: 'forbidden' });
-    await paychi.pricing.approvePlans('spotify.com', operator.id, drafted);
-    expect((await paychi.pricing.plansFor('https://open.spotify.com/x')).verified).toHaveLength(4);
+    const { paychi, operator, customer } = await setup({}, { pageFetch: site({ 'https://www.tunes.example/premium': SPOTIFY_LIKE }) });
+    const { drafted } = await paychi.pricing.plansFor('https://www.tunes.example/premium');
+    await expect(paychi.pricing.approvePlans('tunes.example', customer.id, drafted)).rejects.toMatchObject({ code: 'forbidden' });
+    await paychi.pricing.approvePlans('tunes.example', operator.id, drafted);
+    expect((await paychi.pricing.plansFor('https://open.tunes.example/x')).verified).toHaveLength(4);
+  });
+});
+
+const show = (plans: { name: string; amountMinor: number; currency: string }[]) => plans.map(p => `${p.name}=${p.amountMinor}${p.currency}`);
+
+describe('regular prices only', () => {
+  it('skips free trials and first-month offers', () => {
+    expect(show(extractPlans(`
+      <h3>Individual</h3><p>$0 for 3 months</p><p>$12.99 / month after</p>
+      <h3>Starter</h3>Billed monthly $1 first month <p>Then $6 per month</p> Billed yearly, $60 a year
+      <h3>Scale</h3>Billed monthly $299 /mo Billed yearly, $2,990 a year`)))
+      .toEqual(['Individual · monthly=1299USD', 'Starter · monthly=600USD', 'Scale · monthly=29900USD']);
+  });
+  it('does not pass off a yearly commitment as a monthly price', () => {
+    expect(show(extractPlans(`
+      <h3>Pro</h3><p>$17</p><p>Per month with annual subscription discount ($200 billed up front). $20 if billed monthly.</p>
+      <h3>Team</h3><p>$20</p>Per seat / month if billed annually. $25 if billed monthly.
+      <h3>Org</h3><p>$55 /mo billed annually</p>`)))
+      .toEqual(['Pro · monthly=2000USD', 'Team · monthly per seat=2500USD']);
+  });
+  it('drops a plan name that appears at two prices', () => {
+    expect(show(extractPlans('<h3>Seat</h3>$16 /mo<h3>Seat</h3>$55 /mo<h3>Solo</h3>$5 /mo<h3>Duo</h3>$9 /mo')))
+      .toEqual(['Solo · monthly=500USD', 'Duo · monthly=900USD']);
+  });
+});
+
+describe('known price pages', () => {
+  const HELP = `<h3>Pricing (Euro)</h3><li><p><b>Standard</b>: 15.99€ / month</p></li>
+    <h3>Pricing (US Dollar)</h3><ul><li><p><b>Standard with ads</b>: $8.99 / month</p></li>
+    <li><p><b>Standard</b>: $19.99 / month</p><ul><li><p>Add 1 extra member for $7.99 / month with ads</p></li></ul></li>
+    <li><p><b>Premium</b>: $26.99 / month</p></li></ul>`;
+  const iap = (...items: string[]) => `<dt>In-App Purchases</dt><dd><ul>${items.map(i => `<li><span>${i.split('|')[0]}</span> <span>${i.split('|')[1]}</span></li>`).join('')}</ul></dd><li>Other $5.00</li>`;
+
+  it('covers every domain of a site but not its API console', () => {
+    expect(planSourceFor('help.openai.com')?.domains[0]).toBe('chatgpt.com');
+    expect(planSourceFor('platform.openai.com')).toBeNull();
+    expect(planSourceFor('notnetflix.com')).toBeNull();
+  });
+  it('reads US plans from a help page list, without extra members', () => {
+    expect(show(extractFromSource(HELP, planSourceFor('netflix.com')!)))
+      .toEqual(['Standard with ads · monthly=899USD', 'Standard · monthly=1999USD', 'Premium · monthly=2699USD']);
+    expect(extractFromSource('<li>Standard: $19.99 / month</li>', planSourceFor('netflix.com')!)).toEqual([]);
+  });
+  it('reads App Store plans, without credits', () => {
+    expect(show(extractFromSource(iap('ChatGPT Plus|$19.99', 'ChatGPT Go|$8.00', '100 Credits|$4.00', 'ChatGPT Plus|$200.00'), planSourceFor('chatgpt.com')!)))
+      .toEqual(['ChatGPT Plus · monthly=1999USD', 'ChatGPT Plus · yearly=20000USD', 'ChatGPT Go · monthly=800USD']);
+    expect(show(extractFromSource(iap('Canva Pro - Monthly|$14.99', 'Canva Pro - Monthly|$18.00', 'Canva Credit|$1.99', 'Canva Pro - Yearly|$119.99'), planSourceFor('canva.com')!)))
+      .toEqual(['Canva Pro · monthly=1499USD', 'Canva Pro · yearly=11999USD']);
+  });
+  it('leaves out an App Store plan whose period is unclear', () => {
+    expect(extractFromSource(iap('ChatGPT Plus|$10.00', 'ChatGPT Plus|$20.00', 'ChatGPT Plus|$90.00'), planSourceFor('chatgpt.com')!)).toEqual([]);
+  });
+  it('reads the known page whatever link was sent, and shows nothing when it fails', async () => {
+    const asked: string[] = [];
+    const d = new PriceDetector(null, async url => { asked.push(url); return url.includes('help.netflix.com') ? { html: HELP, contentType: 'text/html' } : null; });
+    expect((await d.plansFromUrl('https://www.netflix.com/title/123'))?.plans).toHaveLength(3);
+    expect((await d.plansFromUrl('https://netflix.com'))?.plans).toHaveLength(3);
+    expect(asked).toEqual(['https://help.netflix.com/en/node/24926/us']); // second one came from the cache
+    expect(await d.plansFromUrl('https://www.canva.com/pricing/')).toBeNull();
+  });
+  it('ignores prices after a redirect to another site', async () => {
+    const d = new PriceDetector(null, async () => ({ html: SPOTIFY_LIKE, contentType: 'text/html', url: 'https://other.example/pricing' }));
+    expect(await d.plansFromUrl('https://tool.dev/pricing')).toBeNull();
+  });
+  it('does not list plans for an invoice or checkout link', async () => {
+    for (const u of ['https://pay.openai.com/c/1', 'https://invoice.stripe.com/i/x', 'https://www.netflix.com/checkout?id=1']) expect(isInvoiceLink(u)).toBe(true);
+    expect(isInvoiceLink('https://www.paypal.com/pricing')).toBe(false);
+    const d = new PriceDetector(null, async () => ({ html: SPOTIFY_LIKE, contentType: 'text/html' }));
+    expect(await d.plansFromUrl('https://pay.openai.com/c/1')).toBeNull();
+  });
+  it('writes plan names one way', () => {
+    expect(['Duo monthly', 'Canva Pro - Yearly', 'Telegram Premium (1 Year)', 'Pro Monthly Subscription', 'Duo · monthly', 'Gift 50'].map(n => normalizePlanName(n)))
+      .toEqual(['Duo · monthly', 'Canva Pro · yearly', 'Telegram Premium · yearly', 'Pro · monthly', 'Duo · monthly', 'Gift 50']);
   });
 });

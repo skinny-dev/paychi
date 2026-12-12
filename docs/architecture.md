@@ -65,9 +65,14 @@ AI steps run only when `ANTHROPIC_API_KEY` is set. Pages that render prices with
 
 When a customer sends a site link, `pricing.plansFor(url)` looks for the site's plans: the page itself, then same-site pricing pages (`/pricing`, `/plans`, `/premium`, links that mention pricing or plans). Plans come from schema.org offers or from plan headings followed by a price and billing period, up to 8, cached for 6 hours.
 
+Popular sites have a known price page in `pricing/sources.ts` (e.g. Netflix's US help page, or the US App Store for ChatGPT and Canva, whose own pages don't give servers a price). Any link to such a site reads that page. To add a site, add an entry there and a test.
+
+The reader would rather show nothing than a wrong price: it skips $0 trials and first-month offers, monthly rates that need a yearly payment, the same plan name at two prices, invoice/checkout links, and redirects to another company's site. When nothing is left, the request goes to an operator.
+
 - The bot lists each plan as price + fee = total, plus the amount in the first available payment method.
 - ✅ plans are exact: we paid for them before, or an operator approved them (`product_variants.verified_at`). Picking one quotes the order instantly.
-- ≈ plans were read from the site. The order stays `submitted` until an operator confirms the price; in the order view, "📋 Site plans" shows them and approves them all at once.
+- ≈ plans were read from the site or its known price page. The order stays `submitted` until an operator confirms the price; in the order view, "📋 Site plans" shows them and approves them all at once.
+- `/plan <site> <plan name> <amount> <currency>` teaches an exact price before the first order; `/plans <site>` lists and removes them (staff only). Neither puts the site in the customer catalog: that still takes a paid order.
 - Many sites (ChatGPT, Netflix, Canva) render prices with scripts or block servers, so customers can always pick "Other amount".
 
 ### Talking to customers

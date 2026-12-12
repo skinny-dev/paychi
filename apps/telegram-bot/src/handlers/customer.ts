@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { formatMoney, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { formatMoney, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
 import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
@@ -65,16 +65,16 @@ customer.callbackQuery('req:next', async ctx => {
   ctx.session.step = undefined;
   const url = d.details.join('\n').match(URL_RE)?.[0];
   if (url && await showPlans(ctx, url)) return;
-  await askCurrency(ctx);
+  await askCurrency(ctx, url ? t(ctx.lang, isInvoiceLink(url) ? 'req_invoice_link' : 'plans_none') + '\n\n' : '');
 });
 
 const URL_RE = /https?:\/\/[^\s<>"']+/i;
 
-async function askCurrency(ctx: BotContext) {
+async function askCurrency(ctx: BotContext, intro = '') {
   const kb = new InlineKeyboard();
   for (const c of ctx.paychi.config.itemCurrencies) kb.text(c, `req:cur:${c}`);
   kb.row().text(t(ctx.lang, 'btn_unknown_price'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
-  await show(ctx, t(ctx.lang, 'req_price_q'), kb);
+  await show(ctx, intro + t(ctx.lang, 'req_price_q'), kb);
 }
 
 /** Total the customer pays for a price, in the first payment method that can take it. */
@@ -367,6 +367,8 @@ customer.callbackQuery(/^ord:cxy:(PC-\w+)$/, async ctx => {
 // ---------- free-form input, routed by the current step ----------
 
 customer.on('message', async (ctx, next) => {
+  // Staff commands (/plan https://…) are not request details, even in the middle of a request.
+  if (ctx.isStaff && ctx.message.entities?.some(e => e.type === 'bot_command' && e.offset === 0)) return next();
   const step = ctx.session.step;
   const text = ctx.message.text?.trim() ?? '';
   const file = fileFromMessage(ctx);
