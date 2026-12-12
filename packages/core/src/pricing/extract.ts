@@ -87,6 +87,23 @@ export function htmlToText(html: string): string {
  * Price-looking strings in plain text ("$20.00", "€19,99", "USD 25", "25 EUR").
  * Only trusted when one price clearly dominates; otherwise it's a guess.
  */
+/**
+ * Rewrites prices typed in Persian, e.g. "۲۰ دلار" or "۱۹٫۹۹ یورو", into
+ * "20 USD" / "19.99 EUR" so the normal price reader understands them.
+ */
+export function normalizePersianPrice(text: string): string {
+  return text
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[٫]/g, '.').replace(/[٬،](?=\d{3}\b)/g, ',')
+    .replace(/(\d)\s*(دلار|دلاری)/g, '$1 USD')
+    .replace(/(\d)\s*(یورو|یوروئی)/g, '$1 EUR')
+    .replace(/(\d)\s*پوند/g, '$1 GBP')
+    .replace(/(\d)\s*(لیر|لیره)/g, '$1 TRY')
+    .replace(/(\d)\s*درهم/g, '$1 AED')
+    .replace(/(\d)\s*تتر/g, '$1 USDT');
+}
+
 export function fromText(text: string): DetectedPrice | null {
   const re = /(US\$|\$|€|£|₺|₽)\s?(\d[\d.,]*\d|\d)|\b(USD|EUR|GBP|TRY|AED|USDT)\s?(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s?(USD|EUR|GBP|TRY|AED|USDT)\b/g;
   const counts = new Map<string, { p: DetectedPrice; n: number; first: number }>();

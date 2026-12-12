@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { extractUrls, formatMoney, fromText, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { extractUrls, formatMoney, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
@@ -446,7 +446,7 @@ customer.on('message', async (ctx, next) => {
       if (!body && !file) return ctx.reply(t(ctx.lang, 'req_note_q'), { parse_mode: 'HTML' });
       if (body) d.details.push(body);
       // Use the price they typed, if there is exactly one; the operator still checks it.
-      const typed = body ? fromText(body) : null;
+      const typed = body ? fromText(normalizePersianPrice(body)) : null;
       if (typed && !typed.note) { d.amountMinor = typed.amountMinor; d.currency = typed.currency; }
       else { d.amountMinor = undefined; d.currency = undefined; }
       await ctx.reply(t(ctx.lang, 'req_note_saved'));

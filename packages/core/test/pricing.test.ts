@@ -110,3 +110,12 @@ describe('PricingService', () => {
     expect((await paychi.orders.messages(o.id)).map(m => `${m.sender}:${m.text}`)).toEqual(['operator:Which plan?', 'customer:Yearly']);
   });
 });
+
+describe('Persian prices', () => {
+  it('reads prices typed with Persian digits and currency names', async () => {
+    const { fromText, normalizePersianPrice } = await import('../src/pricing/extract.ts');
+    expect(fromText(normalizePersianPrice('۲۰ دلار، پلن پرو سالانه'))).toMatchObject({ amountMinor: 2000, currency: 'USD' });
+    expect(fromText(normalizePersianPrice('شارژ ۱۹٫۹۹ یورو'))).toMatchObject({ amountMinor: 1999, currency: 'EUR' });
+    expect(fromText(normalizePersianPrice('50 دلار کردیت'))).toMatchObject({ amountMinor: 5000, currency: 'USD' });
+  });
+});
