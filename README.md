@@ -18,7 +18,7 @@ Needs Node 22+ and Postgres.
 ```
 cp .env.example .env          # fill in BOT_TOKEN, PAYCHI_ENCRYPTION_KEY, ADMIN_TELEGRAM_IDS
 npm install
-npm run bot                   # migrates, seeds the catalog, starts long polling
+npm run bot                   # migrates the database, starts long polling
 ```
 
 Or with Docker: `docker compose up -d --build` (starts Postgres and the bot).
@@ -29,7 +29,9 @@ Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_C
 
 Prices are detected automatically from links (structured page data) and, with `ANTHROPIC_API_KEY` set, from unclear pages and invoice photos/PDFs using Claude. Operators see the detected price and can quote it in one tap, message customers per order, see their phone number if shared, and get alerts when the price of a quoted order changes.
 
-Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/rate`, `/rates`, `/order PC-XXXXXX`.
+The service catalog is never filled by hand: every site you complete a paid order for is added automatically, and admins pin the ones shown on the customers' main menu with `/products`.
+
+Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/products`, `/rate`, `/rates`, `/order PC-XXXXXX`.
 
 # Website
 

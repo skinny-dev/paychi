@@ -162,6 +162,15 @@ CREATE TABLE order_messages (
 CREATE INDEX order_messages_order_idx ON order_messages(order_id, id);
 `,
   },
+  {
+    version: 3,
+    sql: `
+-- The catalog is built only from paid orders; admins pin the ones shown first.
+ALTER TABLE products ADD COLUMN featured BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE products ADD COLUMN sort INT NOT NULL DEFAULT 0;
+UPDATE categories SET name_en = 'Services', name_fa = 'سرویس‌ها' WHERE id = 'other';
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

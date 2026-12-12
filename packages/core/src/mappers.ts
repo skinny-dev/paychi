@@ -15,6 +15,7 @@ export const toProduct = (r: Row): Product => ({
   id: r.id, slug: r.slug, categoryId: r.category_id, nameEn: r.name_en, nameFa: r.name_fa,
   descriptionEn: r.description_en, descriptionFa: r.description_fa, merchantHosts: r.merchant_hosts ?? [],
   source: r.source, active: r.active, timesOrdered: Number(r.times_ordered),
+  featured: !!r.featured, sort: Number(r.sort ?? 0),
 });
 
 export const toVariant = (r: Row): Variant => ({

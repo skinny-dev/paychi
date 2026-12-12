@@ -32,6 +32,51 @@ export class CatalogService {
     return rows.map(toProduct);
   }
 
+  /** What customers see: pinned products first (in admin order), then the rest by popularity. */
+  async storefront(limit = 50): Promise<Product[]> {
+    const { rows } = await this.db.query(
+      'SELECT * FROM products WHERE active ORDER BY featured DESC, CASE WHEN featured THEN sort END, times_ordered DESC, id LIMIT $1',
+      [limit],
+    );
+    return rows.map(toProduct);
+  }
+
+  /** Pinned products only, for the first screen. */
+  async featured(limit = 8): Promise<Product[]> {
+    const { rows } = await this.db.query('SELECT * FROM products WHERE active AND featured ORDER BY sort, id LIMIT $1', [limit]);
+    return rows.map(toProduct);
+  }
+
+  /** Every product, hidden ones included, for the admin list. */
+  async all(): Promise<Product[]> {
+    const { rows } = await this.db.query('SELECT * FROM products ORDER BY featured DESC, CASE WHEN featured THEN sort END, times_ordered DESC, id');
+    return rows.map(toProduct);
+  }
+
+  async setFeatured(productId: number, featured: boolean): Promise<void> {
+    await this.db.query(
+      `UPDATE products SET featured = $2,
+         sort = CASE WHEN $2 THEN (SELECT COALESCE(MAX(sort), 0) + 1 FROM products WHERE featured) ELSE 0 END
+       WHERE id = $1`,
+      [productId, featured],
+    );
+  }
+
+  /** Moves a pinned product one place up (-1) or down (+1). */
+  async move(productId: number, direction: -1 | 1): Promise<void> {
+    const list = await this.featured(1000);
+    const i = list.findIndex(p => p.id === productId);
+    const j = i + direction;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j]!, list[i]!];
+    for (const [k, p] of list.entries()) await this.db.query('UPDATE products SET sort = $2 WHERE id = $1', [p.id, k + 1]);
+  }
+
+  async rename(productId: number, nameEn: string, nameFa: string): Promise<void> {
+    if (!nameEn.trim() || !nameFa.trim()) throw new PaychiError('invalid_input', 'both names required');
+    await this.db.query('UPDATE products SET name_en = $2, name_fa = $3 WHERE id = $1', [productId, nameEn.trim().slice(0, 80), nameFa.trim().slice(0, 80)]);
+  }
+
   async product(id: number): Promise<Product> {
     const { rows } = await this.db.query('SELECT * FROM products WHERE id = $1', [id]);
     if (!rows[0]) throw new PaychiError('not_found', `product ${id}`);

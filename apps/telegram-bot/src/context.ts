@@ -23,6 +23,7 @@ export type Step =
   | { name: 'receipt'; ref: string }
   | { name: 'cust_msg'; ref: string }
   | { name: 'admin_msg'; ref: string }
+  | { name: 'admin_rename'; productId: number }
   | { name: 'admin_quote'; ref: string }
   | { name: 'admin_reject'; ref: string }
   | { name: 'admin_payment_problem'; ref: string }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setup } from './helpers.ts';
+import { paidOrder, setup } from './helpers.ts';
 import type { OrderEvent } from '../src/types.ts';
 
 describe('custom order lifecycle', () => {
@@ -73,8 +73,6 @@ describe('custom order lifecycle', () => {
     expect(order.status).toBe('quoted');
     expect(order.feeMinor).toBe(280); // standard 10% + 2% + 2%
     expect(order.totalMinor).toBe(2280);
-    const chatgpt = (await paychi.catalog.products('subscriptions')).find(p => p.slug === 'chatgpt')!;
-    expect(order.productId).toBe(chatgpt.id);
   });
 
   it('stays submitted in auto mode when no rate exists', async () => {
@@ -110,22 +108,51 @@ describe('custom order lifecycle', () => {
 });
 
 describe('catalog', () => {
-  it('lists seeded categories and products, and orders from them', async () => {
-    const { paychi, customer } = await setup();
-    const cats = await paychi.catalog.categories();
-    expect(cats.map(c => c.id)).toEqual(['subscriptions', 'gift-cards', 'in-game']);
-    const steam = (await paychi.catalog.products('gift-cards')).find(p => p.slug === 'steam')!;
-    const order = await paychi.orders.createFromCatalog(customer.id, { productId: steam.id, details: '20 USD, region TR' });
-    expect(order).toMatchObject({ kind: 'catalog', status: 'submitted', productId: steam.id });
+  it('starts empty and only grows from paid orders', async () => {
+    const { paychi, customer, operator } = await setup();
+    expect(await paychi.catalog.storefront()).toEqual([]);
+
+    // Cancelled or unpaid orders don't count.
+    const o = await paychi.orders.createCustom(customer.id, { details: 'https://store.steampowered.com/app/1' });
+    await paychi.orders.cancel(o.ref, customer.id);
+    expect(await paychi.catalog.storefront()).toEqual([]);
+
+    await paidOrder(paychi, customer.id, operator.id, 'https://chatgpt.com/#pricing');
+    await paidOrder(paychi, customer.id, operator.id, 'https://store.steampowered.com/app/1');
+    await paidOrder(paychi, customer.id, operator.id, 'https://help.steampowered.com/gift');
+    const list = await paychi.catalog.storefront();
+    expect(list.map(p => [p.nameEn, p.timesOrdered])).toEqual([['steampowered.com', 2], ['chatgpt.com', 1]]);
+  });
+
+  it('lets admins pin, order, rename and hide products', async () => {
+    const { paychi, customer, operator } = await setup();
+    for (const url of ['https://a.com', 'https://b.com', 'https://c.com']) await paidOrder(paychi, customer.id, operator.id, url);
+    const byName = async (n: string) => (await paychi.catalog.all()).find(p => p.nameEn === n)!;
+    const c = await byName('c.com'), b = await byName('b.com'), a = await byName('a.com');
+
+    await paychi.catalog.setFeatured(c.id, true);
+    await paychi.catalog.setFeatured(a.id, true);
+    expect((await paychi.catalog.featured()).map(p => p.nameEn)).toEqual(['c.com', 'a.com']);
+    await paychi.catalog.move(a.id, -1);
+    expect((await paychi.catalog.featured()).map(p => p.nameEn)).toEqual(['a.com', 'c.com']);
+    expect((await paychi.catalog.storefront()).map(p => p.nameEn)).toEqual(['a.com', 'c.com', 'b.com']);
+
+    await paychi.catalog.rename(c.id, 'ChatGPT Plus', 'چت‌جی‌پی‌تی پلاس');
+    await paychi.catalog.setActive(b.id, false);
+    expect((await paychi.catalog.storefront()).map(p => p.nameFa)).toEqual(['a.com', 'چت‌جی‌پی‌تی پلاس']);
+
+    // A catalog order for a pinned product still counts.
+    const order = await paychi.orders.createFromCatalog(customer.id, { productId: c.id, details: '1 month' });
+    expect(order).toMatchObject({ kind: 'catalog', productId: c.id, title: 'ChatGPT Plus' });
   });
 
   it('uses a fixed-price variant as the item amount', async () => {
-    const { paychi, customer } = await setup({ quoteMode: 'auto' });
-    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
-    const steam = (await paychi.catalog.products('gift-cards')).find(p => p.slug === 'steam')!;
+    const { paychi, customer, operator } = await setup({ quoteMode: 'auto' });
+    const done = await paidOrder(paychi, customer.id, operator.id, 'https://store.steampowered.com/app/1');
+    const productId = done.promotedProductId!;
     const { rows } = await paychi.db.query<{ id: number }>(
-      `INSERT INTO product_variants (product_id, label_en, label_fa, amount_minor, currency) VALUES ($1, '$20', '۲۰ دلار', 2000, 'USD') RETURNING id`, [steam.id]);
-    const order = await paychi.orders.createFromCatalog(customer.id, { productId: steam.id, variantId: rows[0]!.id });
+      `INSERT INTO product_variants (product_id, label_en, label_fa, amount_minor, currency) VALUES ($1, '$20', '۲۰ دلار', 2000, 'USD') RETURNING id`, [productId]);
+    const order = await paychi.orders.createFromCatalog(customer.id, { productId, variantId: rows[0]!.id });
     expect(order).toMatchObject({ status: 'quoted', itemAmountMinor: 2000, itemCurrency: 'USD' });
   });
 });

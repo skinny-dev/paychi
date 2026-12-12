@@ -5,7 +5,8 @@ import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
 import { admin } from './handlers/admin.ts';
 import { errorKey, show } from './util.ts';
-import { homeButton, mainMenu } from './views.ts';
+import { homeButton } from './views.ts';
+import { menuKeyboard } from './handlers/customer.ts';
 
 export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotContext>, opts: { loadFile?: FileLoader } = {}) {
   const bot = new Bot<BotContext>(token, config);
@@ -47,7 +48,7 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
   bot.use(admin);
 
   // Anything unhandled: show the menu.
-  bot.on('message', ctx => ctx.reply(t(ctx.lang, 'menu_title'), { reply_markup: mainMenu(ctx.lang, ctx.isStaff) }));
+  bot.on('message', async ctx => ctx.reply(t(ctx.lang, 'menu_title'), { reply_markup: await menuKeyboard(ctx) }));
   bot.on('callback_query', ctx => ctx.answerCallbackQuery());
 
   bot.catch(async ({ ctx, error }) => {

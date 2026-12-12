@@ -12,10 +12,14 @@ const draftAad = (ctx: BotContext) => `draft:${ctx.user.id}`;
 
 const REF_RE = /\bPC-?[2-9A-Z]{6}\b/i;
 
+export async function menuKeyboard(ctx: BotContext) {
+  return mainMenu(ctx.lang, ctx.isStaff, await ctx.paychi.catalog.featured(6));
+}
+
 async function home(ctx: BotContext) {
   ctx.session.step = undefined;
   ctx.session.draft = undefined;
-  await show(ctx, t(ctx.lang, 'menu_title'), mainMenu(ctx.lang, ctx.isStaff));
+  await show(ctx, t(ctx.lang, 'menu_title'), await menuKeyboard(ctx));
 }
 
 customer.command('start', async ctx => {
@@ -39,7 +43,7 @@ customer.callbackQuery(/^lang:(fa|en)$/, async ctx => {
   ctx.lang = lang;
   await ctx.answerCallbackQuery();
   await show(ctx, t(lang, 'welcome'));
-  await ctx.reply(t(lang, 'menu_title'), { reply_markup: mainMenu(lang, ctx.isStaff) });
+  await ctx.reply(t(lang, 'menu_title'), { reply_markup: await menuKeyboard(ctx) });
 });
 
 // ---------- custom payment request ----------
@@ -160,34 +164,21 @@ customer.hears([t('fa', 'btn_skip'), t('en', 'btn_skip')], async (ctx, next) => 
 
 customer.callbackQuery('cat:home', async ctx => {
   await ctx.answerCallbackQuery();
-  const cats = await ctx.paychi.catalog.categories();
-  if (!cats.length) return show(ctx, t(ctx.lang, 'catalog_empty'), homeButton(ctx.lang));
-  const kb = new InlineKeyboard().text(t(ctx.lang, 'catalog_popular'), 'cat:c:_popular').row();
-  for (const c of cats) kb.text(ctx.lang === 'fa' ? c.nameFa : c.nameEn, `cat:c:${c.id}`).row();
-  kb.text(t(ctx.lang, 'btn_home'), 'm:home');
-  await show(ctx, t(ctx.lang, 'catalog_title'), kb);
-});
-
-customer.callbackQuery(/^cat:c:(.+)$/, async ctx => {
-  await ctx.answerCallbackQuery();
-  const id = ctx.match[1]!;
-  const popular = id === '_popular';
-  const products = popular ? await ctx.paychi.catalog.popular(10) : await ctx.paychi.catalog.products(id);
-  const cats = await ctx.paychi.catalog.categories();
-  const cat = cats.find(c => c.id === id);
+  const products = await ctx.paychi.catalog.storefront(40);
+  if (!products.length) return show(ctx, t(ctx.lang, 'catalog_empty'), new InlineKeyboard().text(t(ctx.lang, 'btn_new_request'), 'req:new').row().text(t(ctx.lang, 'btn_home'), 'm:home'));
   const kb = new InlineKeyboard();
   products.forEach((p, i) => {
-    kb.text(ctx.lang === 'fa' ? p.nameFa : p.nameEn, `cat:p:${p.id}`);
+    kb.text((p.featured ? '⭐ ' : '') + (ctx.lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`);
     if (i % 2 === 1) kb.row();
   });
-  kb.row().text(t(ctx.lang, 'btn_back'), 'cat:home');
-  const title = popular ? t(ctx.lang, 'catalog_popular') : escapeHtml(cat ? (ctx.lang === 'fa' ? cat.nameFa : cat.nameEn) : id);
-  await show(ctx, t(ctx.lang, 'catalog_products', { category: title }), kb);
+  kb.row().text(t(ctx.lang, 'btn_new_request'), 'req:new').row().text(t(ctx.lang, 'btn_home'), 'm:home');
+  await show(ctx, t(ctx.lang, 'catalog_title'), kb);
 });
 
 customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const p = await ctx.paychi.catalog.product(Number(ctx.match[1]));
+  if (!p.active) return show(ctx, t(ctx.lang, 'catalog_empty'), homeButton(ctx.lang));
   const variants = await ctx.paychi.catalog.variants(p.id);
   const kb = new InlineKeyboard();
   for (const v of variants) {
@@ -195,7 +186,7 @@ customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
     kb.text((ctx.lang === 'fa' ? v.labelFa : v.labelEn) + price, `cat:o:${p.id}:${v.id}`).row();
   }
   if (!variants.length) kb.text(t(ctx.lang, 'btn_order_this'), `cat:o:${p.id}:0`).row();
-  kb.text(t(ctx.lang, 'btn_back'), `cat:c:${p.categoryId}`).text(t(ctx.lang, 'btn_home'), 'm:home');
+  kb.text(t(ctx.lang, 'btn_back'), 'cat:home').text(t(ctx.lang, 'btn_home'), 'm:home');
   const text = t(ctx.lang, 'product_page', {
     name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn),
     description: escapeHtml(ctx.lang === 'fa' ? p.descriptionFa : p.descriptionEn),
@@ -217,7 +208,7 @@ customer.callbackQuery(/^cat:o:(\d+):(\d+)$/, async ctx => {
 
 async function listOrders(ctx: BotContext) {
   const orders = await ctx.paychi.orders.listForUser(ctx.user.id, 10);
-  if (!orders.length) return show(ctx, t(ctx.lang, 'orders_empty'), mainMenu(ctx.lang, ctx.isStaff));
+  if (!orders.length) return show(ctx, t(ctx.lang, 'orders_empty'), await menuKeyboard(ctx));
   const kb = new InlineKeyboard();
   for (const o of orders) kb.text(`${o.ref} · ${o.title.slice(0, 24)}`, `ord:v:${o.ref}`).row();
   kb.text(t(ctx.lang, 'btn_home'), 'm:home');

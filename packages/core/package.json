@@ -8,8 +8,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "migrate": "tsx src/db/migrate-cli.ts",
-    "seed": "tsx src/db/seed-cli.ts"
+    "migrate": "tsx src/db/migrate-cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

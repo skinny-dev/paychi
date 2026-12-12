@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Bot } from 'grammy';
 type UserFromGetMe = Bot['botInfo'];
 import type { Update } from 'grammy/types';
-import { configSchema, createPaychi, defaultConfig, migrate, seedCatalog, SecretBox, type Paychi } from '@paychi/core';
+import { configSchema, createPaychi, defaultConfig, migrate, SecretBox, type Paychi } from '@paychi/core';
 import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createBot } from '../src/bot.ts';
 import { attachNotifications } from '../src/notify.ts';
@@ -19,7 +19,6 @@ type Call = { method: string; payload: any };
 async function harness() {
   const db = await createPgliteDb();
   await migrate(db);
-  await seedCatalog(db);
   const paychi: Paychi = createPaychi({ db, pageFetch: async () => ({ html: '<script type="application/ld+json">{"@type":"Offer","price":"25.00","priceCurrency":"USD"}</script>', contentType: 'text/html' }), config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
@@ -189,22 +188,51 @@ describe('telegram flow', () => {
     expect(lastText()).not.toContain('Admin');
   });
 
-  it('browses the catalog and orders a product', async () => {
-    const { paychi, text, press, lastText } = h;
+  it('builds the catalog from paid orders; admin pins one to the main menu', async () => {
+    const { paychi, calls, text, press, lastText } = h;
     await text(100, '/start');
     await press(100, 'lang:fa');
     await press(100, 'cat:home');
-    expect(lastText()).toContain('دسته');
-    const steam = (await paychi.catalog.products('gift-cards')).find(p => p.slug === 'steam')!;
-    await press(100, `cat:p:${steam.id}`);
-    expect(lastText()).toContain('استیم');
-    await press(100, `cat:o:${steam.id}:0`);
+    expect(lastText()).toContain('هنوز سرویسی ثبت نشده'); // empty until something is paid
+
+    // An order for steampowered.com is paid and completed.
+    const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const operator = (await paychi.users.findByPlatform('telegram', '900'))!;
+    const o = await paychi.orders.createCustom(customer.id, { details: 'https://store.steampowered.com/app/1' });
+    await paychi.orders.setQuote(o.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD' });
+    await paychi.orders.choosePaymentMethod(o.ref, customer.id, 'card_irr');
+    await paychi.orders.submitPayment(o.ref, customer.id, { platform: 'telegram', fileRef: 'r' });
+    await paychi.orders.verifyPayment(o.ref, operator.id);
+    const done = await paychi.orders.complete(o.ref, operator.id, 'done');
+    const id = done.promotedProductId!;
+
+    // Admin renames and pins it.
+    await press(900, 'adm:prods');
+    expect(lastText()).toContain('Products');
+    await press(900, `adm:pr:${id}`);
+    await text(900, 'Steam gift cards | گیفت کارت استیم');
+    await press(900, `adm:pf:${id}`);
+    expect(lastText()).toContain('pinned');
+
+    // Customer sees it on the main menu and orders it.
+    calls.length = 0;
+    await press(100, 'm:home');
+    const menu = calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard;
+    expect(menu[0][0]).toMatchObject({ text: '⭐ گیفت کارت استیم', callback_data: `cat:p:${id}` });
+    await press(100, `cat:p:${id}`);
+    await press(100, `cat:o:${id}:0`);
     await text(100, '50 USD, Turkey region');
     await press(100, 'req:login:no');
     await press(100, 'req:submit');
-    const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
     const [order] = await paychi.orders.listForUser(customer.id);
-    expect(order).toMatchObject({ kind: 'catalog', productId: steam.id, details: '50 USD, Turkey region' });
+    expect(order).toMatchObject({ kind: 'catalog', productId: id, details: '50 USD, Turkey region', title: 'Steam gift cards' });
+
+    // Hidden products disappear for customers.
+    await press(900, `adm:pa:${id}`);
+    calls.length = 0;
+    await press(100, 'm:home');
+    const menu2 = calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard;
+    expect(JSON.stringify(menu2)).not.toContain('استیم');
   });
 
   it('ignores group chats', async () => {

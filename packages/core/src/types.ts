@@ -27,8 +27,12 @@ export interface Product {
   descriptionEn: string;
   descriptionFa: string;
   merchantHosts: string[];
-  source: 'seed' | 'admin' | 'promoted';
+  source: 'admin' | 'promoted';
   active: boolean;
+  /** Pinned by an admin to the first screen. */
+  featured: boolean;
+  /** Order among pinned products (lower first). */
+  sort: number;
   timesOrdered: number;
 }
 

@@ -19,6 +19,7 @@ async function panel(ctx: BotContext) {
   const kb = new InlineKeyboard()
     .text('📥 Needs action', 'adm:q').row()
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
+    .text('🛍 Products', 'adm:prods').row()
     .text('💱 FX rates', 'adm:rates').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
@@ -181,6 +182,58 @@ for (const [cb, step, prompt] of [
   });
 }
 
+// ---------- products (built from paid orders) ----------
+
+async function productsView(ctx: BotContext) {
+  ctx.session.step = undefined;
+  const products = await ctx.paychi.catalog.all();
+  const kb = new InlineKeyboard();
+  for (const p of products) {
+    kb.text(`${p.featured ? '⭐ ' : ''}${p.active ? '' : '🚫 '}${p.nameEn} · ${p.timesOrdered}×`, `adm:p:${p.id}`).row();
+  }
+  kb.text('🔙 Admin', 'adm:home');
+  await show(ctx, products.length
+    ? '<b>Products</b>\nEvery site you have completed an order for lands here automatically. ⭐ = pinned to the customers\' main menu, 🚫 = hidden.'
+    : 'No products yet. They appear here automatically when you complete an order with a link.', kb);
+}
+
+async function productView(ctx: BotContext, id: number) {
+  ctx.session.step = undefined;
+  const p = await ctx.paychi.catalog.product(id);
+  const kb = new InlineKeyboard()
+    .text(p.featured ? '☆ Unpin' : '⭐ Pin to main menu', `adm:pf:${p.id}`);
+  if (p.featured) kb.text('⬆️', `adm:pu:${p.id}`).text('⬇️', `adm:pd:${p.id}`);
+  kb.row()
+    .text(p.active ? '🚫 Hide' : '👁 Show', `adm:pa:${p.id}`)
+    .text('✏️ Rename', `adm:pr:${p.id}`).row()
+    .text('🔙 Products', 'adm:prods');
+  await show(ctx, [
+    `<b>${escapeHtml(p.nameEn)}</b> / ${escapeHtml(p.nameFa)}`,
+    `Sites: ${p.merchantHosts.map(escapeHtml).join(', ') || '-'}`,
+    `Completed orders: ${p.timesOrdered}`,
+    `Status: ${p.active ? 'visible' : 'hidden'}${p.featured ? ', pinned' : ''}`,
+  ].join('\n'), kb);
+}
+
+staff.command('products', productsView);
+staff.callbackQuery('adm:prods', async ctx => { await ctx.answerCallbackQuery(); await productsView(ctx); });
+staff.callbackQuery(/^adm:p:(\d+)$/, async ctx => { await ctx.answerCallbackQuery(); await productView(ctx, Number(ctx.match[1])); });
+staff.callbackQuery(/^adm:p([fuda]):(\d+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const [action, id] = [ctx.match[1], Number(ctx.match[2])];
+  const p = await ctx.paychi.catalog.product(id);
+  if (action === 'f') await ctx.paychi.catalog.setFeatured(id, !p.featured);
+  if (action === 'u') await ctx.paychi.catalog.move(id, -1);
+  if (action === 'd') await ctx.paychi.catalog.move(id, 1);
+  if (action === 'a') await ctx.paychi.catalog.setActive(id, !p.active);
+  await productView(ctx, id);
+});
+staff.callbackQuery(/^adm:pr:(\d+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  ctx.session.step = { name: 'admin_rename', productId: Number(ctx.match[1]) };
+  await ctx.reply('Send the new name as <code>English name | نام فارسی</code>', { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('✖️ Cancel', `adm:p:${ctx.match[1]}`) });
+});
+
 // ---------- FX rates ----------
 
 async function ratesView(ctx: BotContext) {
@@ -223,6 +276,12 @@ staff.on('message', async (ctx, next) => {
       if (!m || !amount) return ctx.reply('Could not read that. Example: 20 USD  or  20 USD fee 3');
       ctx.session.step = undefined;
       return quotePreview(ctx, step.ref, amount, currency, fee, rest.join('\n').trim() || undefined);
+    }
+    case 'admin_rename': {
+      const [en, fa] = text.split('|').map(x => x.trim());
+      if (!en || !fa) return ctx.reply('Please send both names: English name | نام فارسی');
+      await ctx.paychi.catalog.rename(step.productId, en, fa);
+      return productView(ctx, step.productId);
     }
     case 'admin_msg': {
       if (!text) return ctx.reply('Type the message for the customer.');

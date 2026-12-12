@@ -1,11 +1,17 @@
 import { InlineKeyboard } from 'grammy';
-import { formatMoney, type Lang, type Order, type Paychi } from '@paychi/core';
+import { formatMoney, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
 
-export function mainMenu(lang: Lang, isStaff = false): InlineKeyboard {
-  const kb = new InlineKeyboard()
+/** Main menu. Products pinned by an admin come first, two per row. */
+export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []): InlineKeyboard {
+  const kb = new InlineKeyboard();
+  featured.forEach((p, i) => {
+    kb.text('⭐ ' + (lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`);
+    if (i % 2 === 1 || i === featured.length - 1) kb.row();
+  });
+  kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
     .text(t(lang, 'btn_catalog'), 'cat:home').row()
     .text(t(lang, 'btn_my_orders'), 'ord:list').row()

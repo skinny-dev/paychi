@@ -43,9 +43,11 @@ The standard fee is 14%: a 10% service tier plus two `components` (2% broker/wal
 
 Amounts are integers in minor units everywhere.
 
-### Catalog promotion
+### Catalog (built from paid orders)
 
-When a custom order completes, the merchant domain of its link (e.g. `udemy.com`) becomes a catalog product (`source = 'promoted'`), or bumps `times_ordered` on the product that already covers that domain. New custom links to that domain are matched to the product at intake. `catalog.autoPublish: false` keeps promoted items hidden until an admin enables them.
+Nothing is added by hand. The catalog starts empty; when an operator completes a custom order (that is, after Paychi has paid the merchant), the merchant domain of its link (e.g. `udemy.com`) becomes a product (`source = 'promoted'`), or bumps `times_ordered` on the product that already covers that domain. New links to that domain are matched to the product at intake. Orders without a link (invoice only) don't create products.
+
+Admins manage the list with `/products` in the bot: pin (⭐) products to the customers' main menu and reorder them, hide/show, and rename (English | Persian; new products are named after their domain). Customers see pinned products as buttons on the main menu, and the full visible list under "Popular services" (pinned first, then by number of completed orders). `catalog.storefront()` / `catalog.featured()` are what the Mini App and website will read too. `catalog.autoPublish: false` keeps new products hidden until an admin shows them.
 
 ### Price detection
 

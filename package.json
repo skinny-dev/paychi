@@ -11,7 +11,6 @@
     "typecheck": "tsc -p packages/core && tsc -p apps/telegram-bot",
     "test": "npm test -w @paychi/core && npm test -w @paychi/telegram-bot",
     "migrate": "npm run migrate -w @paychi/core",
-    "seed": "npm run seed -w @paychi/core",
     "bot": "npm start -w @paychi/telegram-bot",
     "bot:dev": "npm run dev -w @paychi/telegram-bot"
   },
