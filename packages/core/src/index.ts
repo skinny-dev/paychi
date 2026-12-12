@@ -5,6 +5,7 @@ export * from './db/migrations.ts';
 export * from './db/seed.ts';
 export * from './errors.ts';
 export * from './fees.ts';
+export * from './fx-sources.ts';
 export * from './links.ts';
 export * from './money.ts';
 export * from './paychi.ts';

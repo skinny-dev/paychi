@@ -36,6 +36,7 @@ export interface QuotePreview {
   itemAmountMinor: number;
   itemCurrency: string;
   feeMinor: number;
+  feeBreakdown: { id: string; minor: number }[];
   totalMinor: number;
   methods: MethodQuote[];
 }
@@ -132,10 +133,13 @@ export class OrderService {
     const currency = normalizeCurrency(itemCurrency);
     const lookup = await this.rates.lookup();
     const fee = feeOverrideMinor !== undefined
-      ? { feeMinor: feeOverrideMinor, totalMinor: itemAmountMinor + feeOverrideMinor }
+      ? { feeMinor: feeOverrideMinor, breakdown: [{ id: 'manual', minor: feeOverrideMinor }], totalMinor: itemAmountMinor + feeOverrideMinor }
       : computeFee(this.config, itemAmountMinor, currency, lookup, categoryId);
     if (!fee) throw new PaychiError('rate_missing', `no rate between ${currency} and ${this.config.baseCurrency}`);
-    return { itemAmountMinor, itemCurrency: currency, ...fee, methods: quoteMethods(this.config, fee.totalMinor, currency, lookup) };
+    return {
+      itemAmountMinor, itemCurrency: currency, feeMinor: fee.feeMinor, feeBreakdown: fee.breakdown, totalMinor: fee.totalMinor,
+      methods: quoteMethods(this.config, fee.totalMinor, currency, lookup),
+    };
   }
 
   async previewFor(order: Order): Promise<QuotePreview | null> {

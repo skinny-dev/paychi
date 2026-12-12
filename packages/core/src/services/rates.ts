@@ -2,6 +2,10 @@ import type { Db } from '../db/db.ts';
 import type { RateLookup } from '../fees.ts';
 import { normalizeCurrency } from '../money.ts';
 import { PaychiError } from '../errors.ts';
+import type { PaychiConfig } from '../config.ts';
+import { readSource, type FxFetch } from '../fx-sources.ts';
+
+export interface RefreshResult { pair: string; rate?: number; source?: string; skipped?: string }
 
 export interface FxRate { base: string; quote: string; rate: number; updatedAt: Date; updatedBy: string | null }
 
@@ -31,7 +35,40 @@ export class RateService {
       const direct = map.get(`${from}/${to}`);
       if (direct !== undefined) return direct;
       const inverse = map.get(`${to}/${from}`);
-      return inverse !== undefined ? 1 / inverse : undefined;
+      if (inverse !== undefined) return 1 / inverse;
+      // Cross through rial, e.g. EUR->USD = EUR/IRR / USD/IRR.
+      const a = map.get(`${from}/IRR`), b = map.get(`${to}/IRR`);
+      return a !== undefined && b !== undefined ? a / b : undefined;
     };
+  }
+
+  /** Pulls fresh rates from the configured free sources. Safe to call on a timer. */
+  async refresh(config: PaychiConfig, get?: FxFetch): Promise<RefreshResult[]> {
+    const current = new Map((await this.list()).map(r => [`${r.base}/${r.quote}`, r.rate]));
+    const tgjuCache = new Map();
+    const results: RefreshResult[] = [];
+    for (const p of config.fx.pairs) {
+      const pair = `${p.base}/${p.quote}`;
+      let done = false;
+      for (const source of p.sources) {
+        let rate: number | null = null;
+        try { rate = await readSource(source, get, tgjuCache); } catch (err) {
+          results.push({ pair, source, skipped: String((err as Error).message ?? err) });
+          continue;
+        }
+        if (!rate) { results.push({ pair, source, skipped: 'no value' }); continue; }
+        const prev = current.get(pair);
+        if (prev && Math.abs(rate - prev) / prev * 100 > config.fx.maxJumpPercent) {
+          results.push({ pair, source, rate, skipped: `jump from ${prev} too large` });
+          continue;
+        }
+        await this.set(p.base, p.quote, rate, `auto:${source}`);
+        results.push({ pair, source, rate });
+        done = true;
+        break;
+      }
+      if (!done) results.push({ pair, skipped: 'all sources failed' });
+    }
+    return results;
   }
 }

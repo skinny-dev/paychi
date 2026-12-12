@@ -27,14 +27,15 @@ describe('money', () => {
 describe('fees', () => {
   const config = configSchema.parse({
     ...defaultConfig,
+    paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })),
     fees: {
       default: { tiers: [{ upTo: 50, percent: 10, fixed: 2 }, { percent: 5, fixed: 0 }], min: 3 },
       byCategory: { 'gift-cards': { tiers: [{ percent: 3 }], min: 0 } },
     },
   });
   it('picks the tier by value in base currency', () => {
-    expect(computeFee(config, 2000, 'USD', rates({}))).toEqual({ feeMinor: 400, totalMinor: 2400 });
-    expect(computeFee(config, 10000, 'USD', rates({}))).toEqual({ feeMinor: 500, totalMinor: 10500 });
+    expect(computeFee(config, 2000, 'USD', rates({}))).toMatchObject({ feeMinor: 400, totalMinor: 2400 });
+    expect(computeFee(config, 10000, 'USD', rates({}))).toMatchObject({ feeMinor: 500, totalMinor: 10500 });
   });
   it('applies the minimum', () => {
     expect(computeFee(config, 500, 'USD', rates({}))?.feeMinor).toBe(300);
@@ -45,6 +46,14 @@ describe('fees', () => {
   it('converts fixed fees for other item currencies and needs a rate', () => {
     expect(computeFee(config, 2000, 'EUR', rates({}))).toBeNull();
     expect(computeFee(config, 2000, 'EUR', rates({ 'EUR/USD': 1, 'USD/EUR': 1 }))?.feeMinor).toBe(400);
+  });
+  it('charges the standard 14% by default, split into its parts', () => {
+    const r = computeFee(defaultConfig, 10000, 'USD', rates({}))!;
+    expect(r.feeMinor).toBe(1400);
+    expect(r.breakdown).toEqual([{ id: 'service', minor: 1000 }, { id: 'exchange', minor: 200 }, { id: 'bank', minor: 200 }]);
+  });
+  it('offers only Fipays by default', () => {
+    expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['fipays']);
   });
   it('prices each payment method', () => {
     const q = quoteMethods(config, 2400, 'USD', rates({ 'USD/IRR': 1_000_000 }));

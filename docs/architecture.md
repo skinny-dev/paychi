@@ -17,7 +17,7 @@ Every client is a thin adapter. Business rules live in `packages/core`, so the b
 | `users` | One user per platform identity (`telegram`, `miniapp`, `web`), language, role (`customer`, `operator`, `admin`). |
 | `orders` | Intake for both flows, quoting, payment method choice, receipts, operator actions, credentials. Emits an event on every status change. |
 | `catalog` | Categories, products, optional fixed-price variants, popularity, auto-promotion of completed orders. |
-| `rates` | FX rates set by operators (`USD/IRR`, `USD/USDT`, ...). Inverse pairs are derived. |
+| `rates` | FX rates. `refresh()` pulls them from free sources (tgju `call1.tgju.org/ajax.json`, Nobitex `market/stats`), trying each pair's sources in order and ignoring readings that jump more than `fx.maxJumpPercent`. Operators can override. Inverse and via-rial cross rates are derived. |
 
 ### Order lifecycle
 
@@ -36,6 +36,8 @@ submitted ──> quoted ──> awaiting_payment ──> payment_submitted ─�
 Status changes use an optimistic lock (`WHERE status = <what we read>`), so two operators can't act on the same order twice.
 
 ### Fees and payment methods
+
+The standard fee is 14%: a 10% service tier plus two `components` (2% broker/wallet swap, 2% international bank charges). Customers see one fee line; operators see the split in the quote preview.
 
 `computeFee` picks a tier by order value in `baseCurrency`, applies `percent` + `fixed`, then `min`. Categories can have their own rules (`fees.byCategory`). `quoteMethods` converts the total into each enabled method's currency, adds the method's surcharge and rounds up (`roundTo`, e.g. 10,000 rials). Methods without a rate are shown to operators as unavailable.
 

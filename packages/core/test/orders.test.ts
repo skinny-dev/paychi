@@ -71,7 +71,8 @@ describe('custom order lifecycle', () => {
     await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
     const order = await paychi.orders.createCustom(customer.id, { details: 'https://chatgpt.com plus', itemAmountMinor: 2000, itemCurrency: 'USD' });
     expect(order.status).toBe('quoted');
-    expect(order.totalMinor).toBe(2000); // placeholder fees are zero
+    expect(order.feeMinor).toBe(280); // standard 10% + 2% + 2%
+    expect(order.totalMinor).toBe(2280);
     const chatgpt = (await paychi.catalog.products('subscriptions')).find(p => p.slug === 'chatgpt')!;
     expect(order.productId).toBe(chatgpt.id);
   });

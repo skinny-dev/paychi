@@ -132,12 +132,19 @@ for (const [cb, step, prompt] of [
 
 async function ratesView(ctx: BotContext) {
   const rates = await ctx.paychi.rates.list();
-  const lines = rates.map(r => `${r.base}/${r.quote} = ${r.rate} (${formatDate(r.updatedAt, 'en')})`);
-  await show(ctx, `<b>FX rates</b>\n${lines.join('\n') || 'None set.'}\n\nSet with <code>/rate USD IRR 1000000</code> (IRR per 1 USD).`,
-    new InlineKeyboard().text('🔙 Admin', 'adm:home'));
+  const lines = rates.map(r => `${r.base}/${r.quote} = ${r.rate.toLocaleString('en-US')} · ${r.updatedBy ?? ''} · ${formatDate(r.updatedAt, 'en')}`);
+  const auto = ctx.paychi.config.fx.autoUpdate ? `Updated automatically every ${ctx.paychi.config.fx.intervalMinutes} min (tgju, Nobitex).` : 'Automatic updates are off.';
+  await show(ctx, `<b>FX rates</b>\n${lines.join('\n') || 'None set.'}\n\n${auto}\nOverride with <code>/rate USD IRR 1000000</code> (IRR per 1 USD); the next automatic update replaces it.`,
+    new InlineKeyboard().text('🔄 Refresh now', 'adm:fx').row().text('🔙 Admin', 'adm:home'));
 }
 staff.callbackQuery('adm:rates', async ctx => { await ctx.answerCallbackQuery(); await ratesView(ctx); });
 staff.command('rates', ratesView);
+staff.callbackQuery('adm:fx', async ctx => {
+  const results = await ctx.paychi.rates.refresh(ctx.paychi.config);
+  const failed = results.filter(r => r.skipped === 'all sources failed').map(r => r.pair);
+  await ctx.answerCallbackQuery({ text: failed.length ? `No live rate for ${failed.join(', ')}` : 'Rates updated' });
+  await ratesView(ctx);
+});
 staff.command('rate', async ctx => {
   const [base, quote, value] = (ctx.match ?? '').trim().split(/\s+/);
   const rate = Number(value?.replace(/,/g, ''));
@@ -180,6 +187,7 @@ staff.on('message', async (ctx, next) => {
         `<b>Quote preview ${step.ref}</b>`,
         `Item: ${formatMoney(amount, currency)}`,
         `Fee: ${formatMoney(preview.feeMinor, currency)}${fee === undefined ? ' (from fee rules)' : ' (manual)'}`,
+        ...(fee === undefined ? preview.feeBreakdown.map(b => `   ${b.id}: ${formatMoney(b.minor, currency)}`) : []),
         `Total: ${formatMoney(preview.totalMinor, currency)}`,
         '', ...methods,
         note ? `\nNote: ${escapeHtml(note)}` : '',

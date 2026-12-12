@@ -25,7 +25,7 @@ Or with Docker: `docker compose up -d --build` (starts Postgres and the bot).
 
 Checks: `npm test` (runs against in-process Postgres, no setup needed) and `npm run typecheck`.
 
-Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). The built-in defaults are placeholders: zero fees, a dummy card number and wallet address. FX rates are set by operators in the bot with `/rate USD IRR 1000000`.
+Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). Defaults: a 14% fee on every order (10% service, 2% broker and wallet swap, 2% international bank charges); the Fipays app as the only payment method (card-to-card and USDT are defined but switched off). The Fipays payment details in the instructions are still a placeholder. Exchange rates update every 10 minutes from tgju (free-market dollar and euro) with Nobitex (USDT/IRR) as fallback; operators can refresh or override them with `/rate USD IRR 1000000`.
 
 Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/rate`, `/rates`, `/order PC-XXXXXX`.
 

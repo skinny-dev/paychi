@@ -24,6 +24,16 @@ await paychi.users.syncStaff('telegram', adminIds);
 const bot = createBot(token, paychi);
 attachNotifications(paychi, bot.api, { operatorChatId: process.env.OPERATOR_CHAT_ID || null });
 
+if (config.fx.autoUpdate) {
+  const refresh = async () => {
+    const results = await paychi.rates.refresh(config).catch(err => { console.error('FX refresh failed', err); return []; });
+    const failed = results.filter(r => r.skipped === 'all sources failed').map(r => r.pair);
+    if (failed.length) console.warn(`FX: no live rate for ${failed.join(', ')}; keeping the last stored value`);
+  };
+  await refresh();
+  setInterval(refresh, config.fx.intervalMinutes * 60_000).unref();
+}
+
 await bot.api.setMyCommands(BOT_COMMANDS.fa, { language_code: 'fa' });
 await bot.api.setMyCommands(BOT_COMMANDS.en);
 

@@ -9,13 +9,26 @@
     "default": {
       "tiers": [
         {
-          "upTo": 50,
-          "percent": 0,
+          "percent": 10,
           "fixed": 0
+        }
+      ],
+      "components": [
+        {
+          "id": "exchange",
+          "label": {
+            "en": "Broker and wallet swap",
+            "fa": "کارگزاری و تبدیل کیف پول"
+          },
+          "percent": 2
         },
         {
-          "percent": 0,
-          "fixed": 0
+          "id": "bank",
+          "label": {
+            "en": "International bank charges",
+            "fa": "کارمزدهای بانکی بین‌المللی"
+          },
+          "percent": 2
         }
       ],
       "min": 0
@@ -24,10 +37,26 @@
   },
   "paymentMethods": [
     {
+      "id": "fipays",
+      "type": "app",
+      "currency": "IRR",
+      "enabled": true,
+      "label": {
+        "en": "Fipays app",
+        "fa": "اپلیکیشن فیپیز"
+      },
+      "instructions": {
+        "en": "Pay {amount} in the Fipays app before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}",
+        "fa": "مبلغ {amount} را تا {deadline} از طریق اپلیکیشن فیپیز پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
+      },
+      "surchargePercent": 0,
+      "roundTo": 10000
+    },
+    {
       "id": "card_irr",
       "type": "card_to_card",
       "currency": "IRR",
-      "enabled": true,
+      "enabled": false,
       "label": {
         "en": "Card to card (Rial)",
         "fa": "کارت به کارت (ریال)"
@@ -43,7 +72,7 @@
       "id": "usdt_trc20",
       "type": "crypto",
       "currency": "USDT",
-      "enabled": true,
+      "enabled": false,
       "label": {
         "en": "Tether USDT (TRC20)",
         "fa": "تتر USDT (شبکه TRC20)"
@@ -56,6 +85,36 @@
       "roundTo": 1
     }
   ],
+  "fx": {
+    "autoUpdate": true,
+    "intervalMinutes": 10,
+    "maxJumpPercent": 25,
+    "pairs": [
+      {
+        "base": "USD",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_dollar_rl",
+          "nobitex:usdt-rls"
+        ]
+      },
+      {
+        "base": "EUR",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_eur"
+        ]
+      },
+      {
+        "base": "USDT",
+        "quote": "IRR",
+        "sources": [
+          "nobitex:usdt-rls",
+          "tgju:crypto-tether-irr"
+        ]
+      }
+    ]
+  },
   "paymentWindowMinutes": 60,
   "catalog": {
     "autoPromote": true,

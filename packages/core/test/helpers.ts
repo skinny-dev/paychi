@@ -9,7 +9,8 @@ export async function setup(overrides: Partial<PaychiConfig> = {}) {
   const db = await createPgliteDb();
   await migrate(db);
   await seedCatalog(db);
-  const config = configSchema.parse({ ...defaultConfig, ...overrides });
+  // Tests exercise every rail, including the ones switched off in production defaults.
+  const config = configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })), ...overrides });
   const paychi = createPaychi({ db, config, encryptionKey: SecretBox.generateKey() });
   const customer = await paychi.users.upsert({ platform: 'telegram', platformUserId: '100', displayName: 'Customer' });
   await paychi.users.syncStaff('telegram', ['900']);

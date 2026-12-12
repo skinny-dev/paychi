@@ -5,6 +5,8 @@ export type RateLookup = (from: string, to: string) => number | undefined;
 
 export interface FeeResult {
   feeMinor: number;
+  /** How the fee splits up (service, exchange, bank, ...). Sums to feeMinor. */
+  breakdown: { id: string; minor: number }[];
   totalMinor: number; // item + fee, in the item currency
 }
 
@@ -30,9 +32,16 @@ export function computeFee(
     toMinor(major * (fromBase ?? 1 / toBase!), itemCurrency);
 
   const tier = rule.tiers.find(t => t.upTo === undefined || itemInBase <= t.upTo) ?? rule.tiers[rule.tiers.length - 1]!;
-  const percentPart = Math.ceil((itemMinor * tier.percent) / 100);
-  const fee = Math.max(percentPart + baseToItem(tier.fixed), baseToItem(rule.min));
-  return { feeMinor: fee, totalMinor: itemMinor + fee };
+  const parts = [
+    { id: 'service', minor: Math.ceil((itemMinor * tier.percent) / 100) + baseToItem(tier.fixed) },
+    ...rule.components.map(c => ({ id: c.id, minor: Math.ceil((itemMinor * c.percent) / 100) })),
+  ];
+  const sum = parts.reduce((a, p) => a + p.minor, 0);
+  const min = baseToItem(rule.min);
+  // A minimum fee tops up the service part.
+  if (sum < min) parts[0]!.minor += min - sum;
+  const fee = Math.max(sum, min);
+  return { feeMinor: fee, breakdown: parts, totalMinor: itemMinor + fee };
 }
 
 export interface MethodQuote {

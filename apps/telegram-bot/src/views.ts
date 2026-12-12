@@ -2,19 +2,22 @@ import { InlineKeyboard } from 'grammy';
 import { formatMoney, type Lang, type Order, type Paychi } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
+export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
+
 export function mainMenu(lang: Lang, isStaff = false): InlineKeyboard {
   const kb = new InlineKeyboard()
     .text(t(lang, 'btn_new_request'), 'req:new').row()
     .text(t(lang, 'btn_catalog'), 'cat:home').row()
     .text(t(lang, 'btn_my_orders'), 'ord:list').row()
-    .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang');
+    .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang').row()
+    .url(t(lang, 'btn_support'), SUPPORT_URL);
   if (isStaff) kb.row().text('🛠 Admin', 'adm:home');
   return kb;
 }
 
 export const languageKeyboard = () => new InlineKeyboard().text('فارسی 🇮🇷', 'lang:fa').text('English 🇬🇧', 'lang:en');
 
-export const homeButton = (lang: Lang) => new InlineKeyboard().text(t(lang, 'btn_home'), 'm:home');
+export const homeButton = (lang: Lang) => new InlineKeyboard().text(t(lang, 'btn_home'), 'm:home').url(t(lang, 'btn_support'), SUPPORT_URL);
 
 export function methodLabel(paychi: Paychi, methodId: string | null, lang: Lang): string {
   const m = paychi.config.paymentMethods.find(pm => pm.id === methodId);

@@ -11,15 +11,24 @@ const feeTier = z.object({
   fixed: z.number().min(0).default(0),
 });
 
+const feeComponent = z.object({
+  id: z.string(),
+  label: localized,
+  percent: z.number().min(0),
+});
+
 const feeRule = z.object({
+  /** The service fee, by order size. */
   tiers: z.array(feeTier).min(1),
+  /** Extra percentages charged on every order on top of the tier (exchange, bank costs, ...). */
+  components: z.array(feeComponent).default([]),
   /** Minimum fee in baseCurrency major units. */
   min: z.number().min(0).default(0),
 });
 
 const paymentMethod = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
-  type: z.enum(['card_to_card', 'crypto', 'manual']),
+  type: z.enum(['card_to_card', 'crypto', 'app', 'manual']),
   currency: z.string().transform(s => s.toUpperCase()),
   enabled: z.boolean().default(true),
   label: localized,
@@ -47,6 +56,19 @@ export const configSchema = z.object({
     byCategory: z.record(feeRule).default({}),
   }),
   paymentMethods: z.array(paymentMethod),
+  /** Live exchange rates from free public sources. */
+  fx: z.object({
+    autoUpdate: z.boolean().default(true),
+    intervalMinutes: z.number().int().min(1).default(10),
+    /** Ignore a new reading that moves more than this % from the stored rate (bad data guard). */
+    maxJumpPercent: z.number().positive().default(25),
+    /** For each pair, sources tried in order: "tgju:<indicator>" or "nobitex:<src>-<dst>". */
+    pairs: z.array(z.object({ base: z.string(), quote: z.string(), sources: z.array(z.string()).min(1) })).default([
+      { base: 'USD', quote: 'IRR', sources: ['tgju:price_dollar_rl', 'nobitex:usdt-rls'] },
+      { base: 'EUR', quote: 'IRR', sources: ['tgju:price_eur'] },
+      { base: 'USDT', quote: 'IRR', sources: ['nobitex:usdt-rls', 'tgju:crypto-tether-irr'] },
+    ]),
+  }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),
   catalog: z.object({
@@ -71,14 +93,34 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
   itemCurrencies: ['USD', 'EUR'],
   quoteMode: 'manual',
   fees: {
-    default: { tiers: [{ percent: 0, fixed: 0 }], min: 0 },
+    // Standard Paychi fee: 14% in total.
+    default: {
+      tiers: [{ percent: 10, fixed: 0 }],
+      components: [
+        { id: 'exchange', percent: 2, label: { en: 'Broker and wallet swap', fa: 'کارگزاری و تبدیل کیف پول' } },
+        { id: 'bank', percent: 2, label: { en: 'International bank charges', fa: 'کارمزدهای بانکی بین‌المللی' } },
+      ],
+      min: 0,
+    },
   },
   paymentMethods: [
+    {
+      id: 'fipays',
+      type: 'app',
+      currency: 'IRR',
+      enabled: true,
+      roundTo: 10000,
+      label: { en: 'Fipays app', fa: 'اپلیکیشن فیپیز' },
+      instructions: {
+        en: 'Pay {amount} in the Fipays app before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}',
+        fa: 'مبلغ {amount} را تا {deadline} از طریق اپلیکیشن فیپیز پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}',
+      },
+    },
     {
       id: 'card_irr',
       type: 'card_to_card',
       currency: 'IRR',
-      enabled: true,
+      enabled: false, // turned off for now
       roundTo: 10000,
       label: { en: 'Card to card (Rial)', fa: 'کارت به کارت (ریال)' },
       instructions: {
@@ -90,7 +132,7 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       id: 'usdt_trc20',
       type: 'crypto',
       currency: 'USDT',
-      enabled: true,
+      enabled: false, // not offered yet
       label: { en: 'Tether USDT (TRC20)', fa: 'تتر USDT (شبکه TRC20)' },
       instructions: {
         en: 'Send exactly {amount} on TRC20 to the address T... (placeholder) before {deadline}, then send the transaction hash or a screenshot here. Reference: {ref}',

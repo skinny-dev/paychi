@@ -20,7 +20,7 @@ async function harness() {
   const db = await createPgliteDb();
   await migrate(db);
   await seedCatalog(db);
-  const paychi: Paychi = createPaychi({ db, config: configSchema.parse(defaultConfig), encryptionKey: SecretBox.generateKey() });
+  const paychi: Paychi = createPaychi({ db, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const bot = createBot('test-token', paychi, { botInfo });
