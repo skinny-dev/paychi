@@ -1,5 +1,5 @@
 import type { Context, SessionFlavor, StorageAdapter } from 'grammy';
-import type { FileInput, FileLoader, Lang, Paychi, User } from '@paychi/core';
+import type { FileInput, FileLoader, Lang, Paychi, PlanOffer, User } from '@paychi/core';
 import type { Key } from './i18n.ts';
 
 export interface Draft {
@@ -13,8 +13,10 @@ export interface Draft {
   credentials?: string;
   wantsLogin?: boolean;
   /** Plans found for the link, so a button press can pick one. */
-  plans?: { name: string; amountMinor: number; currency: string; verified: boolean }[];
+  plans?: { name: string; amountMinor: number; currency: string; verified: boolean; offer?: PlanOffer }[];
   planName?: string;
+  /** The introductory offer the customer asked for, in words for the operator. */
+  offer?: string;
 }
 
 export type Step =

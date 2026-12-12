@@ -97,19 +97,29 @@ describe('plan lookup and approval', () => {
 const show = (plans: { name: string; amountMinor: number; currency: string }[]) => plans.map(p => `${p.name}=${p.amountMinor}${p.currency}`);
 
 describe('regular prices only', () => {
-  it('skips free trials and first-month offers', () => {
-    expect(show(extractPlans(`
+  it('keeps free trials and first-month offers apart from the price, and adds yearly plans', () => {
+    const plans = extractPlans(`
       <h3>Individual</h3><p>$0 for 3 months</p><p>$12.99 / month after</p>
       <h3>Starter</h3>Billed monthly $1 first month <p>Then $6 per month</p> Billed yearly, $60 a year
-      <h3>Scale</h3>Billed monthly $299 /mo Billed yearly, $2,990 a year`)))
-      .toEqual(['Individual · monthly=1299USD', 'Starter · monthly=600USD', 'Scale · monthly=29900USD']);
+      <h3>Scale</h3>Billed monthly $299 /mo Billed yearly, $2,990 a year
+      <h3>Family</h3><p>3 months free for new subscribers, then $19.99/month.</p>`);
+    expect(show(plans)).toEqual([
+      'Individual · monthly=1299USD', 'Starter · monthly=600USD', 'Starter · yearly=6000USD',
+      'Scale · monthly=29900USD', 'Scale · yearly=299000USD', 'Family · monthly=1999USD']);
+    expect(plans.map(p => p.offer ?? null)).toEqual([
+      { amountMinor: 0, currency: 'USD', length: '3 months' }, { amountMinor: 100, currency: 'USD', length: 'first month' }, null,
+      null, null, { amountMinor: 0, currency: 'USD', length: '3 months' }]);
+  });
+  it('does not mistake credits or savings for a yearly price', () => {
+    expect(show(extractPlans('<h3>Max</h3>$100 per month, with $900 a year in credits<h3>Pro</h3>$20 /month, save $40 a year')))
+      .toEqual(['Max · monthly=10000USD', 'Pro · monthly=2000USD']);
   });
   it('does not pass off a yearly commitment as a monthly price', () => {
     expect(show(extractPlans(`
       <h3>Pro</h3><p>$17</p><p>Per month with annual subscription discount ($200 billed up front). $20 if billed monthly.</p>
       <h3>Team</h3><p>$20</p>Per seat / month if billed annually. $25 if billed monthly.
       <h3>Org</h3><p>$55 /mo billed annually</p>`)))
-      .toEqual(['Pro · monthly=2000USD', 'Team · monthly per seat=2500USD']);
+      .toEqual(['Pro · monthly=2000USD', 'Pro · yearly=20000USD', 'Team · monthly per seat=2500USD']);
   });
   it('drops a plan name that appears at two prices', () => {
     expect(show(extractPlans('<h3>Seat</h3>$16 /mo<h3>Seat</h3>$55 /mo<h3>Solo</h3>$5 /mo<h3>Duo</h3>$9 /mo')))

@@ -10,6 +10,16 @@ export interface PlanOption {
   currency: string;
   /** jsonld | page | appstore | ai | paid (from an order we completed) */
   source: string;
+  /** Introductory offer shown with the plan. Usually for new accounts only, so never used as the price. */
+  offer?: PlanOffer;
+}
+
+export interface PlanOffer {
+  /** 0 for a free trial */
+  amountMinor: number;
+  currency: string;
+  /** "first month", "3 months" */
+  length: string;
 }
 
 const SYMBOLS: Record<string, string> = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', '₺': 'TRY', '₽': 'RUB' };
@@ -27,7 +37,7 @@ function minor(amount: string, currency: string): number | null {
 function period(text: string): string | null {
   const t = text.toLowerCase();
   if (/\/\s?(mo|month)\b|per month|monthly|a month|billed monthly/.test(t)) return 'monthly';
-  if (/\/\s?(yr|year)\b|per year|yearly|annual|a year|billed annually/.test(t)) return 'yearly';
+  if (/\/\s?(yr|year)\b|per year|billed up front|yearly|annual|a year|billed annually/.test(t)) return 'yearly';
   if (/one[- ]time|lifetime/.test(t)) return 'one-time';
   return null;
 }
@@ -38,27 +48,58 @@ const PROMO_RE = /^\W*(USD|EUR|GBP)?\W*(for\s+(the\s+)?(first|\d+|one|two|three)
 const YEARLY_COMMITMENT_RE = /annual|billed\s+(yearly|once a year)|\byearly\b/i;
 const UNIT_RE = /\bper\s+(gb|tb|token|request|minute|hour|seat\s+hour)\b|\/\s?(gb|tb)\b/i;
 
+const OFFER_LENGTH_RE = /^\W*(?:USD|EUR|GBP)?\W*(?:for\s+)?(?:the\s+)?(first\s+(?:month|year|\d+\s+months)|\d+\s+(?:day|week|month|year)s?)\b/i;
+/** "$100 a month in credits", "save $40 a year": amounts that are not the plan's price. */
+const NOT_PRICE_RE = /\b(credits?|off|sav(e|ings?)|value|worth)\b/i;
+
+interface CardPrice { amountMinor: number; currency: string; period: string; perSeat: boolean; offer?: PlanOffer }
+
 /**
- * The regular price on a pricing card. Skips $0 and introductory offers
- * ("$1 first month, then $6"), and monthly rates that need a yearly payment:
- * quoting those as monthly would be wrong. Null when nothing is clear.
+ * The regular prices on a pricing card, monthly and yearly. $0 and introductory
+ * offers ("$1 first month, then $6") are kept apart as the plan's offer, never
+ * used as its price. Monthly rates that need a yearly payment are skipped:
+ * quoting those as monthly would be wrong. Empty when nothing is clear.
  */
-function cardPrice(text: string): { amountMinor: number; currency: string; period: string; perSeat: boolean } | null {
+function cardPrices(text: string): CardPrice[] {
   const hits = [...text.matchAll(new RegExp(PRICE_RE.source, 'g'))];
+  const perSeat = /\bper\s+(seat|user|member|editor)\b/i.test(text);
+  const out: CardPrice[] = [];
+  let offer: PlanOffer | undefined;
   for (const [i, m] of hits.entries()) {
     const currency = m[1] ? SYMBOLS[m[1]]! : normalizeCurrency((m[3] ?? m[6])!);
-    const amountMinor = minor((m[2] ?? m[4] ?? m[5])!, currency);
-    if (!amountMinor) continue;
+    const raw = (m[2] ?? m[4] ?? m[5])!;
+    const amountMinor = /^0([.,]0+)?$/.test(raw) ? 0 : minor(raw, currency);
+    if (amountMinor === null) continue;
     const end = m.index + m[0].length;
     const rest = text.slice(end, Math.min(end + 60, hits[i + 1]?.index ?? Infinity))
       // "$99 /mo Billed yearly, $990": that label belongs to the next price.
       .replace(/billed\s+(yearly|annually)\s*[,:]\s*$/i, '');
+    if (amountMinor === 0 || PROMO_RE.test(rest)) {
+      const length = rest.match(OFFER_LENGTH_RE)?.[1];
+      // An offer comes before the regular price on the card.
+      if (length && !out.length) offer ??= { amountMinor, currency, length: length.toLowerCase() };
+      continue;
+    }
     const per = period(rest);
-    if (!per || PROMO_RE.test(rest) || UNIT_RE.test(rest)) continue;
+    if (!per || UNIT_RE.test(rest) || out.some(p => p.period === per)) continue;
     if (per === 'monthly' && YEARLY_COMMITMENT_RE.test(rest)) continue;
-    return { amountMinor, currency, period: per, perSeat: /\bper\s+(seat|user|member|editor)\b/i.test(text) };
+    if (out.length) {
+      // After the first price, only add a yearly total that fits the monthly one.
+      const monthly = out.find(p => p.period === 'monthly');
+      if (NOT_PRICE_RE.test(rest) || per === 'one-time') continue;
+      if (per === 'yearly' && monthly && (currency !== monthly.currency || amountMinor < monthly.amountMinor * 6 || amountMinor > monthly.amountMinor * 12)) continue;
+    }
+    out.push({ amountMinor, currency, period: per, perSeat });
   }
-  return null;
+  const first = out.find(p => p.period === 'monthly') ?? out[0];
+  if (first && !offer && hits[0]) {
+    // "3 months free for new subscribers, then $11.99/month"
+    const free = text.slice(0, hits[0].index).match(/\b(\d+\s+(?:day|week|month)s?)\s+free\b/i);
+    if (free) offer = { amountMinor: 0, currency: first.currency, length: free[1]!.toLowerCase() };
+  }
+  if (first && offer && offer.currency === first.currency) first.offer = offer;
+  // Monthly first, whatever the order on the page.
+  return out.sort((x, y) => Number(y.period === 'monthly') - Number(x.period === 'monthly'));
 }
 
 const clean = (s: string) => htmlToText(s).replace(/\s+/g, ' ').trim();
@@ -102,9 +143,9 @@ function plansFromHeadings(html: string): PlanOption[] {
     if (FAQ_RE.test(name)) break;
     if (!looksLikePlanName(name)) continue;
     // The price has to sit near the plan name, like on a pricing card, and say how often you pay.
-    const p = cardPrice(clean(part.slice(h[0].length)).slice(0, 300));
-    if (!p) continue;
-    out.push({ name: `${name} · ${p.period}${p.perSeat ? ' per seat' : ''}`, amountMinor: p.amountMinor, currency: p.currency, source: 'page' });
+    for (const p of cardPrices(clean(part.slice(h[0].length)).slice(0, 300))) {
+      out.push({ name: `${name} · ${p.period}${p.perSeat ? ' per seat' : ''}`, amountMinor: p.amountMinor, currency: p.currency, source: 'page', ...(p.offer ? { offer: p.offer } : {}) });
+    }
   }
   return dropConflicts(out);
 }
@@ -121,7 +162,7 @@ function plansFromList(html: string): PlanOption[] {
     const line = clean(part);
     const m = line.match(/^([^:]{2,32}?)\s*:\s*(.+)$/);
     if (!m || !looksLikePlanName(m[1]!)) continue;
-    const p = cardPrice(m[2]!);
+    const p = cardPrices(m[2]!)[0];
     if (p) out.push({ name: `${m[1]} · ${p.period}`, amountMinor: p.amountMinor, currency: p.currency, source: 'page' });
   }
   return dropConflicts(out);
@@ -175,7 +216,7 @@ export function extractFromSource(html: string, source: PlanSource): PlanOption[
     if (at < 0) return [];
     body = html.slice(at);
   }
-  if (source.layout === 'appstore') return plansFromAppStore(body, source).slice(0, 8);
+  if (source.layout === 'appstore') return plansFromAppStore(body, source).slice(0, 10);
   const plans = source.layout === 'list' ? plansFromList(body) : extractPlans(body);
   return dedupePlans(plans
     .map(p => ({ ...p, name: p.name.includes(' · ') ? p.name : normalizePlanName(p.name, source.period) }))
@@ -193,7 +234,7 @@ function looksLikePlanName(name: string): boolean {
   return !NOT_A_PLAN_RE.test(name);
 }
 
-export function dedupePlans(plans: PlanOption[], max = 8): PlanOption[] {
+export function dedupePlans(plans: PlanOption[], max = 10): PlanOption[] {
   const seen = new Set<string>();
   return plans.filter(p => {
     const k = `${p.name.toLowerCase()}|${p.amountMinor}|${p.currency}`;
@@ -209,7 +250,7 @@ export function extractPlans(html: string): PlanOption[] {
   if (fromLd.length >= 2) return dedupePlans(fromLd);
   const fromCards = plansFromHeadings(html);
   // One stray card is more likely a mistake than a pricing table.
-  return dedupePlans([...fromLd, ...(fromCards.length >= 2 ? fromCards : [])]);
+  return dedupePlans([...fromLd, ...(new Set(fromCards.map(p => p.name.split(' · ')[0])).size >= 2 ? fromCards : [])]);
 }
 
 /** Links on the page (and common paths) that probably lead to plans and prices, same site only. */

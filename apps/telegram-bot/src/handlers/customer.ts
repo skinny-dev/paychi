@@ -1,5 +1,6 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
 import { extractUrls, formatMoney, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import type { PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
 import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
@@ -83,14 +84,23 @@ async function priceWithFee(ctx: BotContext, amountMinor: number, currency: stri
   return { q, method };
 }
 
+/** "1.00 USD" / "free", and the offer's length in the customer's language. */
+function offerText(ctx: BotContext, o: PlanOffer) {
+  const price = o.amountMinor ? formatMoney(o.amountMinor, o.currency, ctx.lang) : t(ctx.lang, 'offer_free');
+  if (ctx.lang !== 'fa') return { price, length: o.length };
+  const n = o.length.match(/\d+/)?.[0];
+  const unit = /year/.test(o.length) ? 'سال' : /week/.test(o.length) ? 'هفته' : /day/.test(o.length) ? 'روز' : 'ماه';
+  return { price, length: n ? `${n} ${unit}${/first/.test(o.length) ? ' اول' : ''}` : `${unit} اول` };
+}
+
 /** Lists the site's plans with our fee included. Returns false when none were found. */
 async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
   await show(ctx, t(ctx.lang, 'plans_looking'));
   const { verified, drafted } = await ctx.paychi.pricing.plansFor(url).catch(() => ({ verified: [], drafted: [] }));
   const plans = [
-    ...verified.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: true })),
-    ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false })),
-  ].slice(0, 8);
+    ...verified.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: true, offer: p.offer })),
+    ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false, offer: p.offer })),
+  ].slice(0, 10);
   if (!plans.length) return false;
   const d = ctx.session.draft!;
   d.plans = plans;
@@ -106,8 +116,10 @@ async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
       mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
       fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
     }));
+    if (p.offer) lines.push(t(ctx.lang, 'plan_offer', offerText(ctx, p.offer)));
     kb.text(`${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
   }
+  if (plans.some(p => p.offer)) lines.push('', t(ctx.lang, 'plans_offer_note'));
   kb.text(t(ctx.lang, 'btn_plan_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
   let site = url;
   try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { /* keep the raw link */ }
@@ -120,6 +132,7 @@ customer.callbackQuery('req:other', async ctx => {
   const d = ctx.session.draft;
   if (!d) return home(ctx);
   d.planName = undefined;
+  d.offer = undefined;
   await askCurrency(ctx);
 });
 
@@ -128,9 +141,37 @@ customer.callbackQuery(/^req:plan:(\d)$/, async ctx => {
   const d = ctx.session.draft;
   const plan = d?.plans?.[Number(ctx.match[1])];
   if (!d || !plan) return home(ctx);
+  if (plan.offer) {
+    const kb = new InlineKeyboard()
+      .text(t(ctx.lang, 'btn_offer', offerText(ctx, plan.offer)), `req:offer:${ctx.match[1]}`).row()
+      .text(t(ctx.lang, 'btn_regular', { price: formatMoney(plan.amountMinor, plan.currency, ctx.lang) }), `req:full:${ctx.match[1]}`).row()
+      .text(t(ctx.lang, 'btn_cancel'), 'm:home');
+    return show(ctx, t(ctx.lang, 'offer_q', { name: escapeHtml(plan.name), ...offerText(ctx, plan.offer) }), kb);
+  }
+  await pickPlan(ctx, d, plan);
+});
+
+async function pickPlan(ctx: BotContext, d: Draft, plan: NonNullable<Draft['plans']>[number]) {
+  d.offer = undefined;
   d.planName = plan.name;
   d.amountMinor = plan.amountMinor;
   d.currency = plan.currency;
+  await askLogin(ctx);
+}
+
+customer.callbackQuery(/^req:(offer|full):(\d)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  const plan = d?.plans?.[Number(ctx.match[2])];
+  if (!d || !plan) return home(ctx);
+  if (ctx.match[1] === 'full' || !plan.offer) return pickPlan(ctx, d, plan);
+  // No plan name or amount on the order: an operator has to check the customer qualifies, and the
+  // offer price must not be remembered as this plan's price for the next customer.
+  d.planName = undefined;
+  d.amountMinor = undefined;
+  d.currency = undefined;
+  const o = plan.offer;
+  d.offer = `${plan.name}, with the offer: ${o.amountMinor ? formatMoney(o.amountMinor, o.currency) : 'free'} for ${o.length}, then ${formatMoney(plan.amountMinor, plan.currency)}`;
   await askLogin(ctx);
 });
 
@@ -176,6 +217,7 @@ async function showSummary(ctx: BotContext) {
   }
   if (d.details.length) lines.push(t(ctx.lang, 'sum_details', { details: escapeHtml(d.details.join('\n').slice(0, 1500)) }));
   if (d.files.length) lines.push(t(ctx.lang, 'sum_files', { count: d.files.length }));
+  if (d.offer) lines.push(t(ctx.lang, 'sum_plan', { name: escapeHtml(d.offer) }));
   if (d.planName) lines.push(t(ctx.lang, 'sum_plan', { name: escapeHtml(d.planName) }));
   lines.push(d.amountMinor && d.currency
     ? t(ctx.lang, 'sum_price', { price: formatMoney(d.amountMinor, d.currency, ctx.lang) })
@@ -201,7 +243,7 @@ customer.callbackQuery('req:submit', async ctx => {
   // Drop the draft (and the encrypted credentials in it) before anything else can fail.
   ctx.session.draft = undefined;
   ctx.session.step = undefined;
-  const details = d.details.join('\n');
+  const details = [...(d.offer ? [`Wants: ${d.offer}`] : []), ...d.details].join('\n');
   const credentials = d.credentials ? ctx.paychi.secrets!.decrypt(d.credentials, draftAad(ctx)) : undefined;
   const order = d.productId
     ? await ctx.paychi.orders.createFromCatalog(ctx.user.id, { productId: d.productId, variantId: d.variantId, details, credentials })

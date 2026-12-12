@@ -24,10 +24,15 @@ export class PricingService {
   async plansFor(url: string): Promise<{ verified: PlanOption[]; drafted: PlanOption[]; pageUrl: string | null }> {
     const host = hostOf(url);
     if (!host) return { verified: [], drafted: [], pageUrl: null };
-    const verified = (await this.catalog.verifiedPlansForHost(host)).map(v => ({
+    const verified: PlanOption[] = (await this.catalog.verifiedPlansForHost(host)).map(v => ({
       name: v.labelEn, amountMinor: v.amountMinor!, currency: v.currency!, source: 'paid',
     }));
     const found = await this.detector.plansFromUrl(url).catch(() => null);
+    // An approved price still shows the offer the site has right now.
+    for (const v of verified) {
+      const offer = found?.plans.find(p => p.name.toLowerCase() === v.name.toLowerCase())?.offer;
+      if (offer) v.offer = offer;
+    }
     const known = new Set(verified.map(v => v.name.toLowerCase()));
     const drafted = (found?.plans ?? []).filter(p => !known.has(p.name.toLowerCase()));
     return { verified, drafted, pageUrl: found?.pageUrl ?? null };

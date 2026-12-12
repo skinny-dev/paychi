@@ -351,4 +351,41 @@ describe('telegram flow', () => {
     const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
     expect((await p.paychi.orders.listForUser(c.id))[0]).toMatchObject({ merchantHost: 'tunes.example.com', planName: 'Duo · monthly' });
   });
+
+  it('shows a site offer next to the plan and sends it to an operator when picked', async () => {
+    const p = await harness(async () => ({ html: '<h3>Starter</h3>$1 first month <p>Then $6 per month</p><h3>Pro</h3><p>$99 / month</p>', contentType: 'text/html' }));
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+    const operator = (await p.paychi.users.findByPlatform('telegram', '900'))!;
+    // Even with an approved regular price, the offer itself is never quoted automatically.
+    await p.paychi.pricing.approvePlans('tunes.example', operator.id, [{ name: 'Starter · monthly', amountMinor: 600, currency: 'USD', source: 'operator' }]);
+    const pick = async () => {
+      await p.text(100, 'https://tunes.example/');
+      await p.press(100, 'req:next');
+      await p.press(100, 'req:plan:0');
+    };
+    await p.text(100, 'https://tunes.example/');
+    await p.press(100, 'req:next');
+    expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: 6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
+    await p.press(100, 'm:home');
+
+    await pick();
+    expect(p.lastText()).toContain('has an offer on the site');
+    await p.press(100, 'req:offer:0');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [offer] = await p.paychi.orders.listForUser(c.id);
+    expect(offer).toMatchObject({ status: 'submitted', planName: null, itemAmountMinor: null });
+    expect(offer!.details).toContain('Wants: Starter · monthly, with the offer: 1.00 USD for first month, then 6.00 USD');
+    // Quoting the offer does not change the plan's remembered price.
+    await p.paychi.orders.setQuote(offer!.ref, operator.id, { itemAmountMinor: 100, itemCurrency: 'USD' });
+    expect((await p.paychi.catalog.verifiedPlansForHost('tunes.example')).map(v => v.amountMinor)).toEqual([600]);
+
+    await pick();
+    await p.press(100, 'req:full:0');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    expect((await p.paychi.orders.listForUser(c.id))[0]).toMatchObject({ status: 'quoted', itemAmountMinor: 600, planName: 'Starter · monthly' });
+  });
 });
