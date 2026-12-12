@@ -76,14 +76,32 @@ function plansFromHeadings(html: string): PlanOption[] {
     const h = part.match(/^<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
     if (!h) continue;
     const name = clean(h[1]!);
-    if (!name || name.length > 40 || /\d{2,}/.test(name)) continue;
-    const text = clean(part.slice(h[0].length)).slice(0, 400);
+    // Everything after the FAQ is questions and answers, not plans.
+    if (FAQ_RE.test(name)) break;
+    if (!looksLikePlanName(name)) continue;
+    // The price has to sit right under the plan name, like on a pricing card.
+    const text = clean(part.slice(h[0].length)).slice(0, 200);
     const p = priceIn(text);
     if (!p) continue;
+    // Pricing cards say how often you pay; a bare price under a heading is usually something else.
     const per = period(p.rest);
-    out.push({ name: per ? `${name} · ${per}` : name, amountMinor: p.amountMinor, currency: p.currency, source: 'page' });
+    if (!per) continue;
+    if (/\bper\s+(gb|tb|token|request|minute|hour|seat\s+hour)\b|\/\s?(gb|tb)\b/i.test(p.rest)) continue;
+    out.push({ name: `${name} · ${per}`, amountMinor: p.amountMinor, currency: p.currency, source: 'page' });
   }
-  return out;
+  // One stray match is more likely a mistake than a pricing table.
+  return out.length >= 2 ? out : [];
+}
+
+const FAQ_RE = /\b(faq|frequently asked|questions|q\s?&\s?a)\b|پرسش|سوالات/i;
+const NOT_A_PLAN_RE = /\b(api|credits?|tokens?|storage|add-?ons?|extras?|usage|compare|features?|pricing|plans?|billing|payment|enterprise sales|contact)\b/i;
+
+function looksLikePlanName(name: string): boolean {
+  if (!name || name.length > 32 || /\d{2,}/.test(name)) return false;
+  if (/[?؟:]/.test(name)) return false;
+  if (/^(how|what|why|can|do|does|is|are|which|when|where|will|who)\b/i.test(name)) return false;
+  if (name.split(/\s+/).length > 4) return false;
+  return !NOT_A_PLAN_RE.test(name);
 }
 
 export function dedupePlans(plans: PlanOption[], max = 8): PlanOption[] {

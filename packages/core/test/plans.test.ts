@@ -19,6 +19,13 @@ describe('extractPlans', () => {
       'Individual · monthly=1199USD', 'Duo · monthly=1699USD', 'Family · monthly=1999USD', 'Student · monthly=599USD',
     ]);
   });
+  it('ignores FAQ answers, add-ons and lone prices', () => {
+    const html = `<h2>Plus</h2><p>$20 / month</p><h2>Pro</h2><p>$200 / month</p>
+      <h3>API credits</h3><p>$5 / month</p><h3>Extra storage</h3><p>$2 per GB/month</p>
+      <h2>Frequently asked questions</h2><h3>Can I switch plans?</h3><p>Yes, Pro is $100 off a year.</p>`;
+    expect(extractPlans(html).map(p => p.name)).toEqual(['Plus · monthly', 'Pro · monthly']);
+    expect(extractPlans('<h2>Watch anywhere</h2><p>Plans from €4.99 a month</p>')).toEqual([]);
+  });
   it('reads multiple schema.org offers', () => {
     const html = `<script type="application/ld+json">{"@type":"Product","name":"Pro","offers":[
       {"@type":"Offer","name":"Pro monthly","price":"20","priceCurrency":"USD"},
