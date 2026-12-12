@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractUrls } from '../src/links.ts';
 import { extractFromSource, extractPlans, normalizePlanName, pricingCandidates } from '../src/pricing/plans.ts';
 import { isInvoiceLink, planSourceFor } from '../src/pricing/sources.ts';
 import { PriceDetector } from '../src/pricing/detector.ts';
@@ -163,5 +164,17 @@ describe('known price pages', () => {
   it('writes plan names one way', () => {
     expect(['Duo monthly', 'Canva Pro - Yearly', 'Telegram Premium (1 Year)', 'Pro Monthly Subscription', 'Duo · monthly', 'Gift 50'].map(n => normalizePlanName(n)))
       .toEqual(['Duo · monthly', 'Canva Pro · yearly', 'Telegram Premium · yearly', 'Pro · monthly', 'Duo · monthly', 'Gift 50']);
+  });
+});
+
+describe('links in messages', () => {
+  it('accepts domains typed without https://', () => {
+    expect(extractUrls('spotify.com')).toEqual(['https://spotify.com']);
+    expect(extractUrls('اشتراک www.Netflix.com، لطفا')).toEqual(['https://www.Netflix.com']);
+    expect(extractUrls('plus plan at chatgpt.com/pricing?x=1. thanks')).toEqual(['https://chatgpt.com/pricing?x=1']);
+    expect(extractUrls('https://a.example/x and https://a.example/x')).toEqual(['https://a.example/x']);
+  });
+  it('leaves emails, file names and numbers alone', () => {
+    expect(extractUrls('john.me@gmail.com invoice.pdf v2.0 19.99 node.js ok.thanks')).toEqual([]);
   });
 });

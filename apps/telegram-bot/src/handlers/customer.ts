@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { formatMoney, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { extractUrls, formatMoney, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
 import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
@@ -63,12 +63,10 @@ customer.callbackQuery('req:next', async ctx => {
   if (!d) return home(ctx);
   if (!d.details.length && !d.files.length) return show(ctx, t(ctx.lang, 'req_need_details'), draftKb(ctx));
   ctx.session.step = undefined;
-  const url = d.details.join('\n').match(URL_RE)?.[0];
+  const url = extractUrls(d.details.join('\n'))[0];
   if (url && await showPlans(ctx, url)) return;
   await askCurrency(ctx, url ? t(ctx.lang, isInvoiceLink(url) ? 'req_invoice_link' : 'plans_none') + '\n\n' : '');
 });
-
-const URL_RE = /https?:\/\/[^\s<>"']+/i;
 
 async function askCurrency(ctx: BotContext, intro = '') {
   const kb = new InlineKeyboard();
@@ -438,7 +436,7 @@ customer.on('message', async (ctx, next) => {
   const ref = text.match(REF_RE)?.[0];
   if (ref) return viewOrder(ctx, ref);
   // A link outside any flow: start a request with it.
-  if (/https?:\/\//i.test(text)) {
+  if (extractUrls(text).length) {
     ctx.session.draft = { details: [text], files: [] } satisfies Draft;
     ctx.session.step = { name: 'req_details' };
     return ctx.reply(t(ctx.lang, 'req_got', { count: 1 }), { reply_markup: draftKb(ctx) });

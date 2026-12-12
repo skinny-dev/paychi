@@ -335,4 +335,20 @@ describe('telegram flow', () => {
     await ask();
     expect(p.lastText()).toContain('our operator checks the price');
   });
+
+  it('understands a site typed without https://', async () => {
+    const p = await harness(async url => url === 'https://tunes.example.com' || url.startsWith('https://tunes.example.com/')
+      ? { html: '<h3>Solo</h3><p>$10 / month</p><h3>Duo</h3><p>$15 / month</p>', contentType: 'text/html' } : null);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+    await p.text(100, 'tunes.example.com'); // sent outside any flow
+    expect(p.lastText()).toContain('Got it (1)');
+    await p.press(100, 'req:next');
+    expect(p.lastText()).toContain('≈ <b>Duo · monthly</b>');
+    await p.press(100, 'req:plan:1');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    expect((await p.paychi.orders.listForUser(c.id))[0]).toMatchObject({ merchantHost: 'tunes.example.com', planName: 'Duo · monthly' });
+  });
 });
