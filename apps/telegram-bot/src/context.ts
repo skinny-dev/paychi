@@ -23,6 +23,7 @@ export type Step =
   | { name: 'req_details' }
   | { name: 'req_amount' }
   | { name: 'req_login' }
+  | { name: 'req_note' }
   | { name: 'cat_details' }
   | { name: 'add_login'; ref: string }
   | { name: 'receipt'; ref: string }

@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { extractUrls, formatMoney, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { extractUrls, formatMoney, fromText, isInvoiceLink, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
@@ -66,14 +66,17 @@ customer.callbackQuery('req:next', async ctx => {
   ctx.session.step = undefined;
   const url = extractUrls(d.details.join('\n'))[0];
   if (url && await showPlans(ctx, url)) return;
-  await askCurrency(ctx, url ? t(ctx.lang, isInvoiceLink(url) ? 'req_invoice_link' : 'plans_none') + '\n\n' : '');
+  await askPriceNote(ctx, url ? t(ctx.lang, isInvoiceLink(url) ? 'req_invoice_link' : 'plans_none') + '\n\n' : '');
 });
 
-async function askCurrency(ctx: BotContext, intro = '') {
-  const kb = new InlineKeyboard();
-  for (const c of ctx.paychi.config.itemCurrencies) kb.text(c, `req:cur:${c}`);
-  kb.row().text(t(ctx.lang, 'btn_unknown_price'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
-  await show(ctx, intro + t(ctx.lang, 'req_price_q'), kb);
+/**
+ * When we can't price it ourselves: the customer sends the price they see and
+ * what exactly to pay, in their own words, and an operator checks it.
+ */
+async function askPriceNote(ctx: BotContext, intro = '') {
+  ctx.session.step = { name: 'req_note' };
+  const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_check_for_me'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
+  await show(ctx, intro + t(ctx.lang, 'req_note_q'), kb);
 }
 
 /** Total the customer pays for a price, in the first payment method that can take it. */
@@ -134,7 +137,7 @@ customer.callbackQuery('req:other', async ctx => {
   if (!d) return home(ctx);
   d.planName = undefined;
   d.offer = undefined;
-  await askCurrency(ctx);
+  await askPriceNote(ctx);
 });
 
 customer.callbackQuery(/^req:plan:(\d)$/, async ctx => {
@@ -434,6 +437,19 @@ customer.on('message', async (ctx, next) => {
       const amount = parseAmount(text, d.currency!);
       if (!amount) return ctx.reply(t(ctx.lang, 'req_amount_bad'));
       d.amountMinor = amount;
+      return askLogin(ctx);
+    }
+    case 'req_note': {
+      const d = ctx.session.draft!;
+      if (file) d.files.push(file);
+      const body = file?.text ?? text;
+      if (!body && !file) return ctx.reply(t(ctx.lang, 'req_note_q'), { parse_mode: 'HTML' });
+      if (body) d.details.push(body);
+      // Use the price they typed, if there is exactly one; the operator still checks it.
+      const typed = body ? fromText(body) : null;
+      if (typed && !typed.note) { d.amountMinor = typed.amountMinor; d.currency = typed.currency; }
+      else { d.amountMinor = undefined; d.currency = undefined; }
+      await ctx.reply(t(ctx.lang, 'req_note_saved'));
       return askLogin(ctx);
     }
     case 'req_login': {

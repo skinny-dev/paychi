@@ -333,7 +333,8 @@ describe('telegram flow', () => {
 
     // With nothing known or found, the customer is told an operator will check.
     await ask();
-    expect(p.lastText()).toContain('our operator checks the price');
+    expect(p.lastText()).toContain('our team will check it for you');
+    expect(p.lastText()).toContain('Send us the price and a note');
   });
 
   it('understands a site typed without https://', async () => {
@@ -388,5 +389,25 @@ describe('telegram flow', () => {
     await p.press(100, 'req:login:no');
     await p.press(100, 'req:submit');
     expect((await p.paychi.orders.listForUser(c.id))[0]).toMatchObject({ status: 'quoted', itemAmountMinor: 600, planName: 'Starter · monthly' });
+  });
+
+  it('takes the price and a note in one message when the engine finds nothing', async () => {
+    const p = await harness(async () => null);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+    await p.press(100, 'req:new');
+    await p.text(100, 'https://unknown-shop.example/membership');
+    await p.press(100, 'req:next');
+    expect(p.lastText()).toContain("couldn't get the price");
+    await p.text(100, '20 USD, Pro yearly, account me@example.com');
+    expect(p.lastText()).toContain('account login');
+    await p.press(100, 'req:login:no');
+    expect(p.lastText()).toContain('20.00 USD');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    expect(o).toMatchObject({ status: 'submitted', itemAmountMinor: 2000, itemCurrency: 'USD' });
+    expect(o!.details).toContain('Pro yearly');
+    expect(p.calls.some(c => c.payload?.text?.includes('please wait'))).toBe(true);
   });
 });
