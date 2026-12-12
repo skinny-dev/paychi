@@ -39,13 +39,13 @@ export class PriceDetector {
 
   get aiEnabled() { return !!this.ai; }
 
-  async fromUrl(url: string): Promise<DetectedPrice | null> {
+  async fromUrl(url: string, opts: { allowAi?: boolean } = {}): Promise<DetectedPrice | null> {
     if (!isFetchableUrl(url)) return null;
     const page = await this.fetchPage(url).catch(() => null);
     if (!page) return null;
     const found = extractFromHtml(page.html);
     if (found && found.confidence !== 'low') return found;
-    if (this.ai) {
+    if (this.ai && opts.allowAi !== false) {
       const text = htmlToText(page.html);
       if (text.length > 40) {
         const viaAi = await this.ai.fromPage(url, text).catch(err => { console.error('AI price read failed', err); return null; });

@@ -58,6 +58,13 @@ describe('PriceDetector', () => {
     expect(reader.calls).toEqual(['page:https://chatgpt.com/pricing']);
   });
 
+  it('skips AI when asked (hourly re-checks)', async () => {
+    const reader = ai({ amountMinor: 2000, currency: 'USD', source: 'ai-page', confidence: 'medium' });
+    const d = new PriceDetector(reader, page('<p>Plans: Plus $20/mo, Pro $200/mo. Choose the plan that suits you best.</p>'));
+    await d.fromUrl('https://x.com', { allowAi: false });
+    expect(reader.calls).toEqual([]);
+  });
+
   it('refuses internal addresses', () => {
     expect(isFetchableUrl('http://127.0.0.1/admin')).toBe(false);
     expect(isFetchableUrl('http://localhost:5432')).toBe(false);

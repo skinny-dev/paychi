@@ -43,7 +43,9 @@ export class PricingService {
     );
     const changes: PriceChange[] = [];
     for (const order of rows.map(toOrder)) {
-      const now = await this.detector.fromUrl(order.link!).catch(() => null);
+      // No AI here: this runs every hour, and only structured page data is cheap and stable enough to compare.
+      const now = await this.detector.fromUrl(order.link!, { allowAi: false }).catch(() => null);
+      if (!now || now.confidence === 'low') continue;
       if (!now || now.currency !== order.itemCurrency) continue;
       const prev = order.itemAmountMinor!;
       const moved = Math.abs(now.amountMinor - prev) / prev * 100;

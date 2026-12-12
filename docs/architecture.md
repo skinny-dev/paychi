@@ -59,7 +59,7 @@ When a request comes in, `pricing.detectForOrder` looks for the price and stores
 
 AI steps run only when `ANTHROPIC_API_KEY` is set. Pages that render prices with JavaScript only (many checkout pages, Stripe invoices) usually come back empty; the customer's invoice screenshot is the better input there.
 
-`pricing.recheckOpenOrders` (hourly in the bot) re-reads links of quoted / awaiting-payment orders and reports price moves above 1% once per new price. Operators get "Re-quote at new price"; a re-quote reaches the customer as an updated quote.
+`pricing.recheckOpenOrders` (hourly in the bot, structured page data only, never AI) re-reads links of quoted / awaiting-payment orders and reports price moves above 1% once per new price. Operators get "Re-quote at new price"; a re-quote reaches the customer as an updated quote.
 
 ### Talking to customers
 
