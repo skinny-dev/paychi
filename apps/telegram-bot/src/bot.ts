@@ -1,5 +1,5 @@
 import { Bot, session, type BotConfig } from 'grammy';
-import type { Paychi } from '@paychi/core';
+import type { FileLoader, Paychi } from '@paychi/core';
 import { dbSessionStorage, type BotContext, type SessionData } from './context.ts';
 import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
@@ -7,7 +7,7 @@ import { admin } from './handlers/admin.ts';
 import { errorKey, show } from './util.ts';
 import { homeButton, mainMenu } from './views.ts';
 
-export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotContext>) {
+export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotContext>, opts: { loadFile?: FileLoader } = {}) {
   const bot = new Bot<BotContext>(token, config);
 
   // Private chats only: credentials and receipts must never land in a group.
@@ -37,6 +37,7 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
     ctx.lang = user.language;
     ctx.t = (key, params) => t(ctx.lang, key, params);
     ctx.isStaff = user.role === 'operator' || user.role === 'admin';
+    ctx.loadFile = opts.loadFile;
     return next();
   });
 

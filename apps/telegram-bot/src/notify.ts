@@ -1,15 +1,43 @@
 import { InlineKeyboard, type Api } from 'grammy';
-import { formatMoney, STATUS_LABELS_EN, type OrderEvent, type Paychi } from '@paychi/core';
+import { formatMoney, STATUS_LABELS_EN, type FileLoader, type Order, type OrderEvent, type Paychi } from '@paychi/core';
 import { escapeHtml, t } from './i18n.ts';
 
 /**
  * Turns core order events into Telegram messages: customers hear about
  * quotes and outcomes, operators hear about new work.
  */
-export function attachNotifications(paychi: Paychi, api: Api, opts: { operatorChatId?: string | null }) {
+export function attachNotifications(paychi: Paychi, api: Api, opts: { operatorChatId?: string | null; loadFile?: FileLoader }) {
   return paychi.orders.onEvent(async (e: OrderEvent) => {
     await notifyCustomer(paychi, api, e).catch(err => console.error('notify customer failed', err));
-    await notifyOperators(paychi, api, e, opts.operatorChatId).catch(err => console.error('notify operators failed', err));
+    const alert = async () => {
+      // New orders: look for the price first so the alert can include it.
+      const detected = e.to === 'submitted' ? await paychi.pricing.detectForOrder(e.order.ref, opts.loadFile).catch(err => { console.error('price detection failed', err); return null; }) : null;
+      await notifyOperators(paychi, api, e, opts.operatorChatId, detected ? `\n🔎 Detected price: ${formatMoney(detected.amountMinor, detected.currency)} (${detected.source}, ${detected.confidence})` : '');
+    };
+    // Don't make the customer wait for page fetches / AI.
+    if (e.to === 'submitted') void alert().catch(err => console.error('notify operators failed', err));
+    else await alert().catch(err => console.error('notify operators failed', err));
+  });
+}
+
+/** Where operator alerts go: OPERATOR_CHAT_ID if set, otherwise every staff member's DM. */
+export async function operatorTargets(paychi: Paychi, operatorChatId = process.env.OPERATOR_CHAT_ID || null): Promise<string[]> {
+  return operatorChatId ? [operatorChatId] : (await paychi.users.staff('telegram')).map(u => u.platformUserId);
+}
+
+export async function alertOperators(paychi: Paychi, api: Api, text: string, kb?: InlineKeyboard, operatorChatId?: string | null) {
+  for (const chat of await operatorTargets(paychi, operatorChatId ?? undefined)) {
+    await api.sendMessage(chat, text, { parse_mode: 'HTML', reply_markup: kb }).catch(err => console.error(`notify ${chat} failed`, err.description ?? err));
+  }
+}
+
+/** Sends an operator's message to the customer of an order. */
+export async function messageCustomer(paychi: Paychi, api: Api, order: Order, text: string) {
+  const user = await paychi.users.get(order.userId);
+  if (user.platform !== 'telegram') return;
+  await api.sendMessage(user.platformUserId, t(user.language, 'n_operator_msg', { ref: order.ref, text: escapeHtml(text) }), {
+    parse_mode: 'HTML',
+    reply_markup: new InlineKeyboard().text(t(user.language, 'btn_reply'), `ord:msg:${order.ref}`).text(t(user.language, 'btn_view_order'), `ord:v:${order.ref}`),
   });
 }
 
@@ -27,7 +55,7 @@ async function notifyCustomer(paychi: Paychi, api: Api, { order: o, from, to, ac
       `${formatMoney(o.itemAmountMinor!, o.itemCurrency!, lang)} + ${formatMoney(o.feeMinor!, o.itemCurrency!, lang)} = <b>${formatMoney(o.totalMinor!, o.itemCurrency!, lang)}</b>`,
       o.quoteNote ? escapeHtml(o.quoteNote) : '',
     ].filter(Boolean).join('\n');
-    text = t(lang, 'n_quoted', { ref: o.ref, lines });
+    text = t(lang, from === 'submitted' ? 'n_quoted' : 'n_requoted', { ref: o.ref, lines });
     kb = new InlineKeyboard().text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row().text(t(lang, 'btn_view_order'), `ord:v:${o.ref}`);
   } else if (to === 'awaiting_payment' && from === 'payment_submitted') {
     text = t(lang, 'n_payment_problem', { ref: o.ref, note: escapeHtml(note ?? '') });
@@ -51,15 +79,9 @@ async function notifyCustomer(paychi: Paychi, api: Api, { order: o, from, to, ac
   }
 }
 
-async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }: OrderEvent, operatorChatId?: string | null) {
+async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }: OrderEvent, operatorChatId?: string | null, extra = '') {
   const interesting = to === 'submitted' || to === 'payment_submitted' || (to === 'cancelled' && actor.type === 'user');
   if (!interesting) return;
-  const text = `${STATUS_LABELS_EN[to]} <b>${o.ref}</b> · ${escapeHtml(o.title)}`;
-  const kb = new InlineKeyboard().text('Open', `adm:o:${o.ref}`);
-  const targets = operatorChatId
-    ? [operatorChatId]
-    : (await paychi.users.staff('telegram')).map(u => u.platformUserId);
-  for (const chat of targets) {
-    await api.sendMessage(chat, text, { parse_mode: 'HTML', reply_markup: kb }).catch(err => console.error(`notify ${chat} failed`, err.description ?? err));
-  }
+  const text = `${STATUS_LABELS_EN[to]} <b>${o.ref}</b> · ${escapeHtml(o.title)}${extra}`;
+  await alertOperators(paychi, api, text, new InlineKeyboard().text('Open', `adm:o:${o.ref}`), operatorChatId);
 }

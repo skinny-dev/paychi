@@ -5,6 +5,9 @@ import { CatalogService } from './services/catalog.ts';
 import { OrderService } from './services/orders.ts';
 import { RateService } from './services/rates.ts';
 import { UserService } from './services/users.ts';
+import { PricingService } from './services/pricing.ts';
+import { PriceDetector, type PageFetch } from './pricing/detector.ts';
+import type { AiPriceReader } from './pricing/ai.ts';
 
 export interface Paychi {
   config: PaychiConfig;
@@ -13,16 +16,25 @@ export interface Paychi {
   catalog: CatalogService;
   rates: RateService;
   orders: OrderService;
+  pricing: PricingService;
   /** Null when no encryption key is configured; then credentials are refused. */
   secrets: SecretBox | null;
 }
 
 /** Wires the platform-independent services together. Every client (bot, mini app, web) uses this. */
-export function createPaychi(opts: { db: Db; config: PaychiConfig; encryptionKey?: string | null }): Paychi {
+export function createPaychi(opts: {
+  db: Db;
+  config: PaychiConfig;
+  encryptionKey?: string | null;
+  /** Reads prices from page text and invoice images; null turns AI off. */
+  aiPriceReader?: AiPriceReader | null;
+  pageFetch?: PageFetch;
+}): Paychi {
   const secrets = opts.encryptionKey ? new SecretBox(opts.encryptionKey) : null;
   const users = new UserService(opts.db);
   const catalog = new CatalogService(opts.db, opts.config);
   const rates = new RateService(opts.db);
   const orders = new OrderService(opts.db, opts.config, users, catalog, rates, secrets);
-  return { config: opts.config, db: opts.db, users, catalog, rates, orders, secrets };
+  const pricing = new PricingService(opts.db, orders, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch));
+  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, secrets };
 }

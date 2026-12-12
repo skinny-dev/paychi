@@ -20,7 +20,7 @@ async function harness() {
   const db = await createPgliteDb();
   await migrate(db);
   await seedCatalog(db);
-  const paychi: Paychi = createPaychi({ db, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
+  const paychi: Paychi = createPaychi({ db, pageFetch: async () => ({ html: '<script type="application/ld+json">{"@type":"Offer","price":"25.00","priceCurrency":"USD"}</script>', contentType: 'text/html' }), config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const bot = createBot('test-token', paychi, { botInfo });
@@ -53,8 +53,12 @@ async function harness() {
       message: { message_id: 1, date: 0, chat: { id: userId, type: 'private', first_name: 'x' }, text: 'old' },
     },
   } as Update);
+  const contact = (userId: number, phone: string, ownerId = userId) => bot.handleUpdate({
+    update_id: updateId++,
+    message: { message_id: messageId++, date: 0, chat: { id: userId, type: 'private', first_name: 'x' }, from: from(userId), contact: { phone_number: phone, first_name: 'x', user_id: ownerId } },
+  } as Update);
   const lastText = () => [...calls].reverse().find(c => c.payload?.text)?.payload.text as string;
-  return { paychi, bot, calls, text, press, lastText };
+  return { paychi, bot, calls, text, press, contact, lastText };
 }
 
 describe('i18n', () => {
@@ -86,13 +90,17 @@ describe('telegram flow', () => {
     expect(calls.some(c => c.method === 'deleteMessage')).toBe(true); // the user's secret message is removed
     expect(lastText()).toContain('25.00 USD');
     await press(100, 'req:submit');
-    expect(lastText()).toMatch(/Request <b>PC-\w{6}<\/b> submitted/);
+    expect(calls.some(c => /Request <b>PC-\w{6}<\/b> submitted/.test(c.payload?.text ?? ''))).toBe(true);
 
     const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
     const [order] = await paychi.orders.listForUser(customer.id);
     expect(order).toMatchObject({ status: 'submitted', itemAmountMinor: 2500, hasCredentials: true, merchantHost: 'udemy.com' });
-    // The operator was told about it.
-    expect(calls.some(c => c.method === 'sendMessage' && c.payload.chat_id === '900' && c.payload.text.includes(order!.ref))).toBe(true);
+    // The operator was told about it, with the price found on the page.
+    await new Promise(r => setTimeout(r, 100));
+    const alert = calls.find(c => c.method === 'sendMessage' && c.payload.chat_id === '900' && c.payload.text.includes(order!.ref));
+    expect(alert?.payload.text).toContain('Detected price: 25.00 USD (jsonld, high)');
+    // The customer was offered to share a phone number.
+    expect(calls.some(c => c.payload?.reply_markup?.keyboard?.[0]?.[0]?.request_contact)).toBe(true);
     // Plaintext credentials are gone from the session store.
     const { rows } = await paychi.db.query<{ value: unknown }>('SELECT value FROM kv_sessions');
     expect(JSON.stringify(rows)).not.toContain('hunter2');
@@ -130,11 +138,47 @@ describe('telegram flow', () => {
     expect(done.promotedProductId).toBeTruthy();
   });
 
+  it('relays messages between operator and customer and saves the phone', async () => {
+    const { paychi, calls, text, press, contact } = h;
+    await text(100, '/start');
+    const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const order = await paychi.orders.createCustom(customer.id, { details: 'https://shop.example/x' });
+    await new Promise(r => setTimeout(r, 50));
+
+    await contact(100, '+98 912 000 0000', 555); // someone else's card: ignored
+    expect((await paychi.users.get(customer.id)).phone).toBeNull();
+    await contact(100, '+98 912 000 0000');
+    expect((await paychi.users.get(customer.id)).phone).toBe('+98 912 000 0000');
+
+    calls.length = 0;
+    await press(900, `adm:msg:${order.ref}`);
+    await text(900, 'Is it the yearly plan?');
+    expect(calls.find(c => c.payload.chat_id === '100')?.payload.text).toContain('Is it the yearly plan?');
+
+    calls.length = 0;
+    await press(100, `ord:msg:${order.ref}`);
+    await text(100, 'Yes, yearly');
+    expect(calls.find(c => c.payload.chat_id === '900')?.payload.text).toContain('Yes, yearly');
+
+    calls.length = 0;
+    await press(900, `adm:o:${order.ref}`);
+    const view = calls.find(c => c.method === 'editMessageText')?.payload.text as string;
+    expect(view).toContain('+98 912 000 0000');
+    expect(view).toContain('Detected: 25.00 USD');
+    expect(view).toContain('Yes, yearly');
+
+    // One tap to quote at the detected price.
+    calls.length = 0;
+    await press(900, `adm:qdet:${order.ref}`);
+    expect(calls.find(c => c.method === 'sendMessage')?.payload.text).toContain('Fee: 3.50 USD');
+  });
+
   it('keeps customers out of admin actions and other people\'s orders', async () => {
     const { paychi, calls, text, press, lastText } = h;
     await text(100, '/start');
     const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
     const order = await paychi.orders.createCustom(customer.id, { details: 'gift card' });
+    await new Promise(r => setTimeout(r, 50)); // operator alert is sent in the background
     calls.length = 0;
 
     await press(200, `adm:o:${order.ref}`);

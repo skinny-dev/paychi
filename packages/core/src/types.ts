@@ -13,6 +13,7 @@ export interface User {
   language: Lang;
   role: Role;
   blocked: boolean;
+  phone: string | null;
 }
 
 export interface Category { id: string; nameEn: string; nameFa: string; sort: number }
@@ -67,6 +68,8 @@ export interface Order {
   deliveryNote: string | null;
   rejectReason: string | null;
   promotedProductId: number | null;
+  /** Price found automatically from the link or invoice (a suggestion for operators). */
+  detected: { amountMinor: number; currency: string; source: string; confidence: string; note: string | null; at: Date } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -89,4 +92,13 @@ export interface OrderEvent {
   to: OrderStatus;
   actor: { type: 'user' | 'operator' | 'system'; userId?: number };
   note?: string | null;
+}
+
+export interface OrderMessage {
+  id: number;
+  orderId: number;
+  sender: 'customer' | 'operator';
+  userId: number | null;
+  text: string;
+  createdAt: Date;
 }

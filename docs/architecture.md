@@ -47,6 +47,22 @@ Amounts are integers in minor units everywhere.
 
 When a custom order completes, the merchant domain of its link (e.g. `udemy.com`) becomes a catalog product (`source = 'promoted'`), or bumps `times_ordered` on the product that already covers that domain. New custom links to that domain are matched to the product at intake. `catalog.autoPublish: false` keeps promoted items hidden until an admin enables them.
 
+### Price detection
+
+When a request comes in, `pricing.detectForOrder` looks for the price and stores it on the order (`detected_*`) as a suggestion; the operator alert and the admin order view show it, with a one-tap "Quote at detected price".
+
+1. Fetch the link (public http(s) only) and read structured price data: schema.org JSON-LD offers, `product:price` / `og:price` meta tags, microdata. Free and reliable on most shops.
+2. If there's none, or only ambiguous price text, Claude reads the page text (`ClaudePriceReader`, structured output, low effort, server-side fallbacks on).
+3. For invoice photos/PDFs, Claude reads the file.
+
+AI steps run only when `ANTHROPIC_API_KEY` is set. Pages that render prices with JavaScript only (many checkout pages, Stripe invoices) usually come back empty; the customer's invoice screenshot is the better input there.
+
+`pricing.recheckOpenOrders` (hourly in the bot) re-reads links of quoted / awaiting-payment orders and reports price moves above 1% once per new price. Operators get "Re-quote at new price"; a re-quote reaches the customer as an updated quote.
+
+### Talking to customers
+
+Operators can message the customer of an order from the admin view; customers reply with the button under the message or "Message us about this order". Messages are kept in `order_messages` and the last few show in the admin view. After their first order, customers are offered a Telegram "share phone number" button (own number only), shown to operators for calls.
+
 ### Credentials
 
 - Encrypted with AES-256-GCM, key from `PAYCHI_ENCRYPTION_KEY` (never stored in the DB). The order ref is bound as associated data, so a ciphertext can't be moved to another order.

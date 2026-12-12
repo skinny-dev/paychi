@@ -27,6 +27,8 @@ Checks: `npm test` (runs against in-process Postgres, no setup needed) and `npm 
 
 Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). Defaults: a 14% fee on every order (10% service, 2% broker and wallet swap, 2% international bank charges); the Fipays app as the only payment method (card-to-card and USDT are defined but switched off). The Fipays payment details in the instructions are still a placeholder. Exchange rates update every 10 minutes from tgju (free-market dollar and euro) with Nobitex (USDT/IRR) as fallback; operators can refresh or override them with `/rate USD IRR 1000000`.
 
+Prices are detected automatically from links (structured page data) and, with `ANTHROPIC_API_KEY` set, from unclear pages and invoice photos/PDFs using Claude. Operators see the detected price and can quote it in one tap, message customers per order, see their phone number if shared, and get alerts when the price of a quoted order changes.
+
 Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/rate`, `/rates`, `/order PC-XXXXXX`.
 
 # Website

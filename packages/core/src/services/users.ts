@@ -34,6 +34,10 @@ export class UserService {
     await this.db.query('UPDATE users SET language = $2 WHERE id = $1', [id, language]);
   }
 
+  async setPhone(id: number, phone: string): Promise<void> {
+    await this.db.query('UPDATE users SET phone = $2 WHERE id = $1', [id, phone.trim().slice(0, 32)]);
+  }
+
   async setRole(id: number, role: Role): Promise<void> {
     await this.db.query('UPDATE users SET role = $2 WHERE id = $1', [id, role]);
   }

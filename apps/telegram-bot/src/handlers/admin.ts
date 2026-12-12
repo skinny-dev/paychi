@@ -3,6 +3,7 @@ import { formatMoney, normalizeCurrency, parseAmount, STATUS_LABELS_EN, TERMINAL
 import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { sendStoredFile, show } from '../util.ts';
+import { messageCustomer } from '../notify.ts';
 
 // The operator panel is English-only for now.
 export const admin = new Composer<BotContext>();
@@ -43,7 +44,8 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   const m = (n: number | null, c: string | null) => (n !== null && c ? formatMoney(n, c) : '-');
   const lines = [
     `<b>${o.ref}</b> · ${o.kind} · ${STATUS_LABELS_EN[o.status]}`,
-    `Customer: ${escapeHtml(user.displayName ?? '')} ${user.username ? '@' + escapeHtml(user.username) : ''} (tg ${user.platformUserId}, ${user.language})`,
+    `Customer: <a href="tg://user?id=${user.platformUserId}">${escapeHtml(user.displayName || 'open chat')}</a> ${user.username ? '@' + escapeHtml(user.username) : ''} (tg ${user.platformUserId}, ${user.language})`,
+    user.phone ? `Phone: <code>${escapeHtml(user.phone)}</code>` : 'Phone: not shared',
     `Created: ${formatDate(o.createdAt, 'en')}`,
     `Title: ${escapeHtml(o.title)}`,
     o.link ? `Link: ${escapeHtml(o.link)}` : '',
@@ -52,10 +54,16 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
     o.payAmountMinor !== null ? `Pays: ${m(o.payAmountMinor, o.payCurrency)} via ${o.paymentMethodId} (rate ${o.fxRate})` : '',
     `Files: ${files.length} · Login details: ${o.hasCredentials ? 'yes' : 'no'}`,
     o.quoteNote ? `Quote note: ${escapeHtml(o.quoteNote)}` : '',
+    o.detected ? `🔎 Detected: ${formatMoney(o.detected.amountMinor, o.detected.currency)} (${o.detected.source}, ${o.detected.confidence})${o.detected.note ? ' · ' + escapeHtml(o.detected.note) : ''}` : '',
+    ...(await ctx.paychi.orders.messages(o.id, 5)).map(msg => `${msg.sender === 'customer' ? '👤' : '🛠'} ${escapeHtml(msg.text.slice(0, 200))}`),
   ].filter(Boolean);
 
   const kb = new InlineKeyboard();
-  if (['submitted', 'quoted', 'awaiting_payment'].includes(o.status)) kb.text('💲 Set quote', `adm:quote:${o.ref}`).row();
+  if (['submitted', 'quoted', 'awaiting_payment'].includes(o.status)) {
+    if (o.detected) kb.text(`✅ Quote ${formatMoney(o.detected.amountMinor, o.detected.currency)}`, `adm:qdet:${o.ref}`).row();
+    kb.text('💲 Set quote', `adm:quote:${o.ref}`).text('🔎 Detect price', `adm:det:${o.ref}`).row();
+  }
+  kb.text('💬 Message customer', `adm:msg:${o.ref}`).row();
   if (o.status === 'payment_submitted') kb.text('✅ Payment OK', `adm:paid:${o.ref}`).text('⚠️ Payment problem', `adm:pp:${o.ref}`).row();
   if (o.status === 'paid') kb.text('📦 Complete', `adm:done:${o.ref}`).row();
   if (files.length) kb.text(`📎 Files (${files.length})`, `adm:files:${o.ref}`);
@@ -105,6 +113,51 @@ staff.callbackQuery(/^adm:qok:(PC-\w+)$/, async ctx => {
   await ctx.paychi.orders.setQuote(q.ref, ctx.user.id, q);
   await ctx.reply(`Quote sent for ${q.ref}.`);
   await adminOrderView(ctx, q.ref);
+});
+
+async function quotePreview(ctx: BotContext, ref: string, amount: number, currency: string, fee?: number, note?: string) {
+  const order = await ctx.paychi.orders.get(ref);
+  const categoryId = order.productId ? (await ctx.paychi.catalog.product(order.productId)).categoryId : null;
+  let preview;
+  try {
+    preview = await ctx.paychi.orders.preview(amount, currency, categoryId, fee);
+  } catch {
+    return ctx.reply(`No FX rate between ${currency} and ${ctx.paychi.config.baseCurrency}. Set one with /rate first.`);
+  }
+  ctx.session.pendingQuote = { ref, itemAmountMinor: amount, itemCurrency: currency, feeMinor: fee, note };
+  const methods = preview.methods.map(q => q.available
+    ? `• ${q.method.label.en}: ${formatMoney(q.payAmountMinor!, q.method.currency)}`
+    : `• ${q.method.label.en}: unavailable (${q.reason})`);
+  const kb = new InlineKeyboard().text('✅ Send quote to customer', `adm:qok:${ref}`).row().text('✏️ Change', `adm:quote:${ref}`).text('✖️ Cancel', `adm:o:${ref}`);
+  return ctx.reply([
+    `<b>Quote preview ${ref}</b>`,
+    `Item: ${formatMoney(amount, currency)}`,
+    `Fee: ${formatMoney(preview.feeMinor, currency)}${fee === undefined ? ' (from fee rules)' : ' (manual)'}`,
+    ...(fee === undefined ? preview.feeBreakdown.map(b => `   ${b.id}: ${formatMoney(b.minor, currency)}`) : []),
+    `Total: ${formatMoney(preview.totalMinor, currency)}`,
+    '', ...methods,
+    note ? `\nNote: ${escapeHtml(note)}` : '',
+  ].join('\n'), { parse_mode: 'HTML', reply_markup: kb });
+}
+
+staff.callbackQuery(/^adm:qdet:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const o = await ctx.paychi.orders.get(ctx.match[1]!);
+  if (!o.detected) return adminOrderView(ctx, o.ref);
+  await quotePreview(ctx, o.ref, o.detected.amountMinor, o.detected.currency);
+});
+
+staff.callbackQuery(/^adm:det:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery({ text: 'Looking for the price…' });
+  const found = await ctx.paychi.pricing.detectForOrder(ctx.match[1]!, ctx.loadFile);
+  if (!found) await ctx.reply(`No price found for ${ctx.match[1]}.${ctx.paychi.pricing.detector.aiEnabled ? '' : ' (AI reading is off: set ANTHROPIC_API_KEY to read invoices and unclear pages.)'}`);
+  await adminOrderView(ctx, ctx.match[1]!);
+});
+
+staff.callbackQuery(/^adm:msg:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  ctx.session.step = { name: 'admin_msg', ref: ctx.match[1]! };
+  await ctx.reply(`Type your message to the customer of <b>${ctx.match[1]}</b>:`, { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text('✖️ Cancel', `adm:o:${ctx.match[1]}`) });
 });
 
 // ---------- payment and closing ----------
@@ -169,29 +222,14 @@ staff.on('message', async (ctx, next) => {
       const fee = m?.[3] !== undefined ? parseAmount(m[3], currency) ?? 0 : undefined;
       if (!m || !amount) return ctx.reply('Could not read that. Example: 20 USD  or  20 USD fee 3');
       ctx.session.step = undefined;
-      const note = rest.join('\n').trim() || undefined;
-      const order = await ctx.paychi.orders.get(step.ref);
-      const categoryId = order.productId ? (await ctx.paychi.catalog.product(order.productId)).categoryId : null;
-      let preview;
-      try {
-        preview = await ctx.paychi.orders.preview(amount, currency, categoryId, fee);
-      } catch {
-        return ctx.reply(`No FX rate between ${currency} and ${ctx.paychi.config.baseCurrency}. Set one with /rate first.`);
-      }
-      ctx.session.pendingQuote = { ref: step.ref, itemAmountMinor: amount, itemCurrency: currency, feeMinor: fee, note };
-      const methods = preview.methods.map(q => q.available
-        ? `• ${q.method.label.en}: ${formatMoney(q.payAmountMinor!, q.method.currency)}`
-        : `• ${q.method.label.en}: unavailable (${q.reason})`);
-      const kb = new InlineKeyboard().text('✅ Send quote to customer', `adm:qok:${step.ref}`).row().text('✏️ Change', `adm:quote:${step.ref}`).text('✖️ Cancel', `adm:o:${step.ref}`);
-      return ctx.reply([
-        `<b>Quote preview ${step.ref}</b>`,
-        `Item: ${formatMoney(amount, currency)}`,
-        `Fee: ${formatMoney(preview.feeMinor, currency)}${fee === undefined ? ' (from fee rules)' : ' (manual)'}`,
-        ...(fee === undefined ? preview.feeBreakdown.map(b => `   ${b.id}: ${formatMoney(b.minor, currency)}`) : []),
-        `Total: ${formatMoney(preview.totalMinor, currency)}`,
-        '', ...methods,
-        note ? `\nNote: ${escapeHtml(note)}` : '',
-      ].join('\n'), { parse_mode: 'HTML', reply_markup: kb });
+      return quotePreview(ctx, step.ref, amount, currency, fee, rest.join('\n').trim() || undefined);
+    }
+    case 'admin_msg': {
+      if (!text) return ctx.reply('Type the message for the customer.');
+      ctx.session.step = undefined;
+      const { order } = await ctx.paychi.orders.operatorMessage(step.ref, ctx.user.id, text);
+      await messageCustomer(ctx.paychi, ctx.api, order, text);
+      return ctx.reply(`Sent to the customer of ${order.ref}.`, { reply_markup: new InlineKeyboard().text('Open order', `adm:o:${order.ref}`) });
     }
     case 'admin_payment_problem': {
       if (!text) return ctx.reply('Please type the problem.');

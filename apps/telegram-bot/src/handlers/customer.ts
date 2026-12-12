@@ -1,9 +1,10 @@
-import { Composer, InlineKeyboard } from 'grammy';
+import { Composer, InlineKeyboard, Keyboard } from 'grammy';
 import { formatMoney, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
 import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
 import { errorKey, fileFromMessage, show } from '../util.ts';
+import { alertOperators, operatorTargets } from '../notify.ts';
 
 export const customer = new Composer<BotContext>();
 
@@ -132,6 +133,27 @@ customer.callbackQuery('req:submit', async ctx => {
   for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
   await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
     new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
+  if (!ctx.user.phone) await askPhone(ctx);
+});
+
+// ---------- phone number (optional, so operators can call) ----------
+
+async function askPhone(ctx: BotContext) {
+  const kb = new Keyboard().requestContact(t(ctx.lang, 'btn_share_phone')).row().text(t(ctx.lang, 'btn_skip')).oneTime().resized();
+  await ctx.reply(t(ctx.lang, 'phone_ask'), { reply_markup: kb });
+}
+
+customer.on('message:contact', async ctx => {
+  const c = ctx.message.contact;
+  // Only accept the user's own number, not a forwarded contact card.
+  if (c.user_id !== ctx.from.id) return ctx.reply(t(ctx.lang, 'phone_ask'));
+  await ctx.paychi.users.setPhone(ctx.user.id, c.phone_number);
+  await ctx.reply(t(ctx.lang, 'phone_saved'), { reply_markup: { remove_keyboard: true } });
+});
+
+customer.hears([t('fa', 'btn_skip'), t('en', 'btn_skip')], async (ctx, next) => {
+  if (ctx.session.step) return next();
+  await ctx.reply(t(ctx.lang, 'phone_skipped'), { reply_markup: { remove_keyboard: true } });
 });
 
 // ---------- catalog ----------
@@ -246,6 +268,13 @@ customer.callbackQuery(/^ord:login:(PC-\w+)$/, async ctx => {
   await show(ctx, t(ctx.lang, 'req_login_q') + '\n\n' + t(ctx.lang, 'req_login_prompt'), new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), `ord:v:${ctx.match[1]}`));
 });
 
+customer.callbackQuery(/^ord:msg:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const o = await ctx.paychi.orders.getForUser(ctx.match[1]!, ctx.user.id);
+  ctx.session.step = { name: 'cust_msg', ref: o.ref };
+  await ctx.reply(t(ctx.lang, 'msg_prompt', { ref: o.ref }), { parse_mode: 'HTML', reply_markup: new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), `ord:v:${o.ref}`) });
+});
+
 customer.callbackQuery(/^ord:cx:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const ref = ctx.match[1]!;
@@ -301,6 +330,22 @@ customer.on('message', async (ctx, next) => {
       await ctx.deleteMessage().catch(() => {});
       await ctx.paychi.orders.addCredentials(step.ref, ctx.user.id, text);
       return ctx.reply(t(ctx.lang, 'login_added', { ref: step.ref }), { parse_mode: 'HTML', reply_markup: homeButton(ctx.lang) });
+    }
+    case 'cust_msg': {
+      const body = file?.text ?? text;
+      if (!body && !file) return ctx.reply(t(ctx.lang, 'msg_prompt', { ref: step.ref }), { parse_mode: 'HTML' });
+      ctx.session.step = undefined;
+      const { order } = await ctx.paychi.orders.customerMessage(step.ref, ctx.user.id, body || '[file]');
+      const who = escapeHtml(ctx.user.displayName ?? '') + (ctx.user.username ? ` @${escapeHtml(ctx.user.username)}` : '');
+      await alertOperators(ctx.paychi, ctx.api, `💬 <b>${order.ref}</b> · ${who}:\n\n${escapeHtml(body || '')}`,
+        new InlineKeyboard().text('↩️ Reply', `adm:msg:${order.ref}`).text('Open', `adm:o:${order.ref}`));
+      if (file) {
+        const [kind, id] = file.fileRef.split(':', 2) as [string, string];
+        for (const chat of await operatorTargets(ctx.paychi)) {
+          await (kind === 'photo' ? ctx.api.sendPhoto(chat, id, { caption: order.ref }) : ctx.api.sendDocument(chat, id, { caption: order.ref })).catch(() => {});
+        }
+      }
+      return ctx.reply(t(ctx.lang, 'msg_sent'), { reply_markup: homeButton(ctx.lang) });
     }
     case 'receipt': {
       const proof = file ?? (text ? { platform: 'telegram' as const, fileRef: 'text', text } : null);

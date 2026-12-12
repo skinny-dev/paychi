@@ -1,4 +1,4 @@
-import type { Attachment, Category, Order, Product, User, Variant } from './types.ts';
+import type { Attachment, Category, Order, OrderMessage, Product, User, Variant } from './types.ts';
 
 type Row = Record<string, any>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -6,7 +6,7 @@ const date = (v: unknown) => (v === null || v === undefined ? null : new Date(v 
 
 export const toUser = (r: Row): User => ({
   id: r.id, platform: r.platform, platformUserId: r.platform_user_id, displayName: r.display_name,
-  username: r.username, language: r.language, role: r.role, blocked: r.blocked,
+  username: r.username, language: r.language, role: r.role, blocked: r.blocked, phone: r.phone ?? null,
 });
 
 export const toCategory = (r: Row): Category => ({ id: r.id, nameEn: r.name_en, nameFa: r.name_fa, sort: r.sort });
@@ -31,9 +31,18 @@ export const toOrder = (r: Row): Order => ({
   paymentMethodId: r.payment_method_id, payAmountMinor: num(r.pay_amount_minor), payCurrency: r.pay_currency,
   fxRate: num(r.fx_rate), payDeadline: date(r.pay_deadline),
   quoteNote: r.quote_note, deliveryNote: r.delivery_note, rejectReason: r.reject_reason,
-  promotedProductId: r.promoted_product_id, createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at),
+  promotedProductId: r.promoted_product_id,
+  detected: r.detected_amount_minor !== null && r.detected_amount_minor !== undefined ? {
+    amountMinor: Number(r.detected_amount_minor), currency: r.detected_currency, source: r.detected_source,
+    confidence: r.detected_confidence, note: r.detected_note, at: new Date(r.detected_at),
+  } : null,
+  createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at),
 });
 
 export const toAttachment = (r: Row): Attachment => ({
   id: r.id, orderId: r.order_id, kind: r.kind, platform: r.platform, fileRef: r.file_ref, text: r.text, createdAt: new Date(r.created_at),
+});
+
+export const toOrderMessage = (r: Row): OrderMessage => ({
+  id: r.id, orderId: r.order_id, sender: r.sender, userId: r.user_id, text: r.text, createdAt: new Date(r.created_at),
 });

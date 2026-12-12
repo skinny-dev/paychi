@@ -2,13 +2,14 @@ import type { Db, Queryable } from '../db/db.ts';
 import type { PaychiConfig } from '../config.ts';
 import { computeFee, quoteMethods, type MethodQuote } from '../fees.ts';
 import { extractUrls, hostOf } from '../links.ts';
-import { toAttachment, toOrder } from '../mappers.ts';
+import { toAttachment, toOrder, toOrderMessage } from '../mappers.ts';
 import { newOrderRef, normalizeRef } from '../ref.ts';
 import { canTransition, USER_CANCELLABLE, type OrderStatus } from '../status.ts';
 import type { SecretBox } from '../crypto.ts';
 import { PaychiError } from '../errors.ts';
 import { normalizeCurrency } from '../money.ts';
-import type { Attachment, FileInput, Order, OrderEvent } from '../types.ts';
+import type { Attachment, FileInput, Order, OrderEvent, OrderMessage } from '../types.ts';
+import type { DetectedPrice } from '../pricing/extract.ts';
 import type { CatalogService } from './catalog.ts';
 import type { RateService } from './rates.ts';
 import type { UserService } from './users.ts';
@@ -320,6 +321,44 @@ export class OrderService {
   async addFile(ref: string, userId: number, file: FileInput): Promise<void> {
     const order = await this.getForUser(ref, userId);
     await this.addAttachment(this.db, order.id, 'invoice', file);
+  }
+
+  // ---------- detected price ----------
+
+  async saveDetectedPrice(orderId: number, p: DetectedPrice): Promise<void> {
+    await this.db.query(
+      `UPDATE orders SET detected_amount_minor = $2, detected_currency = $3, detected_source = $4,
+         detected_confidence = $5, detected_note = $6, detected_at = now() WHERE id = $1`,
+      [orderId, p.amountMinor, p.currency, p.source, p.confidence, p.note ?? null],
+    );
+  }
+
+  // ---------- conversation ----------
+
+  /** Customer side: only on their own orders. */
+  async customerMessage(ref: string, userId: number, text: string): Promise<{ order: Order; message: OrderMessage }> {
+    const order = await this.getForUser(ref, userId);
+    return { order, message: await this.insertMessage(order.id, 'customer', userId, text) };
+  }
+
+  async operatorMessage(ref: string, operatorId: number, text: string): Promise<{ order: Order; message: OrderMessage }> {
+    await this.users.assertStaff(operatorId);
+    const order = await this.get(ref);
+    return { order, message: await this.insertMessage(order.id, 'operator', operatorId, text) };
+  }
+
+  async messages(orderId: number, limit = 20): Promise<OrderMessage[]> {
+    const { rows } = await this.db.query('SELECT * FROM (SELECT * FROM order_messages WHERE order_id = $1 ORDER BY id DESC LIMIT $2) m ORDER BY id', [orderId, limit]);
+    return rows.map(toOrderMessage);
+  }
+
+  private async insertMessage(orderId: number, sender: OrderMessage['sender'], userId: number, text: string): Promise<OrderMessage> {
+    if (!text.trim()) throw new PaychiError('invalid_input', 'empty message');
+    const { rows } = await this.db.query(
+      'INSERT INTO order_messages (order_id, sender, user_id, text) VALUES ($1, $2, $3, $4) RETURNING *',
+      [orderId, sender, userId, text.trim().slice(0, MAX_TEXT)],
+    );
+    return toOrderMessage(rows[0]!);
   }
 
   // ---------- internals ----------

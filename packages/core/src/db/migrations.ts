@@ -139,6 +139,29 @@ CREATE TABLE kv_sessions (
 INSERT INTO categories (id, name_en, name_fa, sort) VALUES ('other', 'Other', 'سایر', 100);
 `,
   },
+  {
+    version: 2,
+    sql: `
+ALTER TABLE orders ADD COLUMN detected_amount_minor BIGINT;
+ALTER TABLE orders ADD COLUMN detected_currency TEXT;
+ALTER TABLE orders ADD COLUMN detected_source TEXT;
+ALTER TABLE orders ADD COLUMN detected_confidence TEXT;
+ALTER TABLE orders ADD COLUMN detected_note TEXT;
+ALTER TABLE orders ADD COLUMN detected_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN phone TEXT;
+
+-- Conversation between operators and the customer about one order.
+CREATE TABLE order_messages (
+  id         SERIAL PRIMARY KEY,
+  order_id   INT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender     TEXT NOT NULL,   -- customer | operator
+  user_id    INT REFERENCES users(id),
+  text       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX order_messages_order_idx ON order_messages(order_id, id);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

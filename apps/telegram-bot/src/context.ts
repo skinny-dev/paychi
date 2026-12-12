@@ -1,5 +1,5 @@
 import type { Context, SessionFlavor, StorageAdapter } from 'grammy';
-import type { FileInput, Lang, Paychi, User } from '@paychi/core';
+import type { FileInput, FileLoader, Lang, Paychi, User } from '@paychi/core';
 import type { Key } from './i18n.ts';
 
 export interface Draft {
@@ -21,6 +21,8 @@ export type Step =
   | { name: 'cat_details' }
   | { name: 'add_login'; ref: string }
   | { name: 'receipt'; ref: string }
+  | { name: 'cust_msg'; ref: string }
+  | { name: 'admin_msg'; ref: string }
   | { name: 'admin_quote'; ref: string }
   | { name: 'admin_reject'; ref: string }
   | { name: 'admin_payment_problem'; ref: string }
@@ -38,6 +40,8 @@ export interface BotFlavor {
   lang: Lang;
   t: (key: Key, params?: Record<string, string | number>) => string;
   isStaff: boolean;
+  /** Downloads stored Telegram files (for reading invoices). */
+  loadFile?: FileLoader;
 }
 
 export type BotContext = Context & SessionFlavor<SessionData> & BotFlavor;

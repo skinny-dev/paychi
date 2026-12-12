@@ -56,6 +56,7 @@ export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
   if (o.status === 'payment_submitted') kb.text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`).row();
   if (['submitted', 'quoted', 'awaiting_payment', 'payment_submitted', 'paid'].includes(o.status)) kb.text(t(lang, 'btn_add_login'), `ord:login:${o.ref}`).row();
   if (['submitted', 'quoted', 'awaiting_payment'].includes(o.status)) kb.text(t(lang, 'btn_cancel_order'), `ord:cx:${o.ref}`).row();
+  kb.text(t(lang, 'btn_message_support'), `ord:msg:${o.ref}`).row();
   kb.text(t(lang, 'btn_back'), 'ord:list').text(t(lang, 'btn_home'), 'm:home');
   return kb;
 }
