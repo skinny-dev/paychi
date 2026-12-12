@@ -353,7 +353,7 @@ describe('telegram flow', () => {
   });
 
   it('shows a site offer next to the plan and sends it to an operator when picked', async () => {
-    const p = await harness(async () => ({ html: '<h3>Starter</h3>$1 first month <p>Then $6 per month</p><h3>Pro</h3><p>$99 / month</p>', contentType: 'text/html' }));
+    const p = await harness(async () => ({ html: '<h3>Starter</h3>$1 first month <p>Then $6 per month</p><h3>Pro</h3><p><s>$120</s> $99 / month</p>', contentType: 'text/html' }));
     await p.text(100, '/start');
     await p.press(100, 'lang:en');
     const operator = (await p.paychi.users.findByPlatform('telegram', '900'))!;
@@ -367,6 +367,7 @@ describe('telegram flow', () => {
     await p.text(100, 'https://tunes.example/');
     await p.press(100, 'req:next');
     expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: 6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
+    expect(p.lastText()).toContain('was 120.00 USD');
     await p.press(100, 'm:home');
 
     await pick();

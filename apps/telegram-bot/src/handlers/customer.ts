@@ -98,8 +98,8 @@ async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
   await show(ctx, t(ctx.lang, 'plans_looking'));
   const { verified, drafted } = await ctx.paychi.pricing.plansFor(url).catch(() => ({ verified: [], drafted: [] }));
   const plans = [
-    ...verified.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: true, offer: p.offer })),
-    ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false, offer: p.offer })),
+    ...verified.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: true, offer: p.offer, wasMinor: p.wasMinor })),
+    ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false, offer: p.offer, wasMinor: p.wasMinor })),
   ].slice(0, 10);
   if (!plans.length) return false;
   const d = ctx.session.draft!;
@@ -116,6 +116,7 @@ async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
       mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
       fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
     }));
+    if (p.wasMinor) lines.push(t(ctx.lang, 'plan_was', { price: formatMoney(p.wasMinor, p.currency, ctx.lang) }));
     if (p.offer) lines.push(t(ctx.lang, 'plan_offer', offerText(ctx, p.offer)));
     kb.text(`${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
   }

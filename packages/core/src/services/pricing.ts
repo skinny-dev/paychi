@@ -30,8 +30,9 @@ export class PricingService {
     const found = await this.detector.plansFromUrl(url).catch(() => null);
     // An approved price still shows the offer the site has right now.
     for (const v of verified) {
-      const offer = found?.plans.find(p => p.name.toLowerCase() === v.name.toLowerCase())?.offer;
-      if (offer) v.offer = offer;
+      const live = found?.plans.find(p => p.name.toLowerCase() === v.name.toLowerCase());
+      if (live?.offer) v.offer = live.offer;
+      if (live?.wasMinor && live.amountMinor === v.amountMinor && live.currency === v.currency) v.wasMinor = live.wasMinor;
     }
     const known = new Set(verified.map(v => v.name.toLowerCase()));
     const drafted = (found?.plans ?? []).filter(p => !known.has(p.name.toLowerCase()));

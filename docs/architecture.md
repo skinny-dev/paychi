@@ -67,7 +67,7 @@ When a customer sends a site link, `pricing.plansFor(url)` looks for the site's 
 
 Popular sites have a known price page in `pricing/sources.ts` (e.g. Netflix's US help page, or the US App Store for ChatGPT and Canva, whose own pages don't give servers a price). Any link to such a site reads that page. To add a site, add an entry there and a test.
 
-The reader would rather show nothing than a wrong price: it keeps $0 trials and first-month offers apart from the price (`PlanOption.offer`) and skips monthly rates that need a yearly payment, the same plan name at two prices, invoice/checkout links, and redirects to another company's site. When nothing is left, the request goes to an operator.
+The reader would rather show nothing than a wrong price: it keeps $0 trials and first-month offers apart from the price (`PlanOption.offer`; also "50% off for 3 months"), notes crossed-out old prices (`wasMinor`), and skips monthly rates that need a yearly payment, the same plan name at two prices, invoice/checkout links, and redirects to another company's site. When nothing is left, the request goes to an operator.
 
 - The bot lists each plan as price + fee = total, plus the amount in the first available payment method.
 - ✅ plans are exact: we paid for them before, or an operator approved them (`product_variants.verified_at`). Picking one quotes the order instantly.

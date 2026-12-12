@@ -110,6 +110,15 @@ describe('regular prices only', () => {
       { amountMinor: 0, currency: 'USD', length: '3 months' }, { amountMinor: 100, currency: 'USD', length: 'first month' }, null,
       null, null, { amountMinor: 0, currency: 'USD', length: '3 months' }]);
   });
+  it('reads percentage deals and crossed-out prices', () => {
+    const plans = extractPlans(`
+      <h3>Solo</h3><p>$20 / month</p><p>50% off for 3 months</p>
+      <h3>Duo</h3><p><del>$30 / month</del> $24 / month</p>
+      <h3>Family</h3><span class="price line-through">$40</span><span>$35 /mo</span>
+      <h3>Team</h3><p>$50 / month</p><p>Save 20% with yearly billing</p>`);
+    expect(show(plans)).toEqual(['Solo · monthly=2000USD', 'Duo · monthly=2400USD', 'Family · monthly=3500USD', 'Team · monthly=5000USD']);
+    expect(plans.map(p => p.offer ?? p.wasMinor ?? null)).toEqual([{ amountMinor: 1000, currency: 'USD', length: '3 months' }, 3000, 4000, null]);
+  });
   it('does not mistake credits or savings for a yearly price', () => {
     expect(show(extractPlans('<h3>Max</h3>$100 per month, with $900 a year in credits<h3>Pro</h3>$20 /month, save $40 a year')))
       .toEqual(['Max · monthly=10000USD', 'Pro · monthly=2000USD']);

@@ -13,7 +13,7 @@ export interface Draft {
   credentials?: string;
   wantsLogin?: boolean;
   /** Plans found for the link, so a button press can pick one. */
-  plans?: { name: string; amountMinor: number; currency: string; verified: boolean; offer?: PlanOffer }[];
+  plans?: { name: string; amountMinor: number; currency: string; verified: boolean; offer?: PlanOffer; wasMinor?: number }[];
   planName?: string;
   /** The introductory offer the customer asked for, in words for the operator. */
   offer?: string;
