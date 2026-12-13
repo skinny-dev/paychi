@@ -432,10 +432,17 @@ customer.callbackQuery(/^ord:pay:(PC-\w+)$/, async ctx => {
   const options = (await ctx.paychi.orders.paymentOptions(ref, ctx.user.id)).filter(o => o.available);
   if (!options.length) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
   const kb = new InlineKeyboard();
-  for (const o of options) kb.text(`${o.method.label[ctx.lang]} · ${formatMoney(o.payAmountMinor!, o.method.currency, ctx.lang)}`, `ord:pm:${ref}:${o.method.id}`).row();
+  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
+  for (const m of ctx.paychi.config.paymentMethods) {
+    const o = options.find(x => x.method.id === m.id);
+    if (o) kb.text(`${m.label[ctx.lang]} · ${formatMoney(o.payAmountMinor!, m.currency, ctx.lang)}`, `ord:pm:${ref}:${m.id}`).row();
+    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[ctx.lang]} · ${t(ctx.lang, 'pay_soon')}`, 'ord:soon').row();
+  }
   kb.text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`);
   await show(ctx, t(ctx.lang, 'pay_choose', { ref }), kb);
 });
+
+customer.callbackQuery('ord:soon', ctx => ctx.answerCallbackQuery({ text: t(ctx.lang, 'pay_soon') }));
 
 customer.callbackQuery(/^ord:pm:(PC-\w+):([a-z0-9_]+)$/, async ctx => {
   await ctx.answerCallbackQuery();

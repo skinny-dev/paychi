@@ -200,7 +200,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       return {
         itemAmountMinor: q.itemAmountMinor, itemCurrency: q.itemCurrency, feeMinor: q.feeMinor, totalMinor: q.totalMinor,
         methods: q.methods.map(m => ({ id: m.method.id, label: m.method.label, available: m.available, payAmountMinor: m.payAmountMinor ?? null, payCurrency: m.method.currency })),
-        soon: paychi.config.paymentMethods.filter(m => !m.enabled).map(m => ({ id: m.id, label: m.label })),
+        soon: paychi.config.paymentMethods.filter(m => !m.enabled && m.comingSoon).map(m => ({ id: m.id, label: m.label })),
       };
     } catch (err) {
       if (err instanceof PaychiError && err.code === 'rate_missing') throw new HttpError(409, 'rate_missing');

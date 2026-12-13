@@ -43,7 +43,9 @@ const gatewayCard = z.object({
 
 const paymentMethod = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
-  type: z.enum(['card_to_card', 'crypto', 'app', 'manual']),
+  type: z.enum(['card_to_card', 'online', 'crypto', 'app', 'manual']),
+  /** Shown to customers greyed out as "coming soon" while not enabled. */
+  comingSoon: z.boolean().default(false),
   currency: z.string().transform(s => s.toUpperCase()),
   enabled: z.boolean().default(true),
   label: localized,
@@ -150,12 +152,26 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       },
     },
     {
+      // Shaparak IPG through the Paychi Gateway, once a merchant account (Zibal, Zarinpal or a bank) is connected.
+      id: 'ipg_irr',
+      type: 'online',
+      currency: 'IRR',
+      enabled: false,
+      comingSoon: true,
+      roundTo: 10000,
+      label: { en: 'Online payment (Shaparak)', fa: 'پرداخت آنلاین (شاپرک)' },
+      instructions: {
+        en: 'Pay {amount} online on the bank page before {deadline}. Reference: {ref}',
+        fa: 'مبلغ {amount} را تا {deadline} در صفحه بانک به‌صورت آنلاین پرداخت کنید. کد پیگیری: {ref}',
+      },
+    },
+    {
       id: 'card_irr',
       type: 'card_to_card',
       currency: 'IRR',
       enabled: true, // Paychi Gateway: unique amount on a Paychi card, matched from bank SMS
       roundTo: 10000,
-      label: { en: 'Paychi Gateway (card to card)', fa: 'درگاه پرداخت پی‌چی (کارت به کارت)' },
+      label: { en: 'Card to card', fa: 'پرداخت کارت به کارت' },
       instructions: {
         en: 'Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}',
         fa: 'دقیقاً مبلغ {amount} را تا {deadline} به کارت {card} به نام {holder} ({bank}) واریز کنید. با رسیدن همین مبلغ، پرداخت خودکار تأیید می‌شود؛ می‌توانید رسید را هم همین‌جا بفرستید. کد پیگیری: {ref}',
@@ -166,7 +182,8 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       type: 'crypto',
       currency: 'USDT',
       enabled: false, // not offered yet
-      label: { en: 'Tether USDT (TRC20)', fa: 'تتر USDT (شبکه TRC20)' },
+      comingSoon: true,
+      label: { en: 'Crypto (USDT TRC20)', fa: 'پرداخت با ارز دیجیتال (تتر TRC20)' },
       instructions: {
         en: 'Send exactly {amount} on TRC20 to the address T... (placeholder) before {deadline}, then send the transaction hash or a screenshot here. Reference: {ref}',
         fa: 'دقیقاً {amount} را روی شبکه TRC20 تا {deadline} به آدرس T... (نمونه) بفرستید و هش تراکنش یا اسکرین‌شات را همین‌جا ارسال کنید. کد پیگیری: {ref}',

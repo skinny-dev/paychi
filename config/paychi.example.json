@@ -53,13 +53,29 @@
       "roundTo": 10000
     },
     {
+      "id": "ipg_irr",
+      "type": "online",
+      "currency": "IRR",
+      "enabled": false,
+      "comingSoon": true,
+      "roundTo": 10000,
+      "label": {
+        "en": "Online payment (Shaparak)",
+        "fa": "پرداخت آنلاین (شاپرک)"
+      },
+      "instructions": {
+        "en": "Pay {amount} online on the bank page before {deadline}. Reference: {ref}",
+        "fa": "مبلغ {amount} را تا {deadline} در صفحه بانک به‌صورت آنلاین پرداخت کنید. کد پیگیری: {ref}"
+      }
+    },
+    {
       "id": "card_irr",
       "type": "card_to_card",
       "currency": "IRR",
       "enabled": true,
       "label": {
-        "en": "Paychi Gateway (card to card)",
-        "fa": "درگاه پرداخت پی‌چی (کارت به کارت)"
+        "en": "Card to card",
+        "fa": "پرداخت کارت به کارت"
       },
       "instructions": {
         "en": "Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}",
@@ -74,15 +90,16 @@
       "currency": "USDT",
       "enabled": false,
       "label": {
-        "en": "Tether USDT (TRC20)",
-        "fa": "تتر USDT (شبکه TRC20)"
+        "en": "Crypto (USDT TRC20)",
+        "fa": "پرداخت با ارز دیجیتال (تتر TRC20)"
       },
       "instructions": {
         "en": "Send exactly {amount} on TRC20 to the address T... (placeholder) before {deadline}, then send the transaction hash or a screenshot here. Reference: {ref}",
         "fa": "دقیقاً {amount} را روی شبکه TRC20 تا {deadline} به آدرس T... (نمونه) بفرستید و هش تراکنش یا اسکرین‌شات را همین‌جا ارسال کنید. کد پیگیری: {ref}"
       },
       "surchargePercent": 0,
-      "roundTo": 1
+      "roundTo": 1,
+      "comingSoon": true
     }
   ],
   "fx": {
