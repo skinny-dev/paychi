@@ -1,4 +1,4 @@
-import { ClaudePriceReader, createPaychi, createPgDb, formatMoney, loadConfig, migrate } from '@paychi/core';
+import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi, createPgDb, formatMoney, loadConfig, migrate } from '@paychi/core';
 import { Api, InlineKeyboard } from 'grammy';
 import { telegramFileLoader } from './files.ts';
 import { createBot, BOT_COMMANDS } from './bot.ts';
@@ -20,7 +20,8 @@ await migrate(db);
 
 // AI price reading (unclear pages, invoice photos/PDFs) is on when an Anthropic key is configured.
 const aiPriceReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_PRICING !== 'off' ? new ClaudePriceReader() : null;
-const paychi = createPaychi({ db, config, encryptionKey, aiPriceReader });
+const aiRequestReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_REQUESTS !== 'off' ? new ClaudeRequestReader() : null;
+const paychi = createPaychi({ db, config, encryptionKey, aiPriceReader, aiRequestReader });
 const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
 await paychi.users.syncStaff('telegram', adminIds);
 
@@ -61,5 +62,5 @@ process.once('SIGTERM', stop);
 
 await bot.start({
   allowed_updates: ['message', 'callback_query'],
-  onStart: me => console.log(`Paychi bot @${me.username} running (quote mode: ${config.quoteMode}, admins: ${adminIds.length}, AI pricing: ${aiPriceReader ? 'on' : 'off'})`),
+  onStart: me => console.log(`Paychi bot @${me.username} running (quote mode: ${config.quoteMode}, admins: ${adminIds.length}, AI pricing: ${aiPriceReader ? 'on' : 'off'}, AI requests: ${aiRequestReader ? 'on' : 'off'}, model: ${process.env.PAYCHI_AI_MODEL || DEFAULT_AI_MODEL})`),
 });

@@ -218,3 +218,27 @@ describe('Google AI plans', () => {
     expect(extractFromSource(html, src).map(p => p.name)).toEqual(['Google AI Pro · monthly', 'Google AI Ultra · monthly']);
   });
 });
+
+describe('understanding written requests', () => {
+  it('finds the service and plan in Persian and English messages, without AI', async () => {
+    const { matchRequest, planScore } = await import('../src/pricing/intent.ts');
+    expect(matchRequest('اشتراک کلاد مکس میخواستم')).toMatchObject({ url: 'https://claude.ai', planWords: ['max'] });
+    expect(matchRequest('سلام، اسپاتیفای فمیلی سالانه دارید؟')).toMatchObject({ url: 'https://spotify.com', planWords: ['family', 'yearly'] });
+    expect(matchRequest('need ChatGPT Plus')).toMatchObject({ url: 'https://chatgpt.com', planWords: ['plus'] });
+    expect(matchRequest('تلگرام پریمیوم میخوام')?.url).toBe('https://telegram.org');
+    expect(matchRequest('سلام وقت بخیر')).toBeNull();
+    expect(matchRequest('google account help')).toBeNull(); // "go" inside "google" is not a plan or service
+    expect(matchRequest('claude or chatgpt?')).toBeNull(); // two services: let a person ask
+    expect(planScore('Max · monthly', ['max'])).toBeGreaterThan(planScore('Pro · monthly', ['max']));
+  });
+
+  it('asks AI only when the names list finds nothing', async () => {
+    const calls: string[] = [];
+    const { paychi } = await setup({}, {
+      aiRequestReader: { intent: async (text: string) => { calls.push(text); return { url: 'https://example-ai.com', planWords: ['pro'] }; } },
+    });
+    expect((await paychi.pricing.understand('کلاد پرو'))?.source).toBe('names');
+    expect(await paychi.pricing.understand('اون هوش مصنوعی عکس‌ساز')).toMatchObject({ url: 'https://example-ai.com', source: 'ai' });
+    expect(calls).toEqual(['اون هوش مصنوعی عکس‌ساز']);
+  });
+});

@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { extractUrls, formatMoney, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { extractUrls, formatMoney, planScore, planWordsIn, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
@@ -65,7 +65,15 @@ customer.callbackQuery('req:next', async ctx => {
   if (!d.details.length && !d.files.length) return show(ctx, t(ctx.lang, 'req_need_details'), draftKb(ctx));
   ctx.session.step = undefined;
   const url = extractUrls(d.details.join('\n'))[0];
-  if (url && await showPlans(ctx, url)) return;
+  if (url && await showPlans(ctx, url, planWordsIn(d.details.join('\n')))) return;
+  if (!url) {
+    // No link: maybe they named the service, e.g. «اشتراک کلاد مکس میخواستم».
+    const intent = await ctx.paychi.pricing.understand(d.details.join('\n'));
+    if (intent) {
+      d.details.push(intent.url); // so the order knows the site, like a pasted link
+      if (await showPlans(ctx, intent.url, intent.planWords)) return;
+    }
+  }
   await askPriceNote(ctx, url ? t(ctx.lang, isInvoiceLink(url) ? 'req_invoice_link' : 'plans_none') + '\n\n' : '');
 });
 
@@ -97,7 +105,7 @@ function offerText(ctx: BotContext, o: PlanOffer) {
 }
 
 /** Lists the site's plans with our fee included. Returns false when none were found. */
-async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
+async function showPlans(ctx: BotContext, url: string, planWords: string[] = []): Promise<boolean> {
   await show(ctx, t(ctx.lang, 'plans_looking'));
   const { verified, drafted } = await ctx.paychi.pricing.plansFor(url).catch(() => ({ verified: [], drafted: [] }));
   const plans = [
@@ -105,6 +113,9 @@ async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
     ...drafted.map(p => ({ name: p.name, amountMinor: p.amountMinor, currency: p.currency, verified: false, offer: p.offer, wasMinor: p.wasMinor })),
   ].slice(0, 10);
   if (!plans.length) return false;
+  // Put the plan the customer asked for ("کلاد مکس" -> Max) first and point at it.
+  const best = planWords.length ? Math.max(0, ...plans.map(p => planScore(p.name, planWords))) : 0;
+  if (best > 0) plans.sort((a, b) => planScore(b.name, planWords) - planScore(a.name, planWords));
   const d = ctx.session.draft!;
   d.plans = plans;
   const lines: string[] = [];
@@ -115,13 +126,14 @@ async function showPlans(ctx: BotContext, url: string): Promise<boolean> {
     const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : '?';
     const pay = priced?.method?.payAmountMinor !== undefined
       ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
-    lines.push(t(ctx.lang, 'plan_line', {
+    const picked = best > 0 && planScore(p.name, planWords) === best;
+    lines.push((picked ? '👉 ' : '') + t(ctx.lang, 'plan_line', {
       mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
       fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
     }));
     if (p.wasMinor) lines.push(t(ctx.lang, 'plan_was', { price: formatMoney(p.wasMinor, p.currency, ctx.lang) }));
     if (p.offer) lines.push(t(ctx.lang, 'plan_offer', offerText(ctx, p.offer)));
-    kb.text(`${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
+    kb.text(`${picked ? '👉 ' : ''}${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
   }
   if (plans.some(p => p.offer)) lines.push('', t(ctx.lang, 'plans_offer_note'));
   kb.text(t(ctx.lang, 'btn_plan_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
@@ -499,6 +511,16 @@ customer.on('message', async (ctx, next) => {
     ctx.session.draft = { details: [text], files: [] } satisfies Draft;
     ctx.session.step = { name: 'req_details' };
     return ctx.reply(t(ctx.lang, 'req_got', { count: 1 }), { reply_markup: draftKb(ctx) });
+  }
+  // A service named in words outside any flow: go straight to its plans.
+  if (text.length >= 3 && !text.startsWith('/')) {
+    const intent = await ctx.paychi.pricing.understand(text);
+    if (intent) {
+      ctx.session.draft = { details: [text, intent.url], files: [] } satisfies Draft;
+      ctx.session.step = undefined;
+      if (await showPlans(ctx, intent.url, intent.planWords)) return;
+      return askPriceNote(ctx, t(ctx.lang, 'plans_none') + '\n\n');
+    }
   }
   return next();
 });

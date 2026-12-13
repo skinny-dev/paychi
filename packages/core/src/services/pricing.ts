@@ -3,6 +3,8 @@ import { toOrder } from '../mappers.ts';
 import type { PriceDetector } from '../pricing/detector.ts';
 import type { DetectedPrice } from '../pricing/extract.ts';
 import type { PlanOption } from '../pricing/plans.ts';
+import { KNOWN_SERVICE_URLS, matchRequest, type RequestIntent } from '../pricing/intent.ts';
+import type { AiRequestReader } from '../pricing/ai.ts';
 import { hostOf } from '../links.ts';
 import type { CatalogService } from './catalog.ts';
 import type { Order } from '../types.ts';
@@ -14,7 +16,22 @@ export type FileLoader = (fileRef: string) => Promise<{ bytes: Buffer; mime: str
 export interface PriceChange { order: Order; previous: { amountMinor: number; currency: string }; current: DetectedPrice }
 
 export class PricingService {
-  constructor(private db: Db, private orders: OrderService, private catalog: CatalogService, readonly detector: PriceDetector) {}
+  constructor(
+    private db: Db, private orders: OrderService, private catalog: CatalogService, readonly detector: PriceDetector,
+    private requestReader: AiRequestReader | null = null,
+  ) {}
+
+  /**
+   * Which service a free-text request is about («اشتراک کلاد مکس میخواستم»):
+   * the free name list first, then AI if it's configured.
+   */
+  async understand(text: string): Promise<RequestIntent | null> {
+    const byName = matchRequest(text);
+    if (byName) return byName;
+    if (!this.requestReader || text.trim().length < 3) return null;
+    const ai = await this.requestReader.intent(text, KNOWN_SERVICE_URLS).catch(() => null);
+    return ai ? { ...ai, source: 'ai' } : null;
+  }
 
   /**
    * Plans a customer can pick for a link: ones we've paid for or an operator

@@ -35,9 +35,56 @@ If no price is visible, set found to false. Never guess a number that isn't show
  * SDK picks up). Server-side fallbacks are on so a rare refusal is retried on
  * the fallback model instead of failing.
  */
+/**
+ * Server-side refusal fallbacks exist only on some models (not Haiku), so
+ * send them only where they're accepted.
+ */
+function fallbackParams(model: string): { betas?: string[]; fallbacks?: 'default' } {
+  return /^claude-(opus-5|fable-5|sonnet-5-5|mythos-5)/.test(model)
+    ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
+    : {};
+}
+
+/** Default model for Paychi's small reading jobs: cheap and quick. Override with PAYCHI_AI_MODEL. */
+export const DEFAULT_AI_MODEL = 'claude-haiku-5-5';
+
+/** Works out which service and plan a free-text request means. */
+export interface AiRequestReader {
+  intent(text: string, knownUrls: string[]): Promise<{ url: string; planWords: string[] } | null>;
+}
+
+const Intent = z.object({
+  service_url: z.string().nullable().describe('Homepage of the service the customer wants to pay for, e.g. https://claude.ai. null if unclear.'),
+  plan_words: z.array(z.string()).describe('Plan and period words in English, lowercase, e.g. ["max", "yearly"]'),
+});
+
+export class ClaudeRequestReader implements AiRequestReader {
+  private client: Anthropic;
+  constructor(private model = process.env.PAYCHI_AI_MODEL || DEFAULT_AI_MODEL, client?: Anthropic) {
+    this.client = client ?? new Anthropic();
+  }
+
+  async intent(text: string, knownUrls: string[]) {
+    const res = await this.client.beta.messages.parse({
+      model: this.model,
+      max_tokens: 2000,
+      ...fallbackParams(this.model),
+      output_config: { effort: 'low', format: betaZodOutputFormat(Intent) },
+      system: `Customers of a payment service write (often in Persian) what they want to buy, e.g. "اشتراک کلاد مکس میخواستم" = Claude, plan Max.
+Return the service's homepage URL and the plan/period words. Prefer one of these when it fits: ${knownUrls.join(', ')}.
+If the message doesn't name a specific online service, return null for service_url. Never invent a service.`,
+      messages: [{ role: 'user', content: [{ type: 'text', text: `<customer_message>\n${text.slice(0, 2000)}\n</customer_message>` }] }],
+    });
+    if (res.stop_reason === 'refusal' || !res.parsed_output?.service_url) return null;
+    const url = res.parsed_output.service_url.trim();
+    if (!/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(url)) return null;
+    return { url, planWords: res.parsed_output.plan_words.map(w => w.toLowerCase()).slice(0, 4) };
+  }
+}
+
 export class ClaudePriceReader implements AiPriceReader {
   private client: Anthropic;
-  constructor(private model = process.env.PAYCHI_AI_MODEL || 'claude-opus-5-5', client?: Anthropic) {
+  constructor(private model = process.env.PAYCHI_AI_MODEL || DEFAULT_AI_MODEL, client?: Anthropic) {
     this.client = client ?? new Anthropic();
   }
 
@@ -45,8 +92,7 @@ export class ClaudePriceReader implements AiPriceReader {
     const res = await this.client.beta.messages.parse({
       model: this.model,
       max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...fallbackParams(this.model),
       output_config: { effort: 'low', format: betaZodOutputFormat(Result) },
       system: SYSTEM,
       messages: [{ role: 'user', content }],
@@ -69,8 +115,7 @@ export class ClaudePriceReader implements AiPriceReader {
     const res = await this.client.beta.messages.parse({
       model: this.model,
       max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...fallbackParams(this.model),
       output_config: { effort: 'low', format: betaZodOutputFormat(Plans) },
       system: 'You read pricing pages and list every paid plan with its price exactly as shown. Include the billing period in the plan name (e.g. "Plus · monthly"). Skip free plans and plans without a visible price. Never invent prices.',
       messages: [{ role: 'user', content: [{ type: 'text', text: `Page: ${url}\n\n<page_text>\n${body}\n</page_text>` }] }],

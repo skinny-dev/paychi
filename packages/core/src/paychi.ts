@@ -7,7 +7,7 @@ import { RateService } from './services/rates.ts';
 import { UserService } from './services/users.ts';
 import { PricingService } from './services/pricing.ts';
 import { PriceDetector, type PageFetch } from './pricing/detector.ts';
-import type { AiPriceReader } from './pricing/ai.ts';
+import type { AiPriceReader, AiRequestReader } from './pricing/ai.ts';
 
 export interface Paychi {
   config: PaychiConfig;
@@ -28,6 +28,8 @@ export function createPaychi(opts: {
   encryptionKey?: string | null;
   /** Reads prices from page text and invoice images; null turns AI off. */
   aiPriceReader?: AiPriceReader | null;
+  /** Understands free-text requests the name list can't; null means names only. */
+  aiRequestReader?: AiRequestReader | null;
   pageFetch?: PageFetch;
 }): Paychi {
   const secrets = opts.encryptionKey ? new SecretBox(opts.encryptionKey) : null;
@@ -35,6 +37,6 @@ export function createPaychi(opts: {
   const catalog = new CatalogService(opts.db, opts.config);
   const rates = new RateService(opts.db);
   const orders = new OrderService(opts.db, opts.config, users, catalog, rates, secrets);
-  const pricing = new PricingService(opts.db, orders, catalog, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch));
+  const pricing = new PricingService(opts.db, orders, catalog, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch), opts.aiRequestReader ?? null);
   return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, secrets };
 }

@@ -410,4 +410,22 @@ describe('telegram flow', () => {
     expect(o!.details).toContain('Pro yearly');
     expect(p.calls.some(c => c.payload?.text?.includes('please wait'))).toBe(true);
   });
+
+  it('opens the plans of a service named in Persian, with the asked-for plan first', async () => {
+    const p = await harness(async url => url.startsWith('https://claude.com/pricing')
+      ? { html: '<h3>Pro</h3><p>$20 / month</p><h3>Max</h3><p>$100 / month</p>', contentType: 'text/html' } : null);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:fa');
+    await p.text(100, 'اشتراک کلاد مکس میخواستم');
+    const text = p.lastText();
+    expect(text).toContain('claude.ai');
+    expect(text.indexOf('Max')).toBeLessThan(text.indexOf('Pro'));
+    expect(text).toContain('👉');
+    await p.press(100, 'req:plan:0');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    expect(o).toMatchObject({ planName: 'Max · monthly', itemAmountMinor: 10000, merchantHost: 'claude.ai' });
+  });
 });
