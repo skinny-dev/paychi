@@ -28,7 +28,7 @@ const post = (path: string, data: unknown) => fetch(base + path, { method: 'POST
 describe('web api', () => {
   it('serves the page and health', async () => {
     expect(await (await fetch(base + '/')).text()).toContain('hero');
-    expect(await (await fetch(base + '/api/health')).json()).toEqual({ ok: true, bot: 'paychi_test_bot' });
+    expect(await (await fetch(base + '/api/health')).json()).toEqual({ ok: true, bot: 'paychi_test_bot', ai: false });
     expect((await fetch(base + '/../etc/passwd')).status).toBe(404);
   });
 
@@ -65,6 +65,17 @@ describe('web api', () => {
     const s = await (await fetch(`${base}/api/requests/${token}`)).json();
     expect(s).toMatchObject({ claimed: true, order: { ref: order.ref, status: 'submitted' } });
     expect((await fetch(`${base}/api/requests/${'a'.repeat(22)}`)).status).toBe(404);
+  });
+
+  it('gives live hints while typing and a follow-up question when unclear', async () => {
+    expect(await (await post('/api/hint', { text: 'need spotify family' })).json()).toMatchObject({ kind: 'service', host: 'spotify.com', planWords: ['family'], source: 'names' });
+    expect(await (await post('/api/hint', { text: 'buy.stripe.com/abc' })).json()).toMatchObject({ kind: 'invoice', host: 'buy.stripe.com' });
+    expect(await (await post('/api/hint', { text: 'something random' })).json()).toEqual({ kind: 'none' });
+    const c = await (await post('/api/clarify', { text: 'a course', history: [], lang: 'en' })).json();
+    expect(c.reply.length).toBeGreaterThan(0);
+    expect(c.result).toBeNull();
+    const found = await (await post('/api/clarify', { text: 'spotify', history: [{ role: 'assistant', text: 'Which service?' }], lang: 'en' })).json();
+    expect(found.result).toMatchObject({ kind: 'service', host: 'spotify.com' });
   });
 
   it('limits how many requests one client can save', async () => {

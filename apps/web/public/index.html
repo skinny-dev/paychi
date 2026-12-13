@@ -165,6 +165,17 @@ h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 
 @media(max-width:380px){:root{--bw:160px}h1{font-size:29px}.chl{display:none!important}.clip{display:none}}
 @media(max-height:760px) and (min-width:641px){h1{font-size:clamp(30px,4.4vw,44px)}.sub{margin-bottom:20px}.face{padding:clamp(24px,4vw,44px)}}
 .chl{font-size:14px;color:#6B7594;align-self:center;margin-right:2px}
+.ai{display:none;align-items:flex-start;gap:10px;background:#101C3F;color:#EEF2FB;border-radius:16px;padding:10px 14px 10px 10px;max-width:100%;animation:in .25s ease}
+.has .ai{display:flex}.has .chips{display:none}
+.ava{flex:none;position:relative;width:28px;height:20px;border-radius:6px;background:var(--blue);margin-top:1px}
+.ava i{position:absolute;top:7px;width:3px;height:7px;border-radius:2px;background:#101C3F}.ava i:first-child{left:8px}.ava i:last-child{left:17px}
+.aim{flex:1;font-size:15px;font-weight:500;line-height:1.4}.aim small{display:block;color:#9AA6C4;font-weight:400;font-size:13px}
+.aid{display:none;gap:4px;margin-left:6px;vertical-align:middle}.aid i{width:6px;height:6px;border-radius:50%;background:var(--lime);animation:dt 1s infinite}.aid i:nth-child(2){animation-delay:.15s}.aid i:nth-child(3){animation-delay:.3s}
+.ai.think .aid{display:inline-flex}
+.aio{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.aio:empty{display:none}
+.aio button{font:500 14px Outfit,sans-serif;border:1.5px solid #3A4668;background:transparent;color:#EEF2FB;border-radius:999px;padding:6px 12px;min-height:34px;cursor:pointer}
+.aio button:hover{border-color:var(--lime);color:var(--lime)}.aio button.alt{border-style:dashed;color:#9AA6C4}
+.aib{display:none;flex:none;font-size:11px;font-weight:700;color:#101C3F;background:var(--lime);border-radius:6px;padding:2px 6px;margin-top:2px}.ai.byai .aib{display:inline}
 </style>
 </head>
 <body>
@@ -204,7 +215,7 @@ h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 
           <button type="submit" class="btn go" id="go" aria-label="Start request"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
         </form>
         <div class="meta" id="meta">
-          <span class="det"><i></i><span id="detT"></span></span>
+          <div class="ai" id="ai" aria-live="polite"><span class="ava" aria-hidden="true"><i></i><i></i></span><div class="aim"><span id="aiT"></span><span class="aid" id="aiD"><i></i><i></i><i></i></span><div class="aio" id="aiO"></div></div><span class="aib" id="aiB">AI</span></div>
           <div class="chips" id="chips"></div>
         </div>
         <p class="note">Availability depends on the service and your location.<span class="demo-only" style="display:inline"> Demo only: nothing you type leaves this page.</span></p>
@@ -274,7 +285,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let ptr=null,lastPtr=0,lastKey=0,lastAny=performance.now(),busy=false,look=null,step=0,timers=[];
 const S={};
 /* Live mode: when the page is served by the Paychi web app, the engine answers at /api. Otherwise it runs as a demo. */
-let LIVE=false,BOT='paychi_bot';
+let LIVE=false,BOT='paychi_bot',AI=false;
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error});return j});
 const toMinorC=(v,c)=>Math.round(v*(/^(IRR|IRT|JPY)$/.test(c)?1:100));
 const moneyM=(m,c)=>c==='IRR'?Math.ceil(m/10).toLocaleString('en-US')+' Toman':new Intl.NumberFormat('en-US',{style:'currency',currency:c}).format(m/(/^(IRT|JPY)$/.test(c)?1:100));
@@ -311,16 +322,46 @@ $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)
 let typing=null;
 function typeIn(s){clearInterval(typing);q.value='';q.focus();let i=0;
   typing=setInterval(()=>{q.value=s.slice(0,++i);q.setSelectionRange(i,i);onInput();if(i>=s.length)clearInterval(typing)},reduce?0:45)}
+function setAI(state,text,sub,opts,byai){
+  const ai=$('#ai');$('#meta').classList.toggle('has',state!=='off');
+  ai.className='ai'+(state==='think'?' think':'')+(byai?' byai':'');
+  $('#aiT').innerHTML=esc(text||'')+(sub?`<small>${esc(sub)}</small>`:'');
+  $('#aiO').innerHTML=(opts||[]).map((o,i)=>`<button type="button" data-o="${i}"${o.alt?' class="alt"':''}>${esc(o.label)}</button>`).join('');
+  S.aiOpts=opts||[];
+  if(state==='ask'||state==='ok')talkUntil=performance.now()+(state==='ask'?700:300);
+}
+$('#aiO').addEventListener('click',e=>{const b=e.target.closest('button');if(b){const o=S.aiOpts[+b.dataset.o];o&&o.go()}});
+let hintT=null,hintC=null,hintSeq=0;
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function liveHint(text){
+  clearTimeout(hintT);if(hintC)hintC.abort();
+  if(text.trim().length<2){setAI('off');return}
+  setAI('think','Reading');
+  const seq=++hintSeq;
+  hintT=setTimeout(()=>{
+    hintC=new AbortController();
+    fetch('/api/hint',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text}),signal:hintC.signal}).then(r=>r.json()).then(h=>{
+      if(seq!==hintSeq)return;S.hint=h;
+      const ok=h.kind&&h.kind!=='none';
+      stage.classList.toggle('happy',ok);f.classList.toggle('ready',ok||text.trim().length>=3);
+      if(h.kind==='service')setAI('ok',h.title+(h.planWords&&h.planWords.length?' · '+h.planWords.map(cap).join(' '):''),'Press the arrow to see plans and prices.',null,h.source==='ai');
+      else if(h.kind==='link')setAI('ok','Payment page on '+h.host,'Press the arrow and I\u2019ll read the plans.');
+      else if(h.kind==='invoice')setAI('ok','Invoice from '+h.title,'Press the arrow to send it for a price check.');
+      else if(text.trim().length>=6)setAI('ok','Not sure which service yet','Add the service name, paste the link, or press the arrow and I\u2019ll ask.');
+      else setAI('off');
+    }).catch(()=>{});
+  },550);
+}
 function onInput(){
   lastKey=lastAny=performance.now();
-  const d=detect(q.value);S.file=null;
-  $('#meta').classList.toggle('has',!!d);$('#detT').textContent=d?d.t:'';
-  stage.classList.toggle('happy',!!(d&&d.ok));f.classList.toggle('ready',!!(d&&d.ok));
+  const d=detect(q.value);S.file=null;if(!S.aiOpts||!S.aiOpts.length){S.hist=[];S.orig=null}
+  if(LIVE)liveHint(q.value);
+  else{setAI(d?'ok':'off',d?d.t:'');stage.classList.toggle('happy',!!(d&&d.ok));f.classList.toggle('ready',!!(d&&d.ok))}
   if(!reduce)bot.animate([{translate:'0 0'},{translate:'0 2px'},{translate:'0 0'}],{duration:140});
 }
 q.addEventListener('input',onInput);
 $('#clip').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{const fl=e.target.files[0];if(!fl)return;q.value='Invoice: '+fl.name;onInput();S.file=fl.name;$('#detT').textContent='Invoice file: '+fl.name};
+$('#file').onchange=e=>{const fl=e.target.files[0];if(!fl)return;q.value='Invoice: '+fl.name;onInput();S.file=fl.name;clearTimeout(hintT);setAI('ok','Invoice file: '+fl.name,LIVE?'You send the file itself in the bot.':'');stage.classList.add('happy');f.classList.add('ready')};
 f.addEventListener('submit',e=>{
   e.preventDefault();
   const d=detect(q.value);
@@ -328,12 +369,33 @@ f.addEventListener('submit',e=>{
   Object.assign(S,{d,raw:q.value.trim(),u:null,token:null});if(S.file)S.d={ok:1,k:'invoice',t:'Invoice file',item:'Invoice '+S.file};
   if(!LIVE){react('joy',600);setTimeout(()=>go(1),reduce?0:450);return}
   f.classList.add('busy');setMood('think');
-  api('/api/understand',{text:S.file?S.raw:S.raw}).then(u=>{
-    S.u=u;const k=u.kind==='service'?'sub':u.kind;
-    S.d={ok:1,k,item:u.title,t:k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
-    react('joy',600);go(1);
+  clearTimeout(hintT);if(hintC)hintC.abort();if(!S.orig)S.note0=null;
+  api('/api/understand',{text:S.raw}).then(u=>{
+    if(u.kind==='other'&&!S.file&&(S.hist||[]).length<4)return askBack();
+    useU(u);
   }).catch(()=>{S.d={ok:1,k:'other',item:S.raw.slice(0,60),t:S.raw.slice(0,60)};go(1)}).finally(()=>f.classList.remove('busy'));
 });
+function useU(u){
+    S.u=u;const k=u.kind==='service'?'sub':u.kind;
+    S.d={ok:1,k,item:u.title,t:k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
+    if(S.orig&&S.orig!==S.raw)S.note0=S.orig;
+    react('joy',600);go(1);
+}
+// The request is unclear: the mascot asks one short question with quick replies (engine: names list, then Claude).
+function askBack(){
+  S.hist=S.hist||[];S.orig=S.orig||S.raw;
+  setAI('think','Thinking');setMood('think');
+  api('/api/clarify',{text:S.raw,history:S.hist,lang:/[\u0600-\u06FF]/.test(S.raw)?'fa':'en'}).then(c=>{
+    setMood('');
+    if(c.result){S.raw=S.raw;useU(c.result);return}
+    S.hist.push({role:'customer',text:S.raw},{role:'assistant',text:c.reply});
+    const pick=o=>()=>{S.hist.push({role:'customer',text:o});q.value=o;S.raw=o;f.classList.add('busy');api('/api/understand',{text:o}).then(u=>u.kind==='other'&&S.hist.length<6?askBackWith(o):useU(u)).catch(()=>askBackWith(o)).finally(()=>f.classList.remove('busy'))};
+    const opts=c.options.map(o=>({label:o,go:pick(o)}));
+    opts.push({label:'Continue, your team can check it',alt:1,go:()=>{S.d={ok:1,k:'other',item:S.orig.slice(0,60),t:S.orig.slice(0,60)};S.u=null;S.raw=S.orig;go(1)}});
+    setAI('ask',c.reply,null,opts,AI);q.focus();
+  }).catch(()=>{setMood('');S.d={ok:1,k:'other',item:S.raw.slice(0,60),t:S.raw.slice(0,60)};go(1)});
+}
+function askBackWith(text){S.raw=text;askBack()}
 
 /* ---------- step 1 ---------- */
 function fieldsForLive(d,u){
@@ -432,7 +494,7 @@ function startTelegram(){
   const poll=()=>api('/api/requests/'+S.token).then(s=>{if(s.claimed){S.order=s.order;react('joy',800);flash('hop',700);later(()=>go(4),700)}else later(poll,3000)}).catch(()=>later(poll,5000));
   if(S.token){later(poll,1000);return}
   $('#tgGo').classList.add('off');
-  api('/api/requests',{text:S.raw,link:S.u&&S.u.url||null,planName:S.planName,amountMinor:S.amtMinor,currency:S.amtMinor?S.cur:null,note:S.note,lang:'fa'})
+  api('/api/requests',{text:S.raw,link:S.u&&S.u.url||null,planName:S.planName,amountMinor:S.amtMinor,currency:S.amtMinor?S.cur:null,note:[S.note0?'Asked: '+S.note0:'',S.note].filter(Boolean).join(' · '),lang:/[\u0600-\u06FF]/.test(S.raw)?'fa':'en'})
     .then(r=>{S.token=r.token;$('#tgGo').href=r.telegramUrl;$('#tgGo').classList.remove('off');later(poll,3000)})
     .catch(()=>{flash('no',520);$('#tgGo').href='https://t.me/'+BOT});
 }
@@ -576,7 +638,7 @@ const ph=['Paste a link, invoice or service name','e.g. Claude Max','e.g. a Stri
 if(innerWidth<480){ph[0]='Link, invoice or service';q.placeholder=ph[0]}
 let pi=0;setInterval(()=>{if(!q.value&&document.activeElement!==q){pi=(pi+1)%ph.length;q.placeholder=ph[pi]}},2600);
 svg.classList.add('wink');
-api('/api/health').then(j=>{if(!j.ok)return;LIVE=true;BOT=j.bot||BOT;document.documentElement.classList.add('live');$$('#steps li')[3].textContent='Telegram';
+api('/api/health').then(j=>{if(!j.ok)return;LIVE=true;AI=!!j.ai;BOT=j.bot||BOT;document.documentElement.classList.add('live');$$('#steps li')[3].textContent='Telegram';
   $$('a[href^="https://t.me/paychi_bot"]').forEach(a=>a.href=a.href.replace('paychi_bot',BOT));
   api('/api/popular').then(r=>{if(r.items&&r.items.length){popular=r.items.map(i=>i.name).slice(0,5);chips()}}).catch(()=>{});
 }).catch(()=>{});

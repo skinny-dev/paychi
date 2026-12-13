@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { extractUrls, hostOf, isInvoiceLink, PaychiError, planScore, type Paychi, type PlanOption } from '@paychi/core';
+import { extractUrls, hostOf, isInvoiceLink, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
 
 export interface WebOptions {
   /** Telegram bot username, for the t.me start link. */
@@ -12,6 +12,8 @@ export interface WebOptions {
   trustProxy?: boolean;
   /** Max milliseconds to wait for a site's pricing page. */
   plansTimeoutMs?: number;
+  /** AI request reading is configured (shown to the page so it can say so). */
+  ai?: boolean;
 }
 
 const MAX_BODY = 16 * 1024;
@@ -95,6 +97,45 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     return { kind: 'other', title: text.slice(0, 80), host: null, url: null, plans: [], suggested: -1 };
   }
 
+  // Live hints while the customer types: the free name list first, AI only for longer unclear text. Cached per text.
+  const hintCache = new Map<string, unknown>();
+  async function hint(text: string) {
+    if (text.length < 2) return { kind: 'none' };
+    const key = text.toLowerCase();
+    if (hintCache.has(key)) return hintCache.get(key);
+    let out: Record<string, unknown> = { kind: 'none' };
+    const url = extractUrls(text)[0];
+    const host = url ? hostOf(url) : null;
+    if (host && /\.[a-z]{2,}/i.test(host)) {
+      const product = await paychi.catalog.matchHost(host);
+      out = { kind: isInvoiceLink(url!) ? 'invoice' : 'link', title: product?.nameEn ?? serviceName(host), host, source: 'link' };
+    } else if (!url) {
+      const byName = matchRequest(text);
+      const intent = byName ?? (opts.ai && text.length >= 6 ? await withTimeout(paychi.pricing.understand(text), 7000, null) : null);
+      if (intent) {
+        const h = hostOf(intent.url)!;
+        const product = await paychi.catalog.matchHost(h);
+        out = { kind: 'service', title: product?.nameEn ?? serviceName(h), host: h, planWords: intent.planWords, source: intent.source };
+      }
+    }
+    if (hintCache.size > 1000) hintCache.clear();
+    hintCache.set(key, out);
+    return out;
+  }
+
+  // A short follow-up when the request is unclear: one question and a few quick replies (engine: names list, then Claude).
+  async function clarify(text: string, history: ClarifyTurn[], lang: 'fa' | 'en') {
+    const r = await withTimeout(paychi.pricing.clarify(text, history, lang), 10000, null);
+    if (!r) return { reply: lang === 'fa' ? 'این برای کدام سرویس است؟ لینکش را بفرستید.' : 'Which service is this for? Paste its link.', options: [], result: null };
+    let result = null;
+    if (r.intent) {
+      const host = hostOf(r.intent.url)!;
+      const product = await paychi.catalog.matchHost(host);
+      result = { kind: 'service', title: product?.nameEn ?? serviceName(host), host, url: r.intent.url, words: r.intent.planWords, ...(await plans(r.intent.url, r.intent.planWords)) };
+    }
+    return { reply: r.reply.slice(0, 400), options: r.options.slice(0, 4).map(o => o.slice(0, 40)), result };
+  }
+
   async function preview(amountMinor: number | null, currency: string) {
     if (!amountMinor || !/^[A-Za-z]{3,4}$/.test(currency)) throw new HttpError(400, 'bad_amount');
     try {
@@ -147,7 +188,18 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         return await serveStatic(p, res);
       }
       limit(`api:${ip}`, 120);
-      if (p === '/api/health' && req.method === 'GET') return json(200, { ok: true, bot: opts.botUsername });
+      if (p === '/api/health' && req.method === 'GET') return json(200, { ok: true, bot: opts.botUsername, ai: !!opts.ai });
+      if (p === '/api/hint' && req.method === 'POST') {
+        limit(`hint:${ip}`, 60);
+        return json(200, await hint(str((await body(req)).text, 300)));
+      }
+      if (p === '/api/clarify' && req.method === 'POST') {
+        limit(`clarify:${ip}`, 12);
+        const b = await body(req);
+        const history: ClarifyTurn[] = Array.isArray(b.history)
+          ? b.history.slice(-6).map((h: any): ClarifyTurn => ({ role: h?.role === 'assistant' ? 'assistant' : 'customer', text: str(h?.text, 400) })).filter((h: ClarifyTurn) => h.text) : [];
+        return json(200, await clarify(str(b.text, 1000), history, b.lang === 'fa' ? 'fa' : 'en'));
+      }
       if (p === '/api/popular' && req.method === 'GET') return json(200, { items: await popular() });
       if (p === '/api/understand' && req.method === 'POST') {
         limit(`understand:${ip}`, 30);
