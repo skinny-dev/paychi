@@ -209,7 +209,7 @@ describe('links in messages', () => {
 });
 
 describe('Google AI plans', () => {
-  it('reads Gemini / AI Studio links from Google's US subscriptions page, AI plans only', async () => {
+  it('reads Gemini / AI Studio links from the Google US subscriptions page, AI plans only', async () => {
     const { planSourceFor } = await import('../src/pricing/sources.ts');
     const { extractFromSource } = await import('../src/pricing/plans.ts');
     const src = planSourceFor('aistudio.google.com')!;
