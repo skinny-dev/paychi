@@ -2,6 +2,7 @@ node_modules/
 .env
 *.log
 .pglite/
+private-static/
 
 # Server-only config with card numbers (PAYCHI_DATA_DIR)
 /data/
