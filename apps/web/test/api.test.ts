@@ -39,6 +39,11 @@ describe('web api', () => {
     if (r.suggested >= 0) expect(r.plans[r.suggested].name.toLowerCase()).toContain('max');
   });
 
+  it('asks how much to add for a balance top-up instead of listing plans', async () => {
+    const r = await (await post('/api/understand', { text: 'top up my ChatGPT balance' })).json();
+    expect(r).toMatchObject({ kind: 'service', topUp: true, plans: [] });
+  });
+
   it('spots invoice links and unknown text', async () => {
     expect(await (await post('/api/understand', { text: 'https://pay.example.com/i/123' })).json()).toMatchObject({ kind: 'invoice', host: 'pay.example.com' });
     expect(await (await post('/api/understand', { text: 'some course I need' })).json()).toMatchObject({ kind: 'other' });

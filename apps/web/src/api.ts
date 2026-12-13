@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
-import { extractUrls, hostOf, isInvoiceLink, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
+import { extractUrls, hostOf, isInvoiceLink, isTopUp, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
 
 export interface WebOptions {
   /** Telegram bot username, for the t.me start link. */
@@ -131,7 +131,10 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     if (intent) {
       const host = hostOf(intent.url)!;
       const product = await paychi.catalog.matchHost(host);
-      return { kind: 'service', title: product?.nameEn ?? serviceName(host), host, url: intent.url, words: intent.planWords, ...(await plans(intent.url, intent.planWords)) };
+      const title = product?.nameEn ?? serviceName(host);
+      // A balance top-up has no plans to pick: the customer says how much to add.
+      if (isTopUp(text)) return { kind: 'service', topUp: true, title, host, url: intent.url, words: intent.planWords, plans: [], suggested: -1 };
+      return { kind: 'service', title, host, url: intent.url, words: intent.planWords, ...(await plans(intent.url, intent.planWords)) };
     }
     return { kind: 'other', title: text.slice(0, 80), host: null, url: null, plans: [], suggested: -1 };
   }

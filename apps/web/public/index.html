@@ -377,7 +377,7 @@ f.addEventListener('submit',e=>{
 });
 function useU(u){
     S.u=u;const k=u.kind==='service'?'sub':u.kind;
-    S.d={ok:1,k,item:u.title,t:k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
+    S.d={ok:1,k,item:u.title,t:u.topUp?u.title+' top-up':k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
     if(S.orig&&S.orig!==S.raw)S.note0=S.orig;
     react('joy',600);go(1);
     if(u.pending&&u.url)morePlans(u);
@@ -413,6 +413,8 @@ function fieldsForLive(d,u){
   if(plans.length){const sel=u.suggested>=0?u.suggested:0;
     h+=`<fieldset class="plans wide"><legend>Pick your plan</legend>`+plans.map((p,i)=>`<label class="m"><input type="radio" name="plan" value="${i}"${i===sel?' checked':''}><div><b>${esc(p.name)}</b><span>${p.confirmed?'Price confirmed by Paychi':'Price from their site, we confirm it'}</span></div><span class="tag price">${esc(moneyM(p.amountMinor,p.currency))}</span></label>`).join('')
       +`<label class="m"><input type="radio" name="plan" value="-1"><div><b>Something else</b><span>Another plan, a top-up or credits. We check the price.</span></div></label></fieldset>`;
+  } else if(u&&u.topUp){
+    h+=`<label class="fld">How much should we add?<span class="two"><input id="amt" type="number" min="1" step="1" placeholder="e.g. 20"><select id="cur"><option>USD</option><option>EUR</option><option>GBP</option></select></span><small>The amount for your ${esc(u.title)} balance.</small></label>`;
   } else {
     h+=`<label class="fld">Amount on the page or invoice<span class="two"><input id="amt" type="number" min="0" step="0.01" placeholder="If you know it"><select id="cur"><option>USD</option><option>EUR</option><option>GBP</option></select></span><small>Optional. We check it anyway.</small></label>`;
   }
