@@ -56,9 +56,10 @@ export function orderText(paychi: Paychi, o: Order, lang: Lang): string {
   return lines.join('\n');
 }
 
-export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
+export function orderKeyboard(o: Order, lang: Lang, demo = false): InlineKeyboard {
   const kb = new InlineKeyboard();
   if (o.status === 'quoted') kb.text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row();
+  if (demo && (o.status === 'awaiting_payment' || o.status === 'payment_submitted')) kb.text(t(lang, 'btn_demo_pay'), `ord:demo:${o.ref}`).row();
   if (o.status === 'awaiting_payment') {
     kb.text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`).row();
     kb.text(t(lang, 'btn_change_method'), `ord:pay:${o.ref}`).row();
@@ -72,7 +73,7 @@ export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
 }
 
 /** Fills {amount} {ref} {deadline} {card} {holder} {bank} in a payment method's instructions. */
-export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): Promise<string> {
+export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, demo = false): Promise<string> {
   const m = paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
   if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
   // Card-to-card through the gateway: the card and exact amount reserved for this order.
@@ -87,5 +88,5 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang):
     .replace('{card}', cardNo)
     .replace('{holder}', open?.card?.holder ?? '-')
     .replace('{bank}', open?.card?.bank[lang] ?? '-');
-  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) });
+  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + (demo ? '\n\n' + t(lang, 'pay_demo_note') : '');
 }

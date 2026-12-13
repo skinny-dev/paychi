@@ -208,7 +208,7 @@ const T = {
     pay_title: "پرداخت کارت به کارت", pay_amount: "مبلغ دقیق", pay_card: "شماره کارت", pay_holder: "به نام", pay_bank: "بانک", pay_deadline: "مهلت پرداخت",
     pay_exact: "<b>دقیقاً همین مبلغ</b> را واریز کنید (حتی یک ریال کمتر یا بیشتر نه). پرداخت شما خودکار شناسایی می‌شود و نیازی به ارسال رسید نیست.",
     pay_nocard: "شماره کارت را پشتیبانی در تلگرام برایتان می‌فرستد.", pay_left: "{m} دقیقه مانده", pay_over: "مهلت تمام شد. روش پرداخت را دوباره انتخاب کنید تا مبلغ تازه بگیرید.",
-    change_method: "تغییر روش پرداخت", receipt_tg: "ارسال رسید در تلگرام",
+    change_method: "تغییر روش پرداخت", demo_pay: "پرداخت آزمایشی (بدون پول)", receipt_tg: "ارسال رسید در تلگرام",
     checking: "پرداخت شما در حال بررسی است. معمولاً چند دقیقه طول می‌کشد.", processing: "پرداخت تأیید شد و سفارش در حال انجام است.",
     delivered: "تحویل", files_tg: "فایل‌های تحویل در تلگرام برایتان فرستاده شده است.", reason: "دلیل",
     copy: "کپی", copied: "کپی شد",
@@ -250,7 +250,7 @@ const T = {
     pay_title: "Card to card", pay_amount: "Exact amount", pay_card: "Card number", pay_holder: "Name on card", pay_bank: "Bank", pay_deadline: "Pay by",
     pay_exact: "Transfer <b>exactly this amount</b> (not one rial more or less). Your payment is matched automatically; no receipt needed.",
     pay_nocard: "Support will send you the card number on Telegram.", pay_left: "{m} min left", pay_over: "Time's up. Choose the payment method again to get a fresh amount.",
-    change_method: "Change payment method", receipt_tg: "Send a receipt in Telegram",
+    change_method: "Change payment method", demo_pay: "Demo payment (no money)", receipt_tg: "Send a receipt in Telegram",
     checking: "We're checking your payment. This usually takes a few minutes.", processing: "Payment confirmed: we're working on your order.",
     delivered: "Delivery", files_tg: "Delivery files were sent to you on Telegram.", reason: "Reason",
     copy: "Copy", copied: "Copied",
@@ -569,6 +569,7 @@ function paySection(d) {
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
       <button class="btn line sm" type="button" id="chg">${t("change_method")}</button>
+      ${d.demo ? `<button class="btn lime sm" type="button" id="demopay">${t("demo_pay")}</button>` : ""}
       ${p.exact ? "" : `<a class="btn line sm" href="${esc(d.telegramUrl)}" target="_blank" rel="noopener">${t("receipt_tg")}</a>`}
     </div>`;
   }
@@ -628,6 +629,8 @@ function renderOrder() {
     try { current = await api(`/orders/${o.ref}/pay`, { method: b.dataset.pay }); renderOrder(); }
     catch (e) { fail(e); renderOrder(); }
   }));
+  const dp = $("#demopay");
+  if (dp) dp.onclick = async () => { dp.disabled = true; try { current = await api(`/orders/${o.ref}/demo-pay`, {}); renderOrder(); } catch (e) { fail(e); dp.disabled = false; } };
   const chg = $("#chg"); if (chg) chg.onclick = () => { current = { ...current, showMethods: true }; renderOrder(); };
   const cx = $("#cx");
   if (cx) cx.onclick = async () => {

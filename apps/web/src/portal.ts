@@ -122,6 +122,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
         ...paychi.config.paymentMethods.filter(m => !m.enabled && m.comingSoon).map(m => ({ id: m.id, label: m.label, type: m.type, amountMinor: null, currency: m.currency, available: false })),
       ],
       telegramUrl: `https://t.me/${opts.botUsername}?start=${o.ref}`,
+      demo: paychi.gateway.demoForEveryone,
     };
   }
 
@@ -276,6 +277,12 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
         const methodId = str((await body(req)).method, 40);
         const updated = await paychi.orders.choosePaymentMethod(ref, user.id, methodId);
         return json(200, await detail(updated, user.id)), true;
+      }
+      if (action === '/demo-pay' && post) {
+        // Demo installs only (PAYCHI_PAYMENTS_DEMO=all): marks the order paid, no money moves.
+        if (!paychi.gateway.demoForEveryone) throw new HttpError(403, 'demo_off');
+        await paychi.gateway.demoPay(ref, user.id);
+        return json(200, await detail(await paychi.orders.getForUser(ref, user.id), user.id)), true;
       }
       if (action === '/cancel' && post) {
         const updated = await paychi.orders.cancel(ref, user.id);
