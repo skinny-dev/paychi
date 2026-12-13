@@ -25,9 +25,8 @@ services:
     environment:
       DATABASE_URL: postgres://paychi:paychi@db:5432/paychi
       WEB_PORT: "8080"
-    volumes: ["${PAYCHI_DATA_DIR:-./data}:/data:ro"]
     ports: ["${WEB_PUBLISH:-8080}:8080"]
-    volumes: ["./private-static:/app/private-static:ro"]
+    volumes: ["${PAYCHI_DATA_DIR:-./data}:/data:ro", "./private-static:/app/private-static:ro"]
     depends_on: [db]
     restart: unless-stopped
 volumes:
