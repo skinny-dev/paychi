@@ -20,6 +20,12 @@ await migrate(db);
 
 // AI price reading (unclear pages, invoice photos/PDFs) is on when an Anthropic key is configured.
 const aiPriceReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_PRICING !== 'off' ? new ClaudePriceReader() : null;
+const BOT_PROFILE: [string, string, string][] = [
+  ['', 'Pays foreign subscriptions, invoices & gift cards for you: ChatGPT, Claude, Spotify & more. Pay locally.',
+    'Paychi pays foreign subscriptions, invoices and gift cards for you: ChatGPT, Claude, Spotify and more.\n\nSend a link or name the service, see the price with our fee included, and pay locally. Availability depends on your location and the service.'],
+  ['fa', 'اشتراک، فاکتور و گیفت‌کارت خارجی را برایتان پرداخت می‌کنیم: ChatGPT، Claude، Spotify و بیشتر. پرداخت داخلی.',
+    'پی‌چی اشتراک‌ها، فاکتورها و گیفت‌کارت‌های خارجی را برایتان پرداخت می‌کند: ChatGPT، Claude، Spotify و بیشتر.\n\nلینک را بفرستید یا نام سرویس را بنویسید، قیمت را با کارمزد ما ببینید و داخلی پرداخت کنید. دسترسی به موقعیت شما و سرویس بستگی دارد.'],
+];
 const aiRequestReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_REQUESTS !== 'off' ? new ClaudeRequestReader() : null;
 const paychi = createPaychi({ db, config, encryptionKey, aiPriceReader, aiRequestReader });
 const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '').split(',').map(s => s.trim()).filter(Boolean);
@@ -55,6 +61,11 @@ if (config.fx.autoUpdate) {
 
 await bot.api.setMyCommands(BOT_COMMANDS.fa, { language_code: 'fa' });
 await bot.api.setMyCommands(BOT_COMMANDS.en);
+// Profile texts (the "About" line and the intro before /start). Failures here shouldn't stop the bot.
+for (const [lang, about, intro] of BOT_PROFILE) {
+  await bot.api.setMyShortDescription(about, lang ? { language_code: lang as 'fa' } : {}).catch(err => console.warn('setMyShortDescription', err.message));
+  await bot.api.setMyDescription(intro, lang ? { language_code: lang as 'fa' } : {}).catch(err => console.warn('setMyDescription', err.message));
+}
 
 const stop = async () => { await bot.stop(); await db.close(); process.exit(0); };
 process.once('SIGINT', stop);

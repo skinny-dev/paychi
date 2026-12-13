@@ -1,16 +1,19 @@
 /* Paychi — palette is limited to these tokens. */
 :root {
-  --blue: #2563EB;
-  --blue-hover: #1D4ED8;
-  --navy: #0F172A;
+  --blue: #3B48FF;
+  --blue-hover: #2A36E6;
+  --navy: #101C3F;
   --text-2: #475569;
-  --bg: #F8FAFC;
+  --bg: #F5F7FC;
   --surface: #FFFFFF;
-  --blue-soft: #EFF6FF;
+  --blue-soft: #EEF0FF;
   --border: #E2E8F0;
   --border-strong: #CBD5E1;
   --placeholder: #94A3B8;
   --error: #B91C1C;
+  /* Paychi brand: ultramarine mascot, honey grin, ink type, night background */
+  --honey: #FFBE2E;
+  --night: #0B0D14;
 
   --radius: 14px;
   --radius-sm: 10px;
@@ -27,7 +30,7 @@ body {
   color: var(--navy); background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -0.02em; color: var(--navy); text-wrap: balance; }
+h1, h2, h3 { font-family: 'Outfit', 'Inter', system-ui, sans-serif; margin: 0; line-height: 1.2; letter-spacing: -0.02em; color: var(--navy); text-wrap: balance; }
 p { margin: 0; }
 a { color: var(--blue); }
 svg { display: block; }
@@ -379,3 +382,5 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   .process-step { gap: 16px; }
   .footer-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.brand-logo { display: block; height: 48px; width: auto; }

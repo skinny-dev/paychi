@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/paychi-logo-transparent-dark-text.svg" alt="Paychi" height="80"></p>
+
 # Paychi
 
 Paychi pays for foreign services on behalf of people who can't pay directly: users submit a payment link, invoice, or product; Paychi reviews it, sends a quote, and pays once the user has paid through a local rail (rial card-to-card, crypto, ...).
@@ -10,6 +12,20 @@ Paychi pays for foreign services on behalf of people who can't pay directly: use
 | Website | `build.mjs`, `site/` | Static demo, not wired to the core yet |
 
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit.
+
+## Brand
+
+Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`branding/`](branding/).
+
+| Role | Color |
+| --- | --- |
+| Mascot / primary (Ultramarine) | `#3B48FF` |
+| Grin / accent (Honey) | `#FFBE2E` |
+| Text (Ink) | `#101C3F` |
+| Dark background | `#0B0D14` |
+| Light background | `#F5F7FC` |
+
+Wordmark font: Outfit 800. Bot profile photo: `branding/paychi-avatar-blue-640.png` (set it in BotFather). Bot "About": *Pays foreign subscriptions, invoices & gift cards for you: ChatGPT, Claude, Spotify & more. Pay locally.* (the bot sets this itself on start, in English and Persian).
 
 ## Telegram bot
 

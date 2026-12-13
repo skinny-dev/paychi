@@ -22,7 +22,7 @@ const icon = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
 };
-const brandMark = '<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#2563EB"/><path d="M11 23V9h6.2a4.6 4.6 0 0 1 0 9.2H11" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const brandLogo = (base) => `<img class="brand-logo" src="${base}assets/brand/paychi-logo-transparent-dark-text.svg" alt="Paychi" width="136" height="48">`;
 
 /* ---------- shared pieces ---------- */
 const nav = [
@@ -45,7 +45,10 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   <meta name="description" content="${description}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="${base}assets/brand/paychi-mark.svg">
+  <link rel="apple-touch-icon" href="${base}assets/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#3B48FF">
   <link rel="stylesheet" href="${base}assets/styles.css">
 </head>
 <body class="${pageClass}">
@@ -53,7 +56,7 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   ${DEMO ? `<div class="demo-bar">Demo site: requests and tracking aren’t connected yet, so nothing you enter is sent.</div>` : ''}
   <header class="site-header">
     <div class="container header-inner">
-      <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandMark}<span>Paychi</span></a>
+      <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandLogo(base)}</a>
       <nav class="nav" id="site-nav" aria-label="Main">${links}
         <a class="btn btn-primary btn-sm nav-cta-mobile" href="${base}request.html">Submit a request</a>
       </nav>
@@ -69,7 +72,7 @@ ${body}
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandMark}<span>Paychi</span></a>
+        <a class="brand" href="${base}index.html" aria-label="Paychi home">${brandLogo(base)}</a>
         <p>We review payment links, invoices, and purchase links and pay them on your behalf.</p>
         <a class="btn btn-primary btn-sm" href="${base}request.html">Submit a request</a>
       </div>
