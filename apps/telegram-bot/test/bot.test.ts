@@ -467,7 +467,7 @@ describe('requests from the website', () => {
     expect(menu.flat().some(b => b.callback_data === 'cat:home')).toBe(false); // no separate "Popular services" button
     await p.press(100, menu[0]![1]!.callback_data!);
     // Claude Max 5x: 100 USD + 14% = 114 USD.
-    expect(p.lastText()).toContain('✅ <b>Max 5x · monthly</b>: 100.00 USD + fee 14.00 USD = 114.00 USD');
+    expect(p.lastText()).toContain('≈ <b>Max 5x · monthly</b>: 100.00 USD + fee 14.00 USD = 114.00 USD');
     const kb = p.calls.filter(c => c.payload?.reply_markup?.inline_keyboard).at(-1)!.payload.reply_markup.inline_keyboard as { text: string; callback_data: string }[][];
     const max = kb.flat().find(b => b.text.startsWith('Max 5x'))!;
     await p.press(100, max.callback_data);
@@ -477,6 +477,7 @@ describe('requests from the website', () => {
     await p.press(100, 'req:submit');
     const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
     const [o] = await p.paychi.orders.listForUser(c.id);
-    expect(o).toMatchObject({ status: 'quoted', itemAmountMinor: 10000, totalMinor: 11400 });
+    // Demo prices are estimates, so an operator confirms before the customer pays.
+    expect(o).toMatchObject({ status: 'submitted', itemAmountMinor: 10000, planName: 'Max 5x · monthly' });
   });
 });

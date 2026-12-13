@@ -4,9 +4,10 @@ import { newOrderRef } from '../ref.ts';
 
 /**
  * Demo data: about 100 completed orders from made-up customers (users.platform = 'demo')
- * for 12 popular services, each with its usual plans saved as paid ("confirmed") prices,
- * so the bot's service grid and plan lists look like a running shop. Prices are typical
- * US list prices, for demonstration only. removeDemoData() takes it all back out.
+ * for 12 popular services, each with its usual plans saved as estimates (≈, not confirmed),
+ * so the bot's service grid and plan lists look like a running shop while an operator still
+ * confirms every price before a real customer pays. Prices are typical US list prices.
+ * Existing plans are never overwritten. removeDemoData() takes it all back out.
  */
 type DemoPlan = [name: string, usd: number];
 const SERVICES: { host: string; en: string; fa: string; count: number; plans: DemoPlan[] }[] = [
@@ -19,11 +20,12 @@ const SERVICES: { host: string; en: string; fa: string; count: number; plans: De
   { host: 'steampowered.com', en: 'Steam', fa: 'Steam', count: 8, plans: [['Wallet $10', 10], ['Wallet $25', 25], ['Wallet $50', 50], ['Wallet $100', 100]] },
   { host: 'playstation.com', en: 'PlayStation', fa: 'PlayStation', count: 7, plans: [['PS Plus Essential · monthly', 10.99], ['PSN card $25', 25], ['PSN card $50', 50]] },
   { host: 'xbox.com', en: 'Xbox', fa: 'Xbox', count: 6, plans: [['Game Pass Essential · monthly', 9.99], ['Game Pass Premium · monthly', 14.99], ['Game Pass Ultimate · monthly', 29.99]] },
-  { host: 'telegram.org', en: 'Telegram Premium', fa: 'تلگرام پریمیوم', count: 4, plans: [['Premium · monthly', 4.99], ['Premium · yearly', 35.99]] },
-  { host: 'discord.com', en: 'Discord Nitro', fa: 'دیسکورد نیترو', count: 3, plans: [['Nitro Basic · monthly', 2.99], ['Nitro · monthly', 9.99]] },
+  { host: 'telegram.org', en: 'Telegram Premium', fa: 'تلگرام پریمیوم', count: 5, plans: [['Premium · monthly', 4.99], ['Premium · yearly', 35.99]] },
+  { host: 'discord.com', en: 'Discord Nitro', fa: 'دیسکورد نیترو', count: 4, plans: [['Nitro Basic · monthly', 2.99], ['Nitro · monthly', 9.99]] },
   { host: 'netflix.com', en: 'Netflix', fa: 'نتفلیکس', count: 3, plans: [['Standard with ads · monthly', 8.99], ['Standard · monthly', 19.99], ['Premium · monthly', 26.99]] },
 ];
 export const DEMO_MARK = '[demo data]';
+const DEMO_VARIANTS_KEY = 'demo:variants';
 
 export async function hasDemoData(db: Db): Promise<boolean> {
   const { rows } = await db.query<{ n: string }>(`SELECT count(*) AS n FROM users WHERE platform = 'demo'`);
@@ -40,6 +42,7 @@ export async function seedDemoData(paychi: Paychi, opts: { users?: number; daysB
     users.push(u.id);
   }
   let orders = 0;
+  const createdVariants: number[] = [];
   for (const s of SERVICES) {
     const productId = await paychi.catalog.productForHost(s.host);
     // Auto-created products are named after the domain; give the demo ones readable names, and show them.
@@ -48,7 +51,13 @@ export async function seedDemoData(paychi: Paychi, opts: { users?: number; daysB
     const variants: { id: number; name: string; minor: number }[] = [];
     for (const [name, usd] of s.plans) {
       const minor = Math.round(usd * 100);
-      variants.push({ id: await paychi.catalog.upsertPlan(productId, name, minor, 'USD', true), name, minor });
+      // Keep any plan an operator already saved; only add the missing ones, as estimates.
+      const { rows } = await db.query<{ id: number; amount_minor: number | null }>(
+        'SELECT id, amount_minor FROM product_variants WHERE product_id = $1 AND lower(label_en) = lower($2)', [productId, name]);
+      if (rows[0]) { variants.push({ id: rows[0].id, name, minor: rows[0].amount_minor ?? minor }); continue; }
+      const id = await paychi.catalog.upsertPlan(productId, name, minor, 'USD', false);
+      createdVariants.push(id);
+      variants.push({ id, name, minor });
     }
     for (let i = 0; i < s.count; i++) {
       const v = variants[i % variants.length]!;
@@ -65,6 +74,11 @@ export async function seedDemoData(paychi: Paychi, opts: { users?: number; daysB
     }
     await db.query('UPDATE products SET times_ordered = times_ordered + $2 WHERE id = $1', [productId, s.count]);
   }
+  // Remember which plans the demo added, so removal deletes only those.
+  await db.query(
+    `INSERT INTO kv_sessions (key, value, updated_at) VALUES ($1, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [DEMO_VARIANTS_KEY, JSON.stringify(createdVariants)]);
   return { orders, products: SERVICES.length };
 }
 
@@ -75,12 +89,14 @@ export async function removeDemoData(db: Db): Promise<{ orders: number }> {
     for (const r of rows) await tx.query('UPDATE products SET times_ordered = GREATEST(0, times_ordered - $2) WHERE id = $1', [r.product_id, Number(r.n)]);
     const { rows: gone } = await tx.query(`DELETE FROM orders WHERE user_id IN (SELECT id FROM users WHERE platform = 'demo') RETURNING id`);
     await tx.query(`DELETE FROM users WHERE platform = 'demo'`);
-    // Plans the demo saved, on services no real customer has paid for, go too.
-    const demoHosts = SERVICES.map(s => s.host);
-    await tx.query(
-      `DELETE FROM product_variants v USING products p
-        WHERE v.product_id = p.id AND p.times_ordered = 0 AND p.merchant_hosts && $1::text[]
-          AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.variant_id = v.id)`, [demoHosts]);
+    // Plans the demo added: delete them, or hide them if a real order points at one.
+    const { rows: kv } = await tx.query<{ value: number[] }>('SELECT value FROM kv_sessions WHERE key = $1', [DEMO_VARIANTS_KEY]);
+    const ids = (kv[0]?.value ?? []).filter(n => Number.isSafeInteger(n));
+    if (ids.length) {
+      await tx.query('UPDATE product_variants SET active = false WHERE id = ANY($1::int[]) AND EXISTS (SELECT 1 FROM orders o WHERE o.variant_id = product_variants.id)', [ids]);
+      await tx.query('DELETE FROM product_variants WHERE id = ANY($1::int[]) AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.variant_id = product_variants.id)', [ids]);
+    }
+    await tx.query('DELETE FROM kv_sessions WHERE key = $1', [DEMO_VARIANTS_KEY]);
     return { orders: gone.length };
   });
 }
