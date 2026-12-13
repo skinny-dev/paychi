@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { ClaudeRequestReader, createPaychi, createPgDb, loadConfig, migrate } from '@paychi/core';
@@ -15,7 +16,12 @@ const aiRequestReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_R
 const paychi = createPaychi({ db, config: loadConfig(), aiRequestReader });
 const handler = createWebHandler(paychi, {
   botUsername: process.env.BOT_USERNAME || 'paychi_bot',
-  staticDirs: [fileURLToPath(new URL('../public/', import.meta.url)), fileURLToPath(new URL('../../../site/', import.meta.url))],
+  // Licensed files (the YekanBakh font) live outside git, in WEB_PRIVATE_STATIC on the server; see docs/website.md.
+  staticDirs: [
+    fileURLToPath(new URL('../public/', import.meta.url)),
+    resolve(process.env.WEB_PRIVATE_STATIC || fileURLToPath(new URL('../../../private-static/', import.meta.url))) + '/',
+    fileURLToPath(new URL('../../../site/', import.meta.url)),
+  ],
   trustProxy: process.env.TRUST_PROXY === '1',
   ai: !!aiRequestReader,
   aiDailyCap: Number(process.env.PAYCHI_AI_DAILY_CAP || 2000),
