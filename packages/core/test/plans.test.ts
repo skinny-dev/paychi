@@ -197,3 +197,14 @@ describe('links in messages', () => {
     expect(extractUrls('john.me@gmail.com invoice.pdf v2.0 19.99 node.js ok.thanks')).toEqual([]);
   });
 });
+
+describe('Google AI plans', () => {
+  it('reads Gemini / AI Studio links from the Google One plans page, AI plans only', async () => {
+    const { planSourceFor } = await import('../src/pricing/sources.ts');
+    const { extractFromSource } = await import('../src/pricing/plans.ts');
+    const src = planSourceFor('aistudio.google.com')!;
+    expect(src.url).toContain('one.google.com');
+    const html = '<h3>Basic</h3><p>$1.99 / month</p><h3>Premium</h3><p>$9.99 / month</p><h3>Google AI Pro</h3><p>$19.99 / month</p><h3>Google AI Ultra</h3><p>$249.99 / month</p>';
+    expect(extractFromSource(html, src).map(p => p.name)).toEqual(['Google AI Pro · monthly', 'Google AI Ultra · monthly']);
+  });
+});
