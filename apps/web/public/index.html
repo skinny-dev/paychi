@@ -141,7 +141,7 @@ h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 
 .fin.on{display:block;animation:in .4s ease}
 .fin b{color:var(--lime);font-size:20px}.fin p{margin:6px 0 14px;color:#B8C3E0}
 @media(max-width:600px){.m{flex-wrap:wrap}.m .tag{margin-left:34px}}
-.live-only{display:none}.live .live-only{display:block}.live .demo-only{display:none}
+.live-only{display:none}.live .live-only{display:block}.demo-inline{display:inline}.live .demo-only{display:none}
 .plans{border:0;padding:0;margin:0;display:grid;gap:8px;max-height:330px;overflow:auto}.plans legend{font-weight:600;font-size:14px;color:#33405F;margin-bottom:6px}
 .m .tag.price{background:#101C3F;color:#fff}
 .b.off{opacity:.5;pointer-events:none}
@@ -218,7 +218,7 @@ h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 
           <div class="ai" id="ai" aria-live="polite"><span class="ava" aria-hidden="true"><i></i><i></i></span><div class="aim"><span id="aiT"></span><span class="aid" id="aiD"><i></i><i></i><i></i></span><div class="aio" id="aiO"></div></div><span class="aib" id="aiB">AI</span></div>
           <div class="chips" id="chips"></div>
         </div>
-        <p class="note">Availability depends on the service and your location.<span class="demo-only" style="display:inline"> Demo only: nothing you type leaves this page.</span></p>
+        <p class="note">Availability depends on the service and your location.<span class="demo-only demo-inline"> Demo only: nothing you type leaves this page.</span></p>
       </section>
 
       <section data-s="1">
@@ -380,6 +380,16 @@ function useU(u){
     S.d={ok:1,k,item:u.title,t:k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
     if(S.orig&&S.orig!==S.raw)S.note0=S.orig;
     react('joy',600);go(1);
+    if(u.pending&&u.url)morePlans(u);
+}
+// The price page was slow: keep asking (twice) and fill the plan list in when it arrives.
+function morePlans(u,n=0){
+  if(n>1||S.u!==u)return;
+  setTimeout(()=>api('/api/plans',{url:u.url,words:u.words||[]}).then(r=>{
+    if(S.u!==u)return;
+    if(r.plans&&r.plans.length){Object.assign(u,r);delete u.pending;if(step===1){const keep={};$$('#fields input:not([type=radio]),#fields textarea').forEach(x=>x.id&&(keep[x.id]=x.value));$('#fields').innerHTML=fieldsForLive(S.d,u);for(const id in keep){const x=$('#'+id);if(x)x.value=keep[id]}}}
+    else if(r.pending)morePlans(u,n+1);
+  }).catch(()=>{}),1500);
 }
 // The request is unclear: the mascot asks one short question with quick replies (engine: names list, then Claude).
 function askBack(){

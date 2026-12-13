@@ -91,12 +91,28 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
   const aiHintsPerMinute = opts.aiHintsPerMinute ?? 10;
   const plansTimeout = opts.plansTimeoutMs ?? 9000;
 
+  // A slow price page keeps loading after we answer, so the next ask (the page retries once) gets it.
+  type Plans = Awaited<ReturnType<typeof paychi.pricing.plansFor>>;
+  const planCache = new Map<string, { at: number; p: Promise<Plans> }>();
+  function plansCached(url: string): Promise<Plans> {
+    const now = Date.now();
+    const hit = planCache.get(url);
+    if (hit && now - hit.at < 10 * 60_000) return hit.p;
+    const p = paychi.pricing.plansFor(url);
+    planCache.set(url, { at: now, p });
+    p.then(r => { if (!r.verified.length && !r.drafted.length) planCache.delete(url); }, () => planCache.delete(url));
+    if (planCache.size > 500) planCache.delete(planCache.keys().next().value!);
+    return p;
+  }
+
   async function plans(url: string, words: string[] = []) {
-    const r = await withTimeout(paychi.pricing.plansFor(url), plansTimeout, { verified: [], drafted: [], pageUrl: null });
+    let timedOut = false;
+    const empty: Plans = { verified: [], drafted: [], pageUrl: null };
+    const r = await withTimeout(plansCached(url).catch(() => empty), plansTimeout, null as Plans | null).then(x => x ?? (timedOut = true, empty));
     const all = [...r.verified, ...r.drafted];
     let suggested = -1, best = 0;
     all.forEach((p, i) => { const s = planScore(p.name, words); if (s > best) { best = s; suggested = i; } });
-    return { plans: all.slice(0, 12).map(planOut), suggested: suggested < 12 ? suggested : -1 };
+    return { plans: all.slice(0, 12).map(planOut), suggested: suggested < 12 ? suggested : -1, ...(timedOut ? { pending: true } : {}) };
   }
 
   async function understand(text: string) {
@@ -234,6 +250,14 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       if (p === '/api/understand' && req.method === 'POST') {
         limit(`understand:${ip}`, 30);
         return json(200, await understand(str((await body(req)).text)));
+      }
+      if (p === '/api/plans' && req.method === 'POST') {
+        limit(`plans:${ip}`, 30);
+        const b = await body(req);
+        const url = str(b.url, 500);
+        if (!hostOf(url)) throw new HttpError(400, 'bad_link');
+        const words = Array.isArray(b.words) ? b.words.filter((w): w is string => typeof w === 'string').slice(0, 8) : [];
+        return json(200, await plans(url, words));
       }
       if (p === '/api/preview' && req.method === 'POST') {
         const b = await body(req);

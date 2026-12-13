@@ -101,4 +101,22 @@ describe('web api', () => {
     for (let i = 0; i < 12; i++) codes.push((await post('/api/requests', { text: 'x' + i })).status);
     expect(codes.filter(c => c === 429).length).toBe(2);
   });
+
+  it('answers a slow price page later instead of leaving the plans empty', async () => {
+    const db = await createPgliteDb();
+    await migrate(db);
+    const slow = createPaychi({ db, config: configSchema.parse(defaultConfig), pageFetch: () => new Promise(r => setTimeout(() => r({ html: page, contentType: 'text/html' }), 300)) });
+    const srv = createServer(createWebHandler(slow, { botUsername: 'b', staticDirs: [], plansTimeoutMs: 50 }));
+    await new Promise<void>(r => srv.listen(0, r));
+    const at = `http://127.0.0.1:${(srv.address() as any).port}`;
+    const ask = (path: string, data: unknown) => fetch(at + path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json' } }).then(r => r.json());
+    try {
+      const first = await ask('/api/understand', { text: 'https://shop.example.com/pricing' });
+      expect(first).toMatchObject({ kind: 'link', plans: [], pending: true });
+      await new Promise(r => setTimeout(r, 400));
+      const later = await ask('/api/plans', { url: first.url, words: [] });
+      expect(later.plans.length).toBeGreaterThan(0);
+      expect(later.pending).toBeUndefined();
+    } finally { await new Promise<void>(r => srv.close(() => r())); }
+  });
 });
