@@ -24,6 +24,7 @@ const MAX_BODY = 16 * 1024;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.woff': 'font/woff',
 };
 
 class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
