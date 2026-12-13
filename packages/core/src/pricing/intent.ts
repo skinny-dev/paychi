@@ -38,18 +38,21 @@ const SERVICES: { url: string; names: string[] }[] = [
   { url: 'https://duolingo.com', names: ['duolingo', 'دولینگو', 'دوولینگو'] },
 ];
 
-/** Plan words in Persian and English, mapped to the word used in plan names. */
+/**
+ * Plan words in Persian and English, mapped to the word used in plan names.
+ * Short Persian ones must stand alone: «میخواستیم» contains «تیم», «پرونده» contains «پرو».
+ */
 const PLAN_WORDS: [RegExp, string][] = [
   [/\bmax\b|مکس/i, 'max'],
-  [/\bpro\b|پرو(?!ژه)/i, 'pro'],
+  [/\bpro\b|پرو(?!\p{L})/iu, 'pro'],
   [/\bplus\b|پلاس/i, 'plus'],
   [/\bultra\b|اولترا|الترا/i, 'ultra'],
   [/\bpremium\b|پریمیوم|پرمیوم/i, 'premium'],
   [/\bfamily\b|فمیلی|فامیلی|خانوادگی|خانواده/i, 'family'],
-  [/\bduo\b|دوو|دو ?نفره/i, 'duo'],
+  [/\bduo\b|(?<!\p{L})دوو(?!\p{L})|دو ?نفره/iu, 'duo'],
   [/\bstudent\b|دانشجویی|دانشجو/i, 'student'],
   [/\bindividual\b|تک ?نفره|شخصی/i, 'individual'],
-  [/\bteam\b|تیمی|تیم/i, 'team'],
+  [/\bteam\b|(?<!\p{L})تیمی?(?!\p{L})/iu, 'team'],
   [/\bbusiness\b|بیزینس|تجاری/i, 'business'],
   [/\bbasic\b|بیسیک|پایه/i, 'basic'],
   [/\bstandard\b|استاندارد/i, 'standard'],
