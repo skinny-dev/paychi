@@ -246,15 +246,15 @@ h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 
         <h2>How do you want to pay?</h2>
         <p class="lead">Total to pay: <b id="ptot"></b></p>
         <div class="meth">
-          <label class="m"><input type="radio" name="pm" checked><div><b>Fipays app</b><span>Pay from your Fipays wallet, then we confirm it.</span></div><span class="tag">Available</span></label>
+          <label class="m"><input type="radio" name="pm" checked><div><b>Fepays</b><span>Pay through <a href="https://fepays.com/" target="_blank" rel="noopener">Fepays</a>, then we confirm it.</span></div><span class="tag">Available</span></label>
           <label class="m off"><input type="radio" name="pm" disabled><div><b>Card to card</b><span>Transfer from your bank card.</span></div><span class="tag">Coming soon</span></label>
         </div>
-        <div class="wait" id="pwait" hidden style="margin-top:14px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for Fipays to confirm your payment</b><span>Keep this page open. You also get a Telegram message.</span></div></div>
-        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="button" class="b b1" id="pay">Pay with Fipays →</button></div>
+        <div class="wait" id="pwait" hidden style="margin-top:14px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for Fepays to confirm your payment</b><span>Keep this page open. You also get a Telegram message.</span></div></div>
+        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="button" class="b b1" id="pay">Pay with Fepays →</button></div>
         </div>
         <div class="live-only">
           <h2>Send it to our team</h2>
-          <p class="lead">Your request is saved. Open the Paychi bot to send it. We confirm the price there, and you pay with Fipays after you accept it.</p>
+          <p class="lead">Your request is saved. Open the Paychi bot to send it. We confirm the price there, and you pay with Fepays after you accept it.</p>
           <a class="b b1" id="tgGo" href="https://t.me/paychi_bot" target="_blank" rel="noopener">Open @paychi_bot in Telegram →</a>
           <div class="wait" style="margin-top:16px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for you in the bot</b><span>This page updates by itself once your order is created.</span></div></div>
           <div class="acts2"><button type="button" class="b b2" data-back>Back</button></div>
@@ -510,7 +510,7 @@ function startTelegram(){
     .then(r=>{S.token=r.token;$('#tgGo').href=r.telegramUrl;$('#tgGo').classList.remove('off');later(poll,3000)})
     .catch(()=>{flash('no',520);$('#tgGo').href='https://t.me/'+BOT});
 }
-const FLOW=[['submitted','Request received','Our team is checking it'],['quoted','Price confirmed','Accept it in the bot'],['awaiting_payment','Waiting for your payment','Pay with Fipays in the bot'],['payment_submitted','Payment sent','We are checking your receipt'],['paid','Paid','We are paying it for you now'],['completed','Done','Details and receipt are in your Telegram chat']];
+const FLOW=[['submitted','Request received','Our team is checking it'],['quoted','Price confirmed','Accept it in the bot'],['awaiting_payment','Waiting for your payment','Pay with Fepays in the bot'],['payment_submitted','Payment sent','We are checking your receipt'],['paid','Paid','We are paying it for you now'],['completed','Done','Details and receipt are in your Telegram chat']];
 function startTrackLive(){
   $('#tlLead').textContent='Follow your order here or in your Telegram chat.';
   const draw=o=>{
@@ -531,7 +531,7 @@ function startTrack(){
   S.ref='PC-'+(1000+Math.floor(Math.random()*9000));
   $('#oh').textContent='Order '+S.ref;$('#fin').classList.remove('on');
   const what=S.d.k==='sub'?S.d.item:S.d.item;
-  const items=[['Request received',''],['Price confirmed',money(S.total,S.cur2)],['Payment received','Fipays'],['Paying '+what,'Our team completes the payment for you'],['Delivered','Receipt and details sent to '+S.contact]];
+  const items=[['Request received',''],['Price confirmed',money(S.total,S.cur2)],['Payment received','Fepays'],['Paying '+what,'Our team completes the payment for you'],['Delivered','Receipt and details sent to '+S.contact]];
   let n=3;
   const draw=()=>{$('#tl').innerHTML=items.map((it,i)=>`<li class="${i<n?'ok':i==n?'now':''}">${esc(it[0])}<small>${esc(it[1])}</small></li>`).join('')};
   draw();setMood('happy');
