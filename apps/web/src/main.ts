@@ -20,6 +20,7 @@ const handler = createWebHandler(paychi, {
   ai: !!aiRequestReader,
   aiDailyCap: Number(process.env.PAYCHI_AI_DAILY_CAP || 2000),
   aiHintsPerMinute: Number(process.env.PAYCHI_AI_HINTS_PER_MINUTE || 10),
+  gatewayToken: process.env.PAYCHI_GATEWAY_TOKEN || null,
 });
 
 const port = Number(process.env.WEB_PORT || 8080);

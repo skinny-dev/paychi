@@ -127,3 +127,34 @@ describe('web api', () => {
     } finally { await new Promise<void>(r => srv.close(() => r())); }
   });
 });
+
+describe('payment gateway deposit intake', () => {
+  let gwServer: Server, gwBase: string;
+  beforeEach(async () => {
+    gwServer = createServer(createWebHandler(paychi, { botUsername: 'paychi_test_bot', staticDirs: [], gatewayToken: 'sekret-token' }));
+    await new Promise<void>(r => gwServer.listen(0, r));
+    gwBase = `http://127.0.0.1:${(gwServer.address() as any).port}`;
+  });
+  afterEach(() => new Promise<void>(r => gwServer.close(() => r())));
+
+  const send = (data: unknown, token?: string) => fetch(gwBase + '/api/gateway/deposits', {
+    method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  });
+
+  it('is off without a token and refuses wrong tokens', async () => {
+    expect((await post('/api/gateway/deposits', { text: 'واریز 1,000,000' })).status).toBe(404);
+    expect((await send({ text: 'واریز 1,000,000' })).status).toBe(401);
+    expect((await send({ text: 'واریز 1,000,000' }, 'wrong')).status).toBe(401);
+  });
+
+  it('stores a forwarded SMS once and leaves matching to the bot', async () => {
+    const sms = 'بانک ملت\nواریز: 12,345,000\nمانده: 50,000,000';
+    const first = await send({ text: sms, card: 'mellat1' }, 'sekret-token');
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({ duplicate: false, amountRead: true });
+    const again = await send({ text: sms }, 'sekret-token');
+    expect(await again.json()).toMatchObject({ duplicate: true });
+    const { rows } = await paychi.db.query<{ status: string; amount_minor: number }>('SELECT status, amount_minor FROM bank_transactions');
+    expect(rows).toEqual([{ status: 'new', amount_minor: 12_345_000 }]);
+  });
+});

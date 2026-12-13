@@ -195,6 +195,68 @@ CREATE TABLE web_requests (
 );
 `,
   },
+  {
+    version: 6,
+    sql: `
+-- Payment Gateway. One row per attempt to collect money (card-to-card today, IPG later).
+-- A pending card-to-card payment owns a unique (card, amount) pair until it is settled or expires.
+CREATE TABLE payments (
+  id                SERIAL PRIMARY KEY,
+  ref               TEXT NOT NULL UNIQUE,
+  purpose           TEXT NOT NULL,             -- order (later: topup, merchant)
+  order_id          INT REFERENCES orders(id),
+  user_id           INT REFERENCES users(id),
+  provider          TEXT NOT NULL,             -- card_to_card | zibal | zarinpal | ...
+  method_id         TEXT,
+  status            TEXT NOT NULL,             -- pending | verified | expired | cancelled
+  base_amount_minor BIGINT NOT NULL,
+  amount_minor      BIGINT NOT NULL,
+  currency          TEXT NOT NULL,
+  card_id           TEXT,
+  provider_ref      TEXT,
+  expires_at        TIMESTAMPTZ NOT NULL,
+  verified_at       TIMESTAMPTZ,
+  verified_by       TEXT,                      -- bank:<txn id> | operator:<user id> | provider
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX payments_open_slot ON payments (card_id, amount_minor) WHERE status = 'pending' AND card_id IS NOT NULL;
+CREATE INDEX payments_order ON payments (order_id);
+
+-- Money seen arriving on a Paychi card: forwarded bank SMS, statement lines, or typed by an operator.
+CREATE TABLE bank_transactions (
+  id           SERIAL PRIMARY KEY,
+  source       TEXT NOT NULL,                  -- sms | statement | operator
+  card_id      TEXT,
+  amount_minor BIGINT NOT NULL,
+  currency     TEXT NOT NULL DEFAULT 'IRR',
+  occurred_at  TIMESTAMPTZ NOT NULL,
+  raw          TEXT,
+  fingerprint  TEXT NOT NULL UNIQUE,
+  status       TEXT NOT NULL,                  -- new | matched | unmatched | ignored
+  payment_id   INT REFERENCES payments(id),
+  note         TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX bank_transactions_status ON bank_transactions (status);
+
+-- Double-entry ledger: the entries of one group sum to zero per currency.
+-- Accounts: card:<id> (rial on a Paychi card), customers (money owed to customers' orders),
+-- exchange (rial and USDT at the exchange), fx (conversion), hotlever (USDT held at the broker).
+CREATE TABLE ledger_entries (
+  id           SERIAL PRIMARY KEY,
+  group_id     TEXT NOT NULL,
+  account      TEXT NOT NULL,
+  amount_minor BIGINT NOT NULL,
+  currency     TEXT NOT NULL,
+  payment_id   INT REFERENCES payments(id),
+  tx_hash      TEXT,
+  note         TEXT,
+  actor        TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX ledger_entries_account ON ledger_entries (account, currency);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

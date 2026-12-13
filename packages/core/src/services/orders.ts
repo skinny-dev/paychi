@@ -1,5 +1,5 @@
 import type { Db, Queryable } from '../db/db.ts';
-import type { PaychiConfig } from '../config.ts';
+import type { PaychiConfig, PaymentMethodConfig } from '../config.ts';
 import { computeFee, quoteMethods, type MethodQuote } from '../fees.ts';
 import { extractUrls, hostOf } from '../links.ts';
 import { toAttachment, toOrder, toOrderMessage } from '../mappers.ts';
@@ -16,6 +16,9 @@ import type { UserService } from './users.ts';
 
 type Actor = OrderEvent['actor'];
 export type OrderListener = (event: OrderEvent) => void | Promise<void>;
+/** Reserves the exact amount to pay (the Payment Gateway gives card-to-card payments a unique amount). */
+export type PaymentAllocator = (order: Order, method: PaymentMethodConfig, amountMinor: number, deadline: Date) =>
+  Promise<{ amountMinor: number; release: () => Promise<void> } | null>;
 
 export interface CustomOrderInput {
   details: string;
@@ -48,6 +51,7 @@ const MAX_TEXT = 4000;
 
 export class OrderService {
   private listeners: OrderListener[] = [];
+  private allocator: PaymentAllocator | null = null;
 
   constructor(
     private db: Db,
@@ -62,6 +66,10 @@ export class OrderService {
   onEvent(listener: OrderListener): () => void {
     this.listeners.push(listener);
     return () => { this.listeners = this.listeners.filter(l => l !== listener); };
+  }
+
+  setPaymentAllocator(allocator: PaymentAllocator | null): void {
+    this.allocator = allocator;
   }
 
   // ---------- intake ----------
@@ -208,10 +216,26 @@ export class OrderService {
     const option = (await this.paymentOptions(ref, userId)).find(m => m.method.id === methodId);
     if (!option?.available) throw new PaychiError('method_unavailable', methodId);
     const deadline = new Date(Date.now() + this.config.paymentWindowMinutes * 60_000);
-    return this.transition(order, 'awaiting_payment', { type: 'user', userId }, null, {
-      payment_method_id: methodId, pay_amount_minor: option.payAmountMinor, pay_currency: option.method.currency,
-      fx_rate: option.rate, pay_deadline: deadline,
-    });
+    const reserved = this.allocator ? await this.allocator(order, option.method, option.payAmountMinor!, deadline) : null;
+    try {
+      return await this.transition(order, 'awaiting_payment', { type: 'user', userId }, null, {
+        payment_method_id: methodId, pay_amount_minor: reserved?.amountMinor ?? option.payAmountMinor, pay_currency: option.method.currency,
+        fx_rate: option.rate, pay_deadline: deadline,
+      });
+    } catch (err) {
+      await reserved?.release();
+      throw err;
+    }
+  }
+
+  /**
+   * The Payment Gateway saw the money arrive. Returns the paid order, or null when
+   * the order can no longer take a payment (an operator has to refund or reuse it).
+   */
+  async confirmPaidByGateway(orderId: number, note: string): Promise<Order | null> {
+    const order = await this.getById(orderId);
+    if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') return null;
+    return this.transition(order, 'paid', { type: 'system' }, note);
   }
 
   // ---------- payment ----------
@@ -304,6 +328,12 @@ export class OrderService {
   async get(ref: string): Promise<Order> {
     const { rows } = await this.db.query('SELECT * FROM orders WHERE ref = $1', [normalizeRef(ref)]);
     if (!rows[0]) throw new PaychiError('not_found', ref);
+    return toOrder(rows[0]);
+  }
+
+  async getById(id: number): Promise<Order> {
+    const { rows } = await this.db.query('SELECT * FROM orders WHERE id = $1', [id]);
+    if (!rows[0]) throw new PaychiError('not_found', String(id));
     return toOrder(rows[0]);
   }
 

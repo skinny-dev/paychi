@@ -7,6 +7,7 @@ import { RateService } from './services/rates.ts';
 import { UserService } from './services/users.ts';
 import { PricingService } from './services/pricing.ts';
 import { WebRequestService } from './services/web.ts';
+import { GatewayService } from './gateway/service.ts';
 import { PriceDetector, type PageFetch } from './pricing/detector.ts';
 import type { AiPriceReader, AiRequestReader } from './pricing/ai.ts';
 
@@ -20,6 +21,8 @@ export interface Paychi {
   pricing: PricingService;
   /** Requests started on the website and finished in the bot. */
   web: WebRequestService;
+  /** Payment Gateway: rial collection (card-to-card now, IPG later) and the treasury ledger. */
+  gateway: GatewayService;
   /** Null when no encryption key is configured; then credentials are refused. */
   secrets: SecretBox | null;
 }
@@ -42,5 +45,6 @@ export function createPaychi(opts: {
   const orders = new OrderService(opts.db, opts.config, users, catalog, rates, secrets);
   const pricing = new PricingService(opts.db, orders, catalog, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch), opts.aiRequestReader ?? null);
   const web = new WebRequestService(opts.db, orders);
-  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, secrets };
+  const gateway = new GatewayService(opts.db, opts.config, orders, users);
+  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, gateway, secrets };
 }

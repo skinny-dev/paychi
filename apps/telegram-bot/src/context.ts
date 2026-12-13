@@ -33,7 +33,9 @@ export type Step =
   | { name: 'admin_quote'; ref: string }
   | { name: 'admin_reject'; ref: string }
   | { name: 'admin_payment_problem'; ref: string }
-  | { name: 'admin_complete'; ref: string };
+  | { name: 'admin_complete'; ref: string }
+  | { name: 'admin_gw_assign'; txnId: number }
+  | { name: 'admin_gw_deposit' };
 
 export interface SessionData {
   step?: Step;

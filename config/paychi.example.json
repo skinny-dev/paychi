@@ -62,8 +62,8 @@
         "fa": "کارت به کارت (ریال)"
       },
       "instructions": {
-        "en": "Transfer {amount} to card XXXX-XXXX-XXXX-XXXX (placeholder) before {deadline}, then send the receipt here. Reference: {ref}",
-        "fa": "مبلغ {amount} را تا {deadline} به کارت XXXX-XXXX-XXXX-XXXX (نمونه) واریز کنید و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
+        "en": "Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}",
+        "fa": "دقیقاً مبلغ {amount} را تا {deadline} به کارت {card} به نام {holder} ({bank}) واریز کنید. با رسیدن همین مبلغ، پرداخت خودکار تأیید می‌شود؛ می‌توانید رسید را هم همین‌جا بفرستید. کد پیگیری: {ref}"
       },
       "surchargePercent": 0,
       "roundTo": 10000
@@ -120,5 +120,26 @@
     "autoPromote": true,
     "autoPublish": true,
     "promotedCategory": "other"
+  },
+  "gateway": {
+    "cards": [
+      {
+        "id": "mellat1",
+        "bank": {
+          "en": "Mellat",
+          "fa": "ملت"
+        },
+        "number": "0000-0000-0000-0000",
+        "holder": "Card holder name",
+        "enabled": false,
+        "smsHints": [
+          "1234"
+        ],
+        "dailyLimit": 1000000000
+      }
+    ],
+    "uniqueStep": 1000,
+    "uniqueSlots": 99,
+    "graceMinutes": 60
   }
 }

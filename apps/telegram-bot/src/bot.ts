@@ -5,6 +5,7 @@ import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
 import { web } from './handlers/web.ts';
 import { admin } from './handlers/admin.ts';
+import { gateway } from './handlers/gateway.ts';
 import { errorKey, show } from './util.ts';
 import { homeButton } from './views.ts';
 import { menuKeyboard } from './handlers/customer.ts';
@@ -48,6 +49,7 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
   bot.use(web);
   bot.use(customer);
   bot.use(admin);
+  bot.use(gateway);
 
   // Anything unhandled: show the menu.
   bot.on('message', async ctx => ctx.reply(t(ctx.lang, 'menu_title'), { reply_markup: await menuKeyboard(ctx) }));

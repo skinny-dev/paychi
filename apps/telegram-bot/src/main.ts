@@ -3,6 +3,7 @@ import { Api, InlineKeyboard } from 'grammy';
 import { telegramFileLoader } from './files.ts';
 import { createBot, BOT_COMMANDS } from './bot.ts';
 import { alertOperators, attachNotifications } from './notify.ts';
+import { processDeposits } from './handlers/gateway.ts';
 
 function required(name: string): string {
   const v = process.env[name];
@@ -47,6 +48,19 @@ if (recheckMinutes > 0) {
         new InlineKeyboard().text(`Re-quote at ${formatMoney(c.current.amountMinor, c.current.currency)}`, `adm:qdet:${c.order.ref}`).row().text('Open', `adm:o:${c.order.ref}`));
     }
   }, recheckMinutes * 60_000).unref();
+}
+
+// Payment Gateway: match deposits that came in through the SMS intake (apps/web) and free expired amount slots.
+const depositSeconds = Number(process.env.GATEWAY_POLL_SECONDS ?? 15);
+if (depositSeconds > 0) {
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await processDeposits(paychi, bot.api, process.env.OPERATOR_CHAT_ID || null); }
+    catch (err) { console.error('deposit matching failed', err); }
+    finally { busy = false; }
+  }, depositSeconds * 1000).unref();
 }
 
 if (config.fx.autoUpdate) {

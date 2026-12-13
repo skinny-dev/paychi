@@ -21,6 +21,7 @@ async function panel(ctx: BotContext) {
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
     .text('🛍 Products', 'adm:prods').row()
     .text('💱 FX rates', 'adm:rates').row()
+    .text('🏦 Payment Gateway', 'gw:home').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
 }
@@ -54,6 +55,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
     o.details ? `Details:\n<blockquote>${escapeHtml(o.details.slice(0, 1500))}</blockquote>` : '',
     `Item: ${m(o.itemAmountMinor, o.itemCurrency)} · Fee: ${m(o.feeMinor, o.itemCurrency)} · Total: ${m(o.totalMinor, o.itemCurrency)}`,
     o.payAmountMinor !== null ? `Pays: ${m(o.payAmountMinor, o.payCurrency)} via ${o.paymentMethodId} (rate ${o.fxRate})` : '',
+    ...(await ctx.paychi.gateway.paymentsForOrder(o.id)).slice(0, 3).map(p => `🏦 ${p.ref} · ${m(p.amountMinor, p.currency)} · card ${p.cardId ?? '-'} · ${p.status}${p.verifiedBy ? ` (${p.verifiedBy})` : ''}`),
     `Files: ${files.length} · Login details: ${o.hasCredentials ? 'yes' : 'no'}`,
     o.quoteNote ? `Quote note: ${escapeHtml(o.quoteNote)}` : '',
     o.detected ? `🔎 Detected: ${formatMoney(o.detected.amountMinor, o.detected.currency)} (${o.detected.source}, ${o.detected.confidence})${o.detected.note ? ' · ' + escapeHtml(o.detected.note) : ''}` : '',

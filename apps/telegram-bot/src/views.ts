@@ -68,13 +68,19 @@ export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
   return kb;
 }
 
-/** Fills {amount} {ref} {deadline} in a payment method's instructions. */
-export function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): string {
+/** Fills {amount} {ref} {deadline} {card} {holder} {bank} in a payment method's instructions. */
+export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): Promise<string> {
   const m = paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
   if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
+  // Card-to-card through the gateway: the card and exact amount reserved for this order.
+  const open = m.type === 'card_to_card' ? await paychi.gateway.openForOrder(o.id) : null;
+  const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : '-';
   const text = m.instructions[lang]
     .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
     .replace('{ref}', o.ref)
-    .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-');
+    .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-')
+    .replace('{card}', cardNo)
+    .replace('{holder}', open?.card?.holder ?? '-')
+    .replace('{bank}', open?.card?.bank[lang] ?? '-');
   return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) });
 }

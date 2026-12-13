@@ -26,6 +26,21 @@ const feeRule = z.object({
   min: z.number().min(0).default(0),
 });
 
+const gatewayCard = z.object({
+  /** Short id used in commands and the SMS intake URL, e.g. "mellat1". */
+  id: z.string().regex(/^[a-z0-9_]+$/),
+  /** Bank name shown to customers, e.g. "Mellat" / "ملت". */
+  bank: localized,
+  /** 16-digit card number customers transfer to. */
+  number: z.string().transform(s => s.replace(/[^0-9]/g, '')).refine(s => s.length === 16, 'card number must have 16 digits'),
+  holder: z.string(),
+  enabled: z.boolean().default(true),
+  /** Digits that identify this card or its account in bank SMS (e.g. the last 4 of the account number). */
+  smsHints: z.array(z.string()).default([]),
+  /** Stop offering the card once this many rials were received today. */
+  dailyLimit: z.number().int().positive().optional(),
+});
+
 const paymentMethod = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
   type: z.enum(['card_to_card', 'crypto', 'app', 'manual']),
@@ -69,6 +84,18 @@ export const configSchema = z.object({
       { base: 'USDT', quote: 'IRR', sources: ['nobitex:usdt-rls', 'tgju:crypto-tether-irr'] },
     ]),
   }).default({}),
+  /**
+   * Payment Gateway: rial collection. Card-to-card payments get a unique amount
+   * (base + slot × uniqueStep rials) so a bank SMS or statement line can be matched
+   * to exactly one payment without a receipt.
+   */
+  gateway: z.object({
+    cards: z.array(gatewayCard).default([]),
+    uniqueStep: z.number().int().min(1).default(1000),
+    uniqueSlots: z.number().int().min(1).max(999).default(99),
+    /** A deposit still matches this long after the payment window closed. */
+    graceMinutes: z.number().int().min(0).default(60),
+  }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),
   catalog: z.object({
@@ -82,6 +109,7 @@ export const configSchema = z.object({
 
 export type PaychiConfig = z.infer<typeof configSchema>;
 export type PaymentMethodConfig = z.infer<typeof paymentMethod>;
+export type GatewayCard = z.infer<typeof gatewayCard>;
 export type FeeRule = z.infer<typeof feeRule>;
 
 /**
@@ -124,8 +152,8 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       roundTo: 10000,
       label: { en: 'Card to card (Rial)', fa: 'کارت به کارت (ریال)' },
       instructions: {
-        en: 'Transfer {amount} to card XXXX-XXXX-XXXX-XXXX (placeholder) before {deadline}, then send the receipt here. Reference: {ref}',
-        fa: 'مبلغ {amount} را تا {deadline} به کارت XXXX-XXXX-XXXX-XXXX (نمونه) واریز کنید و رسید را همین‌جا بفرستید. کد پیگیری: {ref}',
+        en: 'Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}',
+        fa: 'دقیقاً مبلغ {amount} را تا {deadline} به کارت {card} به نام {holder} ({bank}) واریز کنید. با رسیدن همین مبلغ، پرداخت خودکار تأیید می‌شود؛ می‌توانید رسید را هم همین‌جا بفرستید. کد پیگیری: {ref}',
       },
     },
     {

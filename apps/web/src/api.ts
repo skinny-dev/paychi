@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { extractUrls, hostOf, isInvoiceLink, isTopUp, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
@@ -18,6 +19,11 @@ export interface WebOptions {
   aiDailyCap?: number;
   /** Most AI hints per client per minute; names-only hints keep working past it. */
   aiHintsPerMinute?: number;
+  /**
+   * Secret for the Payment Gateway's deposit intake (an SMS forwarder app on the phone
+   * that receives the bank's messages). No token = the intake is off.
+   */
+  gatewayToken?: string | null;
 }
 
 const MAX_BODY = 16 * 1024;
@@ -238,6 +244,22 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         return await serveStatic(p, res);
       }
       limit(`api:${ip}`, 120);
+      if (p === '/api/gateway/deposits' && req.method === 'POST') {
+        // Bank SMS forwarded from the phone that holds Paychi's cards. Only stores the message;
+        // the bot matches it to a payment and tells the customer.
+        if (!opts.gatewayToken) throw new HttpError(404, 'not_found');
+        limit(`gw:${ip}`, 60);
+        const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
+        const digest = (v: string) => createHash('sha256').update(v).digest();
+        if (!timingSafeEqual(digest(given), digest(opts.gatewayToken))) throw new HttpError(401, 'unauthorized');
+        const b = await body(req);
+        const text = str(b.text ?? b.message ?? b.body, 2000);
+        if (!text) throw new HttpError(400, 'empty');
+        const at = typeof b.receivedAt === 'string' || typeof b.receivedAt === 'number' ? new Date(b.receivedAt) : null;
+        const occurredAt = at && !isNaN(at.getTime()) && Math.abs(at.getTime() - Date.now()) < 3 * 86_400_000 ? at : new Date();
+        const { txn, duplicate } = await paychi.gateway.recordDeposit({ source: 'sms', text, cardId: str(b.card ?? url.searchParams.get('card'), 40) || null, occurredAt });
+        return json(duplicate ? 200 : 201, { id: txn.id, duplicate, amountRead: txn.amountMinor > 0 });
+      }
       if (p === '/api/health' && req.method === 'GET') return json(200, { ok: true, bot: opts.botUsername, ai: !!opts.ai });
       if (p === '/api/hint' && req.method === 'POST') {
         limit(`hint:${ip}`, 60);

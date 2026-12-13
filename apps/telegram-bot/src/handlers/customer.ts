@@ -415,7 +415,7 @@ async function viewOrder(ctx: BotContext, ref: string) {
   try {
     const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
     let text = orderText(ctx.paychi, o, ctx.lang);
-    if (o.status === 'awaiting_payment') text += '\n\n' + paymentInstructions(ctx.paychi, o, ctx.lang);
+    if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang);
     await show(ctx, text, orderKeyboard(o, ctx.lang));
   } catch (err) {
     if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
