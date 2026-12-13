@@ -8,7 +8,9 @@
   },
   "scripts": {
     "test": "vitest run --testTimeout=30000",
-    "migrate": "tsx src/db/migrate-cli.ts"
+    "migrate": "tsx src/db/migrate-cli.ts",
+    "demo:seed": "tsx src/db/demo-cli.ts",
+    "demo:remove": "tsx src/db/demo-cli.ts --remove"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

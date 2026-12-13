@@ -4,13 +4,10 @@ import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
 
-/** Main menu. Products pinned by an admin come first, two per row. */
+/** Main menu. The top services (pinned first, then most ordered) come first, one per row. */
 export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []): InlineKeyboard {
   const kb = new InlineKeyboard();
-  featured.forEach((p, i) => {
-    kb.text('⭐ ' + (lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`);
-    if (i % 2 === 1 || i === featured.length - 1) kb.row();
-  });
+  featured.forEach(p => kb.text('⭐ ' + (lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`).row());
   kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
     .text(t(lang, 'btn_catalog'), 'cat:home').row()

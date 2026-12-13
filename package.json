@@ -14,7 +14,9 @@
     "bot": "npm start -w @paychi/telegram-bot",
     "bot:dev": "npm run dev -w @paychi/telegram-bot",
     "web": "npm start -w @paychi/web",
-    "web:dev": "npm run dev -w @paychi/web"
+    "web:dev": "npm run dev -w @paychi/web",
+    "demo:seed": "npm run demo:seed -w @paychi/core",
+    "demo:remove": "npm run demo:remove -w @paychi/core"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

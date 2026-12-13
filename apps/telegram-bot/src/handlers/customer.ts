@@ -14,7 +14,8 @@ const draftAad = (ctx: BotContext) => `draft:${ctx.user.id}`;
 const REF_RE = /\bPC-?[2-9A-Z]{6}\b/i;
 
 export async function menuKeyboard(ctx: BotContext) {
-  return mainMenu(ctx.lang, ctx.isStaff, await ctx.paychi.catalog.featured(6));
+  // Top 3 services: pinned ones first, then the most ordered.
+  return mainMenu(ctx.lang, ctx.isStaff, await ctx.paychi.catalog.storefront(3));
 }
 
 async function home(ctx: BotContext) {

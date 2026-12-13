@@ -1,6 +1,7 @@
 import type { OrderStatus } from './status.ts';
 
-export type Platform = 'telegram' | 'miniapp' | 'web';
+/** 'demo' marks made-up customers from the demo data script. */
+export type Platform = 'telegram' | 'miniapp' | 'web' | 'demo';
 export type Role = 'customer' | 'operator' | 'admin';
 export type Lang = 'fa' | 'en';
 
