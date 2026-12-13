@@ -97,3 +97,16 @@ export function planScore(planName: string, words: string[]): number {
 
 /** Every domain we know how to read plans for; useful for prompts. */
 export const KNOWN_SERVICE_URLS = [...new Set([...SERVICES.map(s => s.url), ...PLAN_SOURCES.map(s => `https://${s.domains[0]}`)])];
+
+/** Words that mean "add money to my account" rather than "buy a plan". */
+const TOP_UP = /شارژ|افزایش (اعتبار|موجودی|بالانس)|(?<!کارت )اعتبار(?! ?سنجی)|کردیت|بالانس|موجودی حساب|\btop[ -]?up\b|\brecharge\b|\badd (some )?(funds|credits?|balance|money)\b|\bdeposit\b|\b(?<!credit card )balance\b|\bcredits?\b(?! card)/iu;
+
+/**
+ * True when the customer wants their account topped up (balance, credits, wallet),
+ * e.g. «میخوام حساب aeza.net م رو شارژ کنی» or "top up my OpenAI credits".
+ * No AI: a list of the words people use.
+ */
+export function isTopUp(text: string): boolean {
+  const t = norm(text).replace(/کارت اعتباری|credit ?card/g, ' ');
+  return TOP_UP.test(t);
+}

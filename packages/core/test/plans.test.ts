@@ -235,6 +235,14 @@ describe('understanding written requests', () => {
     expect(planScore('Max · monthly', ['max'])).toBeGreaterThan(planScore('Pro · monthly', ['max']));
   });
 
+  it('tells an account top-up from a plan, without AI', async () => {
+    const { isTopUp } = await import('../src/pricing/intent.ts');
+    for (const yes of ['میخوام حساب aeza.net م رو شارژ کنی واسه خرید سرور', '۵۰ دلار شارژ استیم', 'افزایش موجودی حسابم', 'top up my balance', 'need 20$ openai credits', 'recharge my account', 'add funds to hetzner'])
+      expect(isTopUp(yes), yes).toBe(true);
+    for (const no of ['اشتراک کلاد مکس میخواستم', 'need ChatGPT Plus', 'https://spotify.com/premium', 'پرداخت با کارت اعتباری', 'pay with my credit card'])
+      expect(isTopUp(no), no).toBe(false);
+  });
+
   it('asks AI only when the names list finds nothing', async () => {
     const calls: string[] = [];
     const { paychi } = await setup({}, {

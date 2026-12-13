@@ -411,6 +411,32 @@ describe('telegram flow', () => {
     expect(p.calls.some(c => c.payload?.text?.includes('please wait'))).toBe(true);
   });
 
+  it('asks how much to add when the customer wants an account topped up, not a plan', async () => {
+    let fetched = false;
+    const p = await harness(async () => { fetched = true; return null; });
+    await p.text(100, '/start');
+    await p.press(100, 'lang:fa');
+    await p.text(100, 'میخوام حساب aeza.net م رو شارژ کنی واسه خرید سرور');
+    await p.press(100, 'req:next');
+    expect(p.lastText()).toContain('شارژ حساب aeza.net');
+    expect(fetched).toBe(false); // no plan lookup
+    await p.press(100, 'req:top:25');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    expect(o).toMatchObject({ itemAmountMinor: 2500, itemCurrency: 'USD' });
+    expect(o!.planName ?? null).toBeNull();
+    expect(o!.details).toContain('Account top-up (aeza.net)');
+
+    // An amount in the first message skips the question.
+    await p.text(101, '/start');
+    await p.press(101, 'lang:en');
+    await p.text(101, 'top up my hetzner.com balance 40 USD');
+    await p.press(101, 'req:next');
+    expect(p.lastText()).toContain('account login');
+  });
+
   it('opens the plans of a service named in Persian, with the asked-for plan first', async () => {
     const p = await harness(async url => url.startsWith('https://claude.com/pricing')
       ? { html: '<h3>Pro</h3><p>$20 / month</p><h3>Max</h3><p>$100 / month</p>', contentType: 'text/html' } : null);

@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
-import { extractUrls, formatMoney, planScore, planWordsIn, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
+import { extractUrls, formatMoney, hostOf, isTopUp, planScore, planWordsIn, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
 import type { PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
@@ -65,7 +65,13 @@ customer.callbackQuery('req:next', async ctx => {
   if (!d) return home(ctx);
   if (!d.details.length && !d.files.length) return show(ctx, t(ctx.lang, 'req_need_details'), draftKb(ctx));
   ctx.session.step = undefined;
-  const url = extractUrls(d.details.join('\n'))[0];
+  const all = d.details.join('\n');
+  const url = extractUrls(all)[0];
+  // «حساب aeza.net م رو شارژ کن»: they want money added to an account, not a plan.
+  if (isTopUp(all) && !(url && isInvoiceLink(url))) {
+    const site = url ?? (await ctx.paychi.pricing.understand(all))?.url;
+    return showTopUp(ctx, site ? hostOf(site)?.replace(/^www\./, '') ?? site : null);
+  }
   if (url && await showPlans(ctx, url, planWordsIn(d.details.join('\n')))) return;
   if (!url) {
     // No link: maybe they named the service, e.g. «اشتراک کلاد مکس میخواستم».
@@ -87,6 +93,40 @@ async function askPriceNote(ctx: BotContext, intro = '') {
   const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_check_for_me'), 'req:cur:none').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
   await show(ctx, intro + t(ctx.lang, 'req_note_q'), kb);
 }
+
+const TOP_UP_USD = [10, 25, 50, 100];
+
+/** Asks how much to add to their account, unless the message already says. */
+async function showTopUp(ctx: BotContext, site: string | null) {
+  const d = ctx.session.draft!;
+  d.planName = undefined; // a top-up is not a plan: never remember it as one
+  d.offer = `Account top-up${site ? ` (${site})` : ''}`;
+  const typed = fromText(normalizePersianPrice(d.details.join('\n')));
+  if (typed && !typed.note) {
+    d.amountMinor = typed.amountMinor; d.currency = typed.currency;
+    return askLogin(ctx);
+  }
+  const kb = new InlineKeyboard();
+  for (const [i, usd] of TOP_UP_USD.entries()) {
+    const priced = await priceWithFee(ctx, usd * 100, 'USD');
+    const total = priced ? ` → ${formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang)}` : '';
+    kb.text(`$${usd}${total}`, `req:top:${usd}`);
+    if (i % 2) kb.row();
+  }
+  kb.text(t(ctx.lang, 'btn_topup_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
+  // A typed amount ("70 USD", «۵۰ دلار») works too.
+  ctx.session.step = { name: 'req_note' };
+  await show(ctx, t(ctx.lang, 'topup_q', { site: escapeHtml(site ?? t(ctx.lang, 'topup_your_account')) }), kb);
+}
+
+customer.callbackQuery(/^req:top:(\d{1,4})$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const d = ctx.session.draft;
+  if (!d) return home(ctx);
+  d.amountMinor = Number(ctx.match[1]) * 100;
+  d.currency = 'USD';
+  await askLogin(ctx);
+});
 
 /** Total the customer pays for a price, in the first payment method that can take it. */
 async function priceWithFee(ctx: BotContext, amountMinor: number, currency: string, categoryId?: string | null) {
@@ -149,7 +189,7 @@ customer.callbackQuery('req:other', async ctx => {
   const d = ctx.session.draft;
   if (!d) return home(ctx);
   d.planName = undefined;
-  d.offer = undefined;
+  if (!d.offer?.startsWith('Account top-up')) d.offer = undefined;
   await askPriceNote(ctx);
 });
 
@@ -530,6 +570,11 @@ customer.on('message', async (ctx, next) => {
   // A service named in words outside any flow: go straight to its plans.
   if (text.length >= 3 && !text.startsWith('/')) {
     const intent = await ctx.paychi.pricing.understand(text);
+    if (isTopUp(text)) { // «استیم رو شارژ کن»
+      ctx.session.draft = { details: intent ? [text, intent.url] : [text], files: [] } satisfies Draft;
+      ctx.session.step = undefined;
+      return showTopUp(ctx, intent ? hostOf(intent.url)?.replace(/^www\./, '') ?? null : null);
+    }
     if (intent) {
       ctx.session.draft = { details: [text, intent.url], files: [] } satisfies Draft;
       ctx.session.step = undefined;
