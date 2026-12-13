@@ -245,3 +245,31 @@ describe('understanding written requests', () => {
     expect(calls).toEqual(['اون هوش مصنوعی عکس‌ساز']);
   });
 });
+
+describe('interactive request box (clarify)', () => {
+  it('answers from the names list, then AI, then a plain question', async () => {
+    const seen: unknown[] = [];
+    const { paychi } = await setup({}, {
+      aiRequestReader: {
+        intent: async () => null,
+        clarify: async (text: string, history: unknown[]) => {
+          seen.push({ text, history });
+          return text.includes('عکس')
+            ? { reply: 'منظورتان Midjourney است؟', options: ['Midjourney', 'چیز دیگر'], url: null, planWords: [] }
+            : { reply: 'باشه، پلن‌های Midjourney را نشان می‌دهم.', options: [], url: 'https://midjourney.com', planWords: ['pro'] };
+        },
+      },
+    });
+    const byName = await paychi.pricing.clarify('اشتراک کلاد مکس میخواستم');
+    expect(byName.intent).toMatchObject({ url: 'https://claude.ai', planWords: ['max'], source: 'names' });
+    const ask = await paychi.pricing.clarify('اون هوش مصنوعی عکس‌ساز');
+    expect(ask).toMatchObject({ reply: 'منظورتان Midjourney است؟', options: ['Midjourney', 'چیز دیگر'] });
+    expect(ask.intent).toBeUndefined();
+    const done = await paychi.pricing.clarify('همون، پرو', [{ role: 'customer', text: 'اون هوش مصنوعی عکس‌ساز' }, { role: 'assistant', text: ask.reply }]);
+    expect(done.intent).toMatchObject({ url: 'https://midjourney.com', source: 'ai' });
+    expect(seen).toHaveLength(2);
+
+    const plain = await (await setup()).paychi.pricing.clarify('something odd', [], 'en');
+    expect(plain).toMatchObject({ reply: expect.stringContaining('Which service'), options: expect.arrayContaining(['Something else']) });
+  });
+});

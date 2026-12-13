@@ -51,7 +51,19 @@ export const DEFAULT_AI_MODEL = 'claude-haiku-5-5';
 /** Works out which service and plan a free-text request means. */
 export interface AiRequestReader {
   intent(text: string, knownUrls: string[]): Promise<{ url: string; planWords: string[] } | null>;
+  /** A short reply and quick-reply chips that move an unclear request forward. Optional. */
+  clarify?(text: string, history: ClarifyTurn[], knownUrls: string[], lang: 'fa' | 'en'): Promise<ClarifyAnswer | null>;
 }
+
+export interface ClarifyTurn { role: 'customer' | 'assistant'; text: string }
+export interface ClarifyAnswer { reply: string; options: string[]; url: string | null; planWords: string[] }
+
+const Clarify = z.object({
+  service_url: z.string().nullable().describe('Homepage of the service, once it is clear. null while unclear.'),
+  plan_words: z.array(z.string()).describe('Plan and period words in English, lowercase, e.g. ["max", "yearly"]'),
+  reply: z.string().describe('One or two short, friendly sentences to the customer, in their language'),
+  options: z.array(z.string()).describe('2 to 4 short quick-reply choices the customer can tap, in their language'),
+});
 
 const Intent = z.object({
   service_url: z.string().nullable().describe('Homepage of the service the customer wants to pay for, e.g. https://claude.ai. null if unclear.'),
@@ -79,6 +91,31 @@ If the message doesn't name a specific online service, return null for service_u
     const url = res.parsed_output.service_url.trim();
     if (!/^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(url)) return null;
     return { url, planWords: res.parsed_output.plan_words.map(w => w.toLowerCase()).slice(0, 4) };
+  }
+
+  async clarify(text: string, history: ClarifyTurn[], knownUrls: string[], lang: 'fa' | 'en'): Promise<ClarifyAnswer | null> {
+    const convo = [...history.slice(-6), { role: 'customer' as const, text }]
+      .map(t => `<${t.role}>${t.text.slice(0, 1000)}</${t.role}>`).join('\n');
+    const res = await this.client.beta.messages.parse({
+      model: this.model,
+      max_tokens: 2000,
+      ...fallbackParams(this.model),
+      output_config: { effort: 'low', format: betaZodOutputFormat(Clarify) },
+      system: `You are the request box of Paychi, a service that pays foreign subscriptions, invoices, top-ups and gift cards for customers who can't pay abroad. Reply in ${lang === 'fa' ? 'Persian' : 'English'}.
+Your only job is to find out what the customer wants to pay for: which service, and which plan, top-up or amount. Ask at most one short question at a time and offer 2-4 tappable options (service names, plans, "top-up", "something else").
+When the service is clear, set service_url (prefer one of: ${knownUrls.join(', ')}) and say you'll show its plans.
+Never state or guess prices, fees, delivery times or availability; the site shows real prices separately. Never ask for passwords or card details. Don't promise anything about sanctions or restrictions.`,
+      messages: [{ role: 'user', content: [{ type: 'text', text: `<conversation>\n${convo}\n</conversation>` }] }],
+    });
+    const out = res.parsed_output;
+    if (res.stop_reason === 'refusal' || !out) return null;
+    const url = out.service_url?.trim() ?? null;
+    return {
+      reply: out.reply.trim().slice(0, 400),
+      options: out.options.map(o => o.trim()).filter(o => o && o.length <= 40).slice(0, 4),
+      url: url && /^https?:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(url) ? url : null,
+      planWords: out.plan_words.map(w => w.toLowerCase()).slice(0, 4),
+    };
   }
 }
 
