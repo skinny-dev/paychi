@@ -325,15 +325,15 @@ footer.site{border-top:1px solid var(--line);padding:32px 0 40px}
         <h2>How do you want to pay?</h2>
         <p class="lead">Total to pay: <b id="ptot"></b></p>
         <div class="meth">
-          <label class="m"><input type="radio" name="pm" checked><div><b>Fepays</b><span>Pay through <a href="https://fepays.com/" target="_blank" rel="noopener">Fepays</a>, then we confirm it.</span></div><span class="tag">Available</span></label>
-          <label class="m off"><input type="radio" name="pm" disabled><div><b>Card to card</b><span>Transfer from your bank card.</span></div><span class="tag">Coming soon</span></label>
+          <label class="m"><input type="radio" name="pm" checked><div><b>Card to card</b><span>Paychi Gateway gives you a card and an exact amount. Your transfer is matched to your order automatically.</span></div><span class="tag">Available</span></label>
+          <label class="m off"><input type="radio" name="pm" disabled><div><b>Online card payment</b><span>Pay on the bank's page through Paychi Gateway.</span></div><span class="tag">Coming soon</span></label>
         </div>
-        <div class="wait" id="pwait" hidden style="margin-top:14px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for Fepays to confirm your payment</b><span>Keep this page open. You also get a Telegram message.</span></div></div>
-        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="button" class="b b1" id="pay">Pay with Fepays →</button></div>
+        <div class="wait" id="pwait" hidden style="margin-top:14px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for your transfer to arrive</b><span>Keep this page open. You also get a Telegram message.</span></div></div>
+        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="button" class="b b1" id="pay">Pay by card →</button></div>
         </div>
         <div class="live-only">
           <h2>Send it to our team</h2>
-          <p class="lead">Your request is saved. Open the Paychi bot to send it. We confirm the price there, and you pay with Fepays after you accept it.</p>
+          <p class="lead">Your request is saved. Open the Paychi bot to send it. We confirm the price there, and you pay by card-to-card through Paychi Gateway after you accept it.</p>
           <a class="b b1" id="tgGo" href="https://t.me/paychi_bot" target="_blank" rel="noopener">Open @paychi_bot in Telegram →</a>
           <div class="wait" style="margin-top:16px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for you in the bot</b><span>This page updates by itself once your order is created.</span></div></div>
           <div class="acts2"><button type="button" class="b b2" data-back>Back</button></div>
@@ -372,7 +372,7 @@ footer.site{border-top:1px solid var(--line);padding:32px 0 40px}
       <article class="prod">
         <div class="ph"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg></span><span class="st early">Early access</span></div>
         <h3>Paychi Gateway</h3>
-        <p class="fa" lang="fa" dir="rtl">درگاه پرداخت ریالی: آنلاین و کارت به کارت</p>
+        <p class="fa" lang="fa" dir="rtl">درگاه پرداخت پی‌چی: آنلاین و کارت به کارت ریالی</p>
         <p>Take rial payments from your customers. Card-to-card payments are matched to each order by their exact amount, so you don't check receipts by hand.</p>
         <ul class="feat"><li><i class="ok"></i>Card-to-card with automatic matching <em>Early access</em></li><li><i></i>Online card payment (Shaparak) <em>Coming soon</em></li></ul>
         <a class="lk" href="https://t.me/paychi_support" target="_blank" rel="noopener">Ask for access <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></a>
@@ -676,7 +676,7 @@ function startTelegram(){
     .then(r=>{S.token=r.token;$('#tgGo').href=r.telegramUrl;$('#tgGo').classList.remove('off');later(poll,3000)})
     .catch(()=>{flash('no',520);$('#tgGo').href='https://t.me/'+BOT});
 }
-const FLOW=[['submitted','Request received','Our team is checking it'],['quoted','Price confirmed','Accept it in the bot'],['awaiting_payment','Waiting for your payment','Pay with Fepays in the bot'],['payment_submitted','Payment sent','We are checking your receipt'],['paid','Paid','We are paying it for you now'],['completed','Done','Details and receipt are in your Telegram chat']];
+const FLOW=[['submitted','Request received','Our team is checking it'],['quoted','Price confirmed','Accept it in the bot'],['awaiting_payment','Waiting for your payment','Pay by card-to-card in the bot'],['payment_submitted','Payment sent','We are checking your receipt'],['paid','Paid','We are paying it for you now'],['completed','Done','Details and receipt are in your Telegram chat']];
 function startTrackLive(){
   $('#tlLead').textContent='Follow your order here or in your Telegram chat.';
   const draw=o=>{
@@ -697,7 +697,7 @@ function startTrack(){
   S.ref='PC-'+(1000+Math.floor(Math.random()*9000));
   $('#oh').textContent='Order '+S.ref;$('#fin').classList.remove('on');
   const what=S.d.k==='sub'?S.d.item:S.d.item;
-  const items=[['Request received',''],['Price confirmed',money(S.total,S.cur2)],['Payment received','Fepays'],['Paying '+what,'Our team completes the payment for you'],['Delivered','Receipt and details sent to '+S.contact]];
+  const items=[['Request received',''],['Price confirmed',money(S.total,S.cur2)],['Payment received','Paychi Gateway'],['Paying '+what,'Our team completes the payment for you'],['Delivered','Receipt and details sent to '+S.contact]];
   let n=3;
   const draw=()=>{$('#tl').innerHTML=items.map((it,i)=>`<li class="${i<n?'ok':i==n?'now':''}">${esc(it[0])}<small>${esc(it[1])}</small></li>`).join('')};
   draw();setMood('happy');
