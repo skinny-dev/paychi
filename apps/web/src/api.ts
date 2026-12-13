@@ -209,6 +209,32 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     }
   }
 
+  async function webOrder(token: string) {
+    const st = await paychi.web.status(token);
+    if (!st.order) throw new HttpError(409, 'not_claimed');
+    return paychi.orders.get(st.order.ref);
+  }
+
+  /** Everything the site needs to show the gateway: options, the reserved card and amount, demo mode. */
+  async function payView(ref: string, userId: number) {
+    const order = await paychi.orders.get(ref);
+    const quoted = ['quoted', 'awaiting_payment'].includes(order.status);
+    const options = quoted ? await paychi.orders.paymentOptions(ref, userId) : [];
+    const open = order.status === 'awaiting_payment' ? await paychi.gateway.openForOrder(order.id) : null;
+    return {
+      ref: order.ref, status: order.status, totalMinor: order.totalMinor, itemCurrency: order.itemCurrency,
+      demo: paychi.gateway.demo,
+      methods: paychi.config.paymentMethods
+        .map(m => ({ m, q: options.find(o => o.method.id === m.id) }))
+        .filter(({ m, q }) => q?.available || (!m.enabled && m.comingSoon))
+        .map(({ m, q }) => ({ id: m.id, type: m.type, label: m.label, available: !!q?.available, soon: !q?.available, payAmountMinor: q?.payAmountMinor ?? null, payCurrency: m.currency })),
+      payment: order.status === 'awaiting_payment' ? {
+        methodId: order.paymentMethodId, amountMinor: order.payAmountMinor, currency: order.payCurrency, deadline: order.payDeadline,
+        card: open?.card ? { bank: open.card.bank, number: open.card.number, holder: open.card.holder } : null,
+      } : null,
+    };
+  }
+
   async function popular() {
     const items = await paychi.catalog.storefront(6);
     return items.map(p => ({ id: p.id, name: p.nameEn, nameFa: p.nameFa, host: p.merchantHosts[0] ?? null }));
@@ -307,6 +333,22 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       }
       const m = p.match(/^\/api\/requests\/([A-Za-z0-9_-]{16,40})$/);
       if (m && req.method === 'GET') return json(200, await paychi.web.status(m[1]!));
+      // Payment Gateway on the web: the request token the visitor holds is their key to the order.
+      const pm = p.match(/^\/api\/requests\/([A-Za-z0-9_-]{16,40})\/(pay|demo-pay)$/);
+      if (pm) {
+        limit(`pay:${ip}`, 30);
+        const order = await webOrder(pm[1]!);
+        if (pm[2] === 'pay' && req.method === 'GET') return json(200, await payView(order.ref, order.userId));
+        if (pm[2] === 'pay' && req.method === 'POST') {
+          const method = str((await body(req)).method, 40);
+          await paychi.orders.choosePaymentMethod(order.ref, order.userId, method);
+          return json(200, await payView(order.ref, order.userId));
+        }
+        if (pm[2] === 'demo-pay' && req.method === 'POST') {
+          await paychi.gateway.demoPay(order.ref, order.userId);
+          return json(200, await payView(order.ref, order.userId));
+        }
+      }
       throw new HttpError(404, 'not_found');
     } catch (err) {
       if (err instanceof HttpError) return json(err.status, { error: err.code });

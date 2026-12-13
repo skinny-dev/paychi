@@ -75,3 +75,19 @@ The same ledger will carry cash-out (payouts to customers) in the reverse direct
 balance lines (مانده, موجودی). Withdrawals, purchases and messages with two different
 deposit amounts return null and go to an operator. Bank formats were not checked against
 real messages yet: add a few real (anonymised) SMS per bank as tests.
+
+## Web API (the website and the coming app use the same gateway)
+
+The token a visitor gets from `POST /api/requests` is their key to that order once it exists:
+
+- `GET /api/requests/<token>/pay`: status, total, the payment options in menu order
+  (online, card to card, crypto; `soon: true` for ones not connected yet), demo flag, and,
+  once a method is chosen, the reserved exact amount, deadline and card (bank, number, holder).
+- `POST /api/requests/<token>/pay` with `{"method": "card_irr"}`: choose a method.
+- `POST /api/requests/<token>/demo-pay`: demo mode only, marks the order paid with no money.
+
+## Demo mode
+
+`PAYCHI_PAYMENTS_DEMO=1` (or `gateway.demo: true`): every option works, a demo card is
+used when no real card is set, and the bot and site offer a "demo payment" button.
+Turn it off before taking real money.

@@ -158,3 +158,37 @@ describe('payment gateway deposit intake', () => {
     expect(rows).toEqual([{ status: 'new', amount_minor: 12_345_000 }]);
   });
 });
+
+describe('payment gateway on the web', () => {
+  it('lets the holder of a request token choose a method, see the card and pay in demo mode', async () => {
+    const config = configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, demo: true } });
+    const db = await createPgliteDb();
+    await migrate(db);
+    const p = createPaychi({ db, config, pageFetch: async () => null });
+    await p.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const srv = createServer(createWebHandler(p, { botUsername: 'b', staticDirs: [] }));
+    await new Promise<void>(r => srv.listen(0, r));
+    const url = `http://127.0.0.1:${(srv.address() as any).port}`;
+    try {
+      const token = await p.web.create({ text: 'https://example.com/plan' });
+      expect((await fetch(`${url}/api/requests/${token}/pay`)).status).toBe(409); // not in an order yet
+      const user = await p.users.upsert({ platform: 'telegram', platformUserId: '5', displayName: 'C' });
+      await p.users.syncStaff('telegram', ['6']);
+      const op = (await p.users.findByPlatform('telegram', '6'))!;
+      const order = await p.web.claim(token, user.id);
+      await p.orders.setQuote(order.ref, op.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+
+      const view = await (await fetch(`${url}/api/requests/${token}/pay`)).json();
+      expect(view.demo).toBe(true);
+      expect(view.methods.map((m: any) => m.id)).toEqual(expect.arrayContaining(['ipg_irr', 'card_irr']));
+
+      const chosen = await (await fetch(`${url}/api/requests/${token}/pay`, { method: 'POST', body: JSON.stringify({ method: 'card_irr' }) })).json();
+      expect(chosen).toMatchObject({ status: 'awaiting_payment', payment: { methodId: 'card_irr', card: { number: '0000000000000000' } } });
+
+      const paid = await (await fetch(`${url}/api/requests/${token}/demo-pay`, { method: 'POST', body: '{}' })).json();
+      expect(paid.status).toBe('paid');
+    } finally {
+      await new Promise<void>(r => srv.close(() => r()));
+    }
+  });
+});
