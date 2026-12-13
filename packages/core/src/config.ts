@@ -103,6 +103,12 @@ export const configSchema = z.object({
      * the card in chat). Off by default: the method is hidden until a card is added.
      */
     offerWithoutCards: z.boolean().default(false),
+    /**
+     * Demo payments: every gateway option (online, card to card, crypto) works, a built-in
+     * demo card is used when none is configured, and customers get a "demo payment" button
+     * that marks the order paid. No money moves. Also on with PAYCHI_PAYMENTS_DEMO=1.
+     */
+    demo: z.boolean().default(false),
   }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),
@@ -195,6 +201,11 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
 
 /** Loads config from a JSON file (PAYCHI_CONFIG), falling back to the placeholder defaults. */
 export function loadConfig(path = process.env.PAYCHI_CONFIG): PaychiConfig {
+  const config = readConfigFile(path);
+  return process.env.PAYCHI_PAYMENTS_DEMO === '1' ? { ...config, gateway: { ...config.gateway, demo: true } } : config;
+}
+
+function readConfigFile(path: string | undefined): PaychiConfig {
   if (!path || !existsSync(path)) {
     // A missing file is fine (defaults); a file we can't see because of permissions is not.
     if (path) {

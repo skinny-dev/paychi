@@ -28,6 +28,12 @@ export interface Balance { account: string; currency: string; amountMinor: numbe
 
 const newPaymentRef = () => newOrderRef().replace(/^PC-/, 'PY-');
 
+/** Used only in demo mode when no real card is configured. */
+export const DEMO_CARD: GatewayCard = {
+  id: 'demo', bank: { en: 'Demo bank', fa: 'بانک آزمایشی' }, number: '0000000000000000',
+  holder: 'Paychi (demo)', enabled: true, smsHints: [],
+};
+
 /**
  * Payment Gateway: the shared money-in layer for every Paychi product.
  *
@@ -55,7 +61,13 @@ export class GatewayService {
   }
 
   get cards(): GatewayCard[] {
-    return this.config.gateway.cards;
+    const real = this.config.gateway.cards;
+    return this.demo && !real.some(c => c.enabled) ? [...real, DEMO_CARD] : real;
+  }
+
+  /** Demo payments are on: nothing here moves real money. */
+  get demo(): boolean {
+    return this.config.gateway.demo;
   }
 
   card(id: string | null): GatewayCard | null {
@@ -309,6 +321,33 @@ export class GatewayService {
         { account: 'customers', amountMinor: -open.payment.amountMinor, currency: open.payment.currency },
       ], { paymentId: open.payment.id, actor: `operator:${operatorId}`, note: 'receipt confirmed by operator' });
     });
+  }
+
+  // ---------- demo ----------
+
+  /**
+   * Demo mode: pays the customer's open order without money. Card-to-card goes through
+   * the real matcher with a fake bank message; online and crypto are confirmed directly.
+   */
+  async demoPay(ref: string, userId: number): Promise<Order> {
+    if (!this.demo) throw new PaychiError('forbidden', 'demo payments are off');
+    const order = await this.orders.getForUser(ref, userId);
+    if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new PaychiError('invalid_transition');
+    const open = await this.openForOrder(order.id);
+    if (open && open.payment.provider === 'card_to_card') {
+      await this.recordDeposit({ source: 'demo', amountMinor: open.payment.amountMinor, cardId: open.payment.cardId, text: `DEMO deposit for ${open.payment.ref}` });
+      // The bot's poller may pick it up at the same moment; either way it gets matched once.
+      await this.processNew().catch(err => console.warn('demo deposit matching', err?.message ?? err));
+    } else {
+      const method = this.config.paymentMethods.find(m => m.id === order.paymentMethodId);
+      await this.db.query(
+        `INSERT INTO payments (ref, purpose, order_id, user_id, provider, method_id, status, base_amount_minor, amount_minor, currency, expires_at, verified_at, verified_by)
+         VALUES ($1, 'order', $2, $3, $4, $5, 'verified', $6, $6, $7, now(), now(), 'demo')`,
+        [newPaymentRef(), order.id, order.userId, `demo_${method?.type ?? 'manual'}`, order.paymentMethodId, order.payAmountMinor ?? 0, order.payCurrency ?? 'IRR'],
+      );
+      await this.orders.confirmPaidByGateway(order.id, 'DEMO payment: no money received');
+    }
+    return this.orders.getById(order.id);
   }
 
   // ---------- treasury ----------

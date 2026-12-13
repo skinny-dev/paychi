@@ -23,7 +23,7 @@ web.command('start', async (ctx, next) => {
     throw err;
   }
   if (order.status === 'quoted') {
-    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang));
+    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang, ctx.paychi.gateway.demo));
   } else {
     await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
       new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));

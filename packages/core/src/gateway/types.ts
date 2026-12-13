@@ -24,7 +24,7 @@ export type BankTxnStatus = 'new' | 'matched' | 'unmatched' | 'ignored';
 
 export interface BankTransaction {
   id: number;
-  source: 'sms' | 'statement' | 'operator';
+  source: 'sms' | 'statement' | 'operator' | 'demo';
   cardId: string | null;
   amountMinor: number;
   currency: string;
