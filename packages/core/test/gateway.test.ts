@@ -145,6 +145,7 @@ describe('card-to-card gateway', () => {
     await paychi.orders.choosePaymentMethod(card.ref, customer.id, 'card_irr');
     expect((await paychi.gateway.openForOrder(card.id))!.card).toMatchObject({ id: 'demo' });
     expect(await paychi.gateway.demoPay(card.ref, customer.id)).toMatchObject({ status: 'paid' });
+    expect(await paychi.gateway.balances()).toEqual([]); // demo money stays out of the ledger
 
     const online = await make();
     await paychi.orders.choosePaymentMethod(online.ref, customer.id, 'ipg_irr');
@@ -171,6 +172,16 @@ describe('card-to-card gateway', () => {
     const staffOrder = await quote(operator.id);
     await paychi.orders.choosePaymentMethod(staffOrder.ref, operator.id, 'card_irr');
     expect(await paychi.gateway.demoPay(staffOrder.ref, operator.id)).toMatchObject({ status: 'paid' });
+    expect(await paychi.gateway.balances()).toEqual([]);
+  });
+
+  it('demo payments on a real card stay out of the ledger and daily limit', async () => {
+    const s = await setup(gateway({ demo: true, demoFor: 'everyone' }));
+    const o = await awaitingOrder(s);
+    expect((await s.paychi.gateway.openForOrder(o.id))!.card?.id).not.toBe('demo');
+    expect(await s.paychi.gateway.demoPay(o.ref, s.customer.id)).toMatchObject({ status: 'paid' });
+    expect(await s.paychi.gateway.balances()).toEqual([]);
+    expect((await s.paychi.gateway.paymentsForOrder(o.id))[0]).toMatchObject({ status: 'verified', verifiedBy: 'demo' });
   });
 
   it('records conversion to USDT and the transfer to the broker', async () => {

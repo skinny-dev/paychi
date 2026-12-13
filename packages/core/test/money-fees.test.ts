@@ -96,7 +96,8 @@ describe('loadConfig', () => {
     const file = join(dir, 'paychi.json');
     writeFileSync(file, JSON.stringify(defaultConfig));
     expect(loadConfig(file).paymentMethods.length).toBe(defaultConfig.paymentMethods.length);
-    if (process.getuid?.() !== 0) {
+    // chmod can't make a file unreadable on Windows, or for root.
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       chmodSync(file, 0o000);
       expect(() => loadConfig(file)).toThrow(/can't be read/);
     }
