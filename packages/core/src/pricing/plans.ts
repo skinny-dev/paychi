@@ -173,6 +173,21 @@ function plansFromHeadings(html: string): PlanOption[] {
   return dropConflicts(out);
 }
 
+/** Comparison tables with the plan and its price in the column heads: <th>Pro <div>$19.99/mo</div></th>. */
+function plansFromTable(html: string): PlanOption[] {
+  const out: PlanOption[] = [];
+  const body = html.replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ');
+  for (const m of body.matchAll(/<th(?:\s[^>]*)?>([\s\S]*?)<\/th>/gi)) {
+    const text = clean(m[1]!.replace(STRUCK_RE, ' '));
+    const at = text.search(PRICE_RE);
+    const name = at > 0 ? text.slice(0, at).trim() : '';
+    if (!looksLikePlanName(name)) continue;
+    const p = cardPrices(m[1]!)[0];
+    if (p) out.push({ name: `${name} · ${p.period}${p.perSeat ? ' per seat' : ''}`, amountMinor: p.amountMinor, currency: p.currency, source: 'page' });
+  }
+  return dropConflicts(out);
+}
+
 /** The same name at two prices (tiers, billing toggles, regions) can't be told apart, so neither is shown. */
 function dropConflicts(plans: PlanOption[]): PlanOption[] {
   return plans.filter(p => plans.every(q => q.name.toLowerCase() !== p.name.toLowerCase() || (q.amountMinor === p.amountMinor && q.currency === p.currency)));
@@ -250,7 +265,8 @@ const FAQ_RE = /\b(faq|frequently asked|questions|q\s?&\s?a)\b|پرسش|سوال
 const NOT_A_PLAN_RE = /\b(api|credits?|tokens?|storage|add-?ons?|extras?|usage|compare|features?|pricing|plans?|billing|payment|enterprise sales|contact)\b/i;
 
 function looksLikePlanName(name: string): boolean {
-  if (!name || name.length > 32 || /\d{2,}/.test(name)) return false;
+  // Numbers are usually amounts or dates, but "Ultra 20x" is a plan.
+  if (!name || name.length > 32 || /\d{2,}/.test(name.replace(/\b\d+x\b/gi, ''))) return false;
   if (/[?؟:]/.test(name)) return false;
   if (/^(how|what|why|can|do|does|is|are|which|when|where|will|who)\b/i.test(name)) return false;
   if (name.split(/\s+/).length > 4) return false;
@@ -271,9 +287,10 @@ export function dedupePlans(plans: PlanOption[], max = 10): PlanOption[] {
 export function extractPlans(html: string): PlanOption[] {
   const fromLd = plansFromJsonLd(html);
   if (fromLd.length >= 2) return dedupePlans(fromLd);
-  const fromCards = plansFromHeadings(html);
-  // One stray card is more likely a mistake than a pricing table.
-  return dedupePlans([...fromLd, ...(new Set(fromCards.map(p => p.name.split(' · ')[0])).size >= 2 ? fromCards : [])]);
+  // One stray match is more likely a mistake than a pricing table.
+  const several = (plans: PlanOption[]) => new Set(plans.map(p => p.name.split(' · ')[0])).size >= 2;
+  const fromPage = [plansFromHeadings(html), plansFromTable(html)].find(several) ?? [];
+  return dedupePlans([...fromLd, ...fromPage]);
 }
 
 /** Links on the page (and common paths) that probably lead to plans and prices, same site only. */

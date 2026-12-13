@@ -136,6 +136,16 @@ describe('regular prices only', () => {
   });
 });
 
+describe('comparison tables', () => {
+  it('reads plans from the column heads', () => {
+    const html = `<h2>Find the right plan</h2><table><thead><tr><th>Features</th><th><div>Free</div><div>$0/mo</div></th>
+      <th><div>Google AI<br>Plus</div><div>$4.99/mo</div></th><th><div>Google AI<br>Pro</div><div>$19.99/mo</div></th>
+      <th><div>Google AI<br>Ultra 20x</div><div>$199.99/mo</div></th></tr></thead>
+      <tbody><tr><th>Cloud credits</th><td>$10 monthly credits</td></tr></tbody></table>`;
+    expect(show(extractPlans(html))).toEqual(['Google AI Plus · monthly=499USD', 'Google AI Pro · monthly=1999USD', 'Google AI Ultra 20x · monthly=19999USD']);
+  });
+});
+
 describe('known price pages', () => {
   const HELP = `<h3>Pricing (Euro)</h3><li><p><b>Standard</b>: 15.99€ / month</p></li>
     <h3>Pricing (US Dollar)</h3><ul><li><p><b>Standard with ads</b>: $8.99 / month</p></li>
@@ -199,11 +209,11 @@ describe('links in messages', () => {
 });
 
 describe('Google AI plans', () => {
-  it('reads Gemini / AI Studio links from the Google One plans page, AI plans only', async () => {
+  it('reads Gemini / AI Studio links from Google's US subscriptions page, AI plans only', async () => {
     const { planSourceFor } = await import('../src/pricing/sources.ts');
     const { extractFromSource } = await import('../src/pricing/plans.ts');
     const src = planSourceFor('aistudio.google.com')!;
-    expect(src.url).toContain('one.google.com');
+    expect(src.url).toContain('gemini.google/us/');
     const html = '<h3>Basic</h3><p>$1.99 / month</p><h3>Premium</h3><p>$9.99 / month</p><h3>Google AI Pro</h3><p>$19.99 / month</p><h3>Google AI Ultra</h3><p>$249.99 / month</p>';
     expect(extractFromSource(html, src).map(p => p.name)).toEqual(['Google AI Pro · monthly', 'Google AI Ultra · monthly']);
   });

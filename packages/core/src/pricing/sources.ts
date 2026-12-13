@@ -35,8 +35,8 @@ export const PLAN_SOURCES: PlanSource[] = [
   { domains: ['telegram.org'], url: appStore('686449807'), layout: 'appstore', keep: /^Telegram Premium\b/i, period: 'monthly' },
   { domains: ['discord.com'], url: 'https://discord.com/nitro', layout: 'cards' },
   { domains: ['music.apple.com'], url: 'https://www.apple.com/apple-music/', layout: 'cards' },
-  // Google's AI plans (Gemini, AI Studio) are sold as Google One plans; AI Studio itself is an app with no prices in its HTML.
-  { domains: ['gemini.google.com', 'aistudio.google.com', 'gemini.google', 'ai.google.dev'], url: 'https://one.google.com/about/plans?hl=en&gl=US', layout: 'cards', period: 'monthly', keep: /\bAI\b|Gemini|Ultra/i },
+  // AI Studio is an app with no prices in its HTML, and Google One's page lists only some AI plans. This US page has them all.
+  { domains: ['gemini.google.com', 'gemini.google', 'aistudio.google.com', 'ai.google.dev'], url: 'https://gemini.google/us/subscriptions/?hl=en', layout: 'cards', keep: /^Google AI\b/i },
   { domains: ['one.google.com'], url: 'https://one.google.com/about/plans?hl=en&gl=US', layout: 'cards', period: 'monthly' },
   { domains: ['elevenlabs.io'], url: 'https://elevenlabs.io/pricing', layout: 'cards' },
 ];
