@@ -19,8 +19,9 @@ Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`bra
 
 | Role | Color |
 | --- | --- |
-| Mascot / primary (Ultramarine) | `#3B48FF` |
-| Grin / accent (Honey) | `#FFBE2E` |
+| Primary | `#0055FF` |
+| Secondary | `#C0D4F5` |
+| Accent | `#C8FF00` |
 | Text (Ink) | `#101C3F` |
 | Dark background | `#0B0D14` |
 | Light background | `#F5F7FC` |

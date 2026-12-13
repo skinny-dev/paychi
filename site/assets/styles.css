@@ -1,18 +1,19 @@
 /* Paychi — palette is limited to these tokens. */
 :root {
-  --blue: #3B48FF;
-  --blue-hover: #2A36E6;
+  --blue: #0055FF;
+  --blue-hover: #0046D6;
   --navy: #101C3F;
   --text-2: #475569;
   --bg: #F5F7FC;
   --surface: #FFFFFF;
-  --blue-soft: #EEF0FF;
+  --blue-soft: #E8F0FD;
   --border: #E2E8F0;
   --border-strong: #CBD5E1;
   --placeholder: #94A3B8;
   --error: #B91C1C;
-  /* Paychi brand: ultramarine mascot, honey grin, ink type, night background */
-  --honey: #FFBE2E;
+  /* Paychi brand: Cyber Y2K palette: blue primary, ice secondary, lime accent, ink type, night background */
+  --secondary: #C0D4F5;
+  --accent: #C8FF00;
   --night: #0B0D14;
 
   --radius: 14px;
