@@ -110,10 +110,10 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       currency: 'IRR',
       enabled: true,
       roundTo: 10000,
-      label: { en: 'Fipays app', fa: 'اپلیکیشن فیپیز' },
+      label: { en: 'Fepays', fa: 'فی‌پیز (FePays)' },
       instructions: {
-        en: 'Pay {amount} in the Fipays app before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}',
-        fa: 'مبلغ {amount} را تا {deadline} از طریق اپلیکیشن فیپیز پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}',
+        en: 'Pay {amount} in Fepays (fepays.com) before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}',
+        fa: 'مبلغ {amount} را تا {deadline} از طریق فی‌پیز (fepays.com) پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}',
       },
     },
     {
