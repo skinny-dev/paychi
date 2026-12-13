@@ -226,6 +226,9 @@ describe('understanding written requests', () => {
     expect(matchRequest('سلام، اسپاتیفای فمیلی سالانه دارید؟')).toMatchObject({ url: 'https://spotify.com', planWords: ['family', 'yearly'] });
     expect(matchRequest('need ChatGPT Plus')).toMatchObject({ url: 'https://chatgpt.com', planWords: ['plus'] });
     expect(matchRequest('تلگرام پریمیوم میخوام')?.url).toBe('https://telegram.org');
+    expect(matchRequest('اشتراک کلاد میخواستیم')?.planWords).toEqual([]); // «تیم» inside a verb is not Team
+    expect(matchRequest('پرونده اسپاتیفای من')?.planWords).toEqual([]);
+    expect(matchRequest('کلاد تیم یا کلاد پرو')?.planWords).toEqual(['pro', 'team']);
     expect(matchRequest('سلام وقت بخیر')).toBeNull();
     expect(matchRequest('google account help')).toBeNull(); // "go" inside "google" is not a plan or service
     expect(matchRequest('claude or chatgpt?')).toBeNull(); // two services: let a person ask
