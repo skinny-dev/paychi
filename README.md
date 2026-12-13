@@ -15,16 +15,16 @@ See [docs/architecture.md](docs/architecture.md) for how the pieces fit.
 
 ## Brand
 
-Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`branding/`](branding/).
+Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`branding/`](branding/). Product family (Paychi, Cashchi, Waychi, Subchi, Hesabchi, Shopchi) logos and `tokens.json` are in [`branding/family/`](branding/family/). Logo rule: "pay" in ink or white, "chi" in blue (`#6E6BFF` on dark).
 
 | Role | Color |
 | --- | --- |
-| Primary | `#0055FF` |
-| Secondary | `#C0D4F5` |
+| Primary | `#0500FF` |
+| Secondary | `#CCCBFF` |
 | Accent | `#C8FF00` |
-| Text (Ink) | `#101C3F` |
-| Dark background | `#0B0D14` |
-| Light background | `#F5F7FC` |
+| Text (Ink) | `#0D0B33` |
+| Dark background | `#07061A` |
+| Light background | `#F5F5FF` |
 
 Wordmark font: Outfit 800. Bot profile photo: `branding/paychi-avatar-blue-640.png` (set it in BotFather). Bot "About": *Pays foreign subscriptions, invoices & gift cards for you: ChatGPT, Claude, Spotify & more. Pay locally.* (the bot sets this itself on start, in English and Persian).
 

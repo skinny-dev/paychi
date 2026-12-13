@@ -48,7 +48,7 @@ function layout({ title, description, active = '', base = '', body, pageClass = 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="${base}assets/brand/paychi-mark.svg">
   <link rel="apple-touch-icon" href="${base}assets/brand/apple-touch-icon.png">
-  <meta name="theme-color" content="#0055FF">
+  <meta name="theme-color" content="#0500FF">
   <link rel="stylesheet" href="${base}assets/styles.css">
 </head>
 <body class="${pageClass}">
