@@ -42,6 +42,8 @@ describe('web api', () => {
   it('asks how much to add for a balance top-up instead of listing plans', async () => {
     const r = await (await post('/api/understand', { text: 'top up my ChatGPT balance' })).json();
     expect(r).toMatchObject({ kind: 'service', topUp: true, plans: [] });
+    const l = await (await post('/api/understand', { text: 'میخوام حساب aeza.net م رو شارژ کنی' })).json();
+    expect(l).toMatchObject({ kind: 'link', topUp: true, host: 'aeza.net', plans: [] });
   });
 
   it('spots invoice links and unknown text', async () => {

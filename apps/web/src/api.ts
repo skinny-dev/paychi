@@ -124,6 +124,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       const product = await paychi.catalog.matchHost(host);
       const title = product?.nameEn ?? serviceName(host);
       if (isInvoiceLink(url)) return { kind: 'invoice', title, host, url, plans: [], suggested: -1 };
+      if (isTopUp(text)) return { kind: 'link', topUp: true, title, host, url, plans: [], suggested: -1 };
       return { kind: 'link', title, host, url, ...(await plans(url, [])) };
     }
     // Names first (free); AI only within the day's budget.
