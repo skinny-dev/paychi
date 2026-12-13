@@ -22,7 +22,7 @@ const jsonLdPage: PageFetch = async () => ({ html: '<script type="application/ld
 async function harness(pageFetch: PageFetch = jsonLdPage) {
   const db = await createPgliteDb();
   await migrate(db);
-  const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
+  const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })), gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const bot = createBot('test-token', paychi, { botInfo });
@@ -120,7 +120,9 @@ describe('telegram flow', () => {
     // Customer pays.
     await press(100, `ord:pay:${order!.ref}`);
     await press(100, `ord:pm:${order!.ref}:card_irr`);
-    expect(lastText()).toContain('27,000,000 IRR');
+    // 27,000,000 IRR plus the gateway's unique tail, on the configured card.
+    expect(lastText()).toMatch(/27,0\d\d,000 IRR/);
+    expect(lastText()).toContain('6104-3377-1111-2222');
     await press(100, `ord:rcpt:${order!.ref}`);
     await text(100, 'tracking 123456');
     expect(lastText()).toContain('received your receipt');

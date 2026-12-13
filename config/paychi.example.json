@@ -40,7 +40,7 @@
       "id": "fipays",
       "type": "app",
       "currency": "IRR",
-      "enabled": true,
+      "enabled": false,
       "label": {
         "en": "Fepays",
         "fa": "فی‌پیز (FePays)"
@@ -56,10 +56,10 @@
       "id": "card_irr",
       "type": "card_to_card",
       "currency": "IRR",
-      "enabled": false,
+      "enabled": true,
       "label": {
-        "en": "Card to card (Rial)",
-        "fa": "کارت به کارت (ریال)"
+        "en": "Paychi Gateway (card to card)",
+        "fa": "درگاه پرداخت پی‌چی (کارت به کارت)"
       },
       "instructions": {
         "en": "Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}",

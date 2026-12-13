@@ -95,6 +95,11 @@ export const configSchema = z.object({
     uniqueSlots: z.number().int().min(1).max(999).default(99),
     /** A deposit still matches this long after the payment window closed. */
     graceMinutes: z.number().int().min(0).default(60),
+    /**
+     * Offer card-to-card even with no card configured (receipts only, support sends
+     * the card in chat). Off by default: the method is hidden until a card is added.
+     */
+    offerWithoutCards: z.boolean().default(false),
   }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),
@@ -136,7 +141,7 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       id: 'fipays',
       type: 'app',
       currency: 'IRR',
-      enabled: true,
+      enabled: false, // replaced by the Paychi Gateway (card_irr)
       roundTo: 10000,
       label: { en: 'Fepays', fa: 'فی‌پیز (FePays)' },
       instructions: {
@@ -148,9 +153,9 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
       id: 'card_irr',
       type: 'card_to_card',
       currency: 'IRR',
-      enabled: false, // turned off for now
+      enabled: true, // Paychi Gateway: unique amount on a Paychi card, matched from bank SMS
       roundTo: 10000,
-      label: { en: 'Card to card (Rial)', fa: 'کارت به کارت (ریال)' },
+      label: { en: 'Paychi Gateway (card to card)', fa: 'درگاه پرداخت پی‌چی (کارت به کارت)' },
       instructions: {
         en: 'Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}',
         fa: 'دقیقاً مبلغ {amount} را تا {deadline} به کارت {card} به نام {holder} ({bank}) واریز کنید. با رسیدن همین مبلغ، پرداخت خودکار تأیید می‌شود؛ می‌توانید رسید را هم همین‌جا بفرستید. کد پیگیری: {ref}',

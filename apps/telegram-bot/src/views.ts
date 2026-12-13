@@ -74,7 +74,9 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang):
   if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
   // Card-to-card through the gateway: the card and exact amount reserved for this order.
   const open = m.type === 'card_to_card' ? await paychi.gateway.openForOrder(o.id) : null;
-  const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : '-';
+  // No card configured yet: support sends the card details in the chat.
+  const noCard = lang === 'fa' ? '(شماره کارت را پشتیبانی همین‌جا می‌فرستد)' : '(support will send the card number here)';
+  const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : noCard;
   const text = m.instructions[lang]
     .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
     .replace('{ref}', o.ref)

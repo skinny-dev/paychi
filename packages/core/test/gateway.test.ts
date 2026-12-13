@@ -117,10 +117,17 @@ describe('card-to-card gateway', () => {
     const limited = await setup(gateway({ cards: [{ ...cards[0], enabled: true, smsHints: [], dailyLimit: 5_000_000 }] }));
     await expect(awaitingOrder(limited)).rejects.toMatchObject({ code: 'method_unavailable' });
 
-    const none = await setup();
+    const none = await setup(); // receipt-only mode switched on by the test helper
     const o = await awaitingOrder(none);
     expect(o.payAmountMinor).toBe(10_000_000);
     expect(await none.paychi.gateway.openForOrder(o.id)).toBeNull();
+  });
+
+  it('hides card-to-card until a card is configured', async () => {
+    const s = await setup({ gateway: { ...defaultConfig.gateway } } as never);
+    await s.paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const p = await s.paychi.orders.preview(1000, 'USD');
+    expect(p.methods.find(m => m.method.id === 'card_irr')).toMatchObject({ available: false, reason: 'no_card' });
   });
 
   it('records conversion to USDT and the transfer to the broker', async () => {

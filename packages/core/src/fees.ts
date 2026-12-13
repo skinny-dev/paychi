@@ -47,7 +47,7 @@ export function computeFee(
 export interface MethodQuote {
   method: PaymentMethodConfig;
   available: boolean;
-  reason?: 'rate_missing' | 'below_min' | 'above_max';
+  reason?: 'rate_missing' | 'below_min' | 'above_max' | 'no_card';
   payAmountMinor?: number;
   rate?: number;
 }
@@ -59,7 +59,9 @@ export function quoteMethods(
   itemCurrency: string,
   rates: RateLookup,
 ): MethodQuote[] {
+  const hasCard = config.gateway.cards.some(c => c.enabled) || config.gateway.offerWithoutCards;
   return config.paymentMethods.filter(m => m.enabled).map(method => {
+    if (method.type === 'card_to_card' && !hasCard) return { method, available: false, reason: 'no_card' as const };
     const rate = method.currency === itemCurrency ? 1 : rates(itemCurrency, method.currency);
     if (rate === undefined) return { method, available: false, reason: 'rate_missing' };
     let pay = convertMinor(totalMinor, itemCurrency, method.currency, rate);

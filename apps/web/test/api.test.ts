@@ -13,7 +13,7 @@ let server: Server, base: string, paychi: Paychi;
 beforeEach(async () => {
   const db = await createPgliteDb();
   await migrate(db);
-  paychi = createPaychi({ db, config: configSchema.parse(defaultConfig), pageFetch: async () => ({ html: page, contentType: 'text/html' }) });
+  paychi = createPaychi({ db, config: configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), pageFetch: async () => ({ html: page, contentType: 'text/html' }) });
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const dir = mkdtempSync(join(tmpdir(), 'web-'));
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>hero</title>');
@@ -55,7 +55,7 @@ describe('web api', () => {
   it('prices with the engine fee and payment methods', async () => {
     const r = await (await post('/api/preview', { amountMinor: 10000, currency: 'USD' })).json();
     expect(r).toMatchObject({ itemAmountMinor: 10000, feeMinor: 1400, totalMinor: 11400 });
-    expect(r.methods[0]).toMatchObject({ id: 'fipays', available: true, payCurrency: 'IRR' });
+    expect(r.methods[0]).toMatchObject({ id: 'card_irr', available: true, payCurrency: 'IRR' });
     expect((await post('/api/preview', { amountMinor: -1, currency: 'USD' })).status).toBe(400);
   });
 
@@ -90,7 +90,7 @@ describe('web api', () => {
     const db = await createPgliteDb();
     await migrate(db);
     const reader = { intent: async () => { calls++; return null; } };
-    const p2 = createPaychi({ db, config: configSchema.parse(defaultConfig), aiRequestReader: reader, pageFetch: async () => null });
+    const p2 = createPaychi({ db, config: configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), aiRequestReader: reader, pageFetch: async () => null });
     const s2 = createServer(createWebHandler(p2, { botUsername: 'b', staticDirs: [], ai: true, aiDailyCap: 5, aiHintsPerMinute: 3 }));
     await new Promise<void>(r => s2.listen(0, r));
     const b2 = `http://127.0.0.1:${(s2.address() as any).port}`;
@@ -112,7 +112,7 @@ describe('web api', () => {
   it('answers a slow price page later instead of leaving the plans empty', async () => {
     const db = await createPgliteDb();
     await migrate(db);
-    const slow = createPaychi({ db, config: configSchema.parse(defaultConfig), pageFetch: () => new Promise(r => setTimeout(() => r({ html: page, contentType: 'text/html' }), 300)) });
+    const slow = createPaychi({ db, config: configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), pageFetch: () => new Promise(r => setTimeout(() => r({ html: page, contentType: 'text/html' }), 300)) });
     const srv = createServer(createWebHandler(slow, { botUsername: 'b', staticDirs: [], plansTimeoutMs: 50 }));
     await new Promise<void>(r => srv.listen(0, r));
     const at = `http://127.0.0.1:${(srv.address() as any).port}`;

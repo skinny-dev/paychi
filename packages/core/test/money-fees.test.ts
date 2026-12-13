@@ -28,6 +28,7 @@ describe('fees', () => {
   const config = configSchema.parse({
     ...defaultConfig,
     paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })),
+    gateway: { offerWithoutCards: true },
     fees: {
       default: { tiers: [{ upTo: 50, percent: 10, fixed: 2 }, { percent: 5, fixed: 0 }], min: 3 },
       byCategory: { 'gift-cards': { tiers: [{ percent: 3 }], min: 0 } },
@@ -52,8 +53,8 @@ describe('fees', () => {
     expect(r.feeMinor).toBe(1400);
     expect(r.breakdown).toEqual([{ id: 'service', minor: 1000 }, { id: 'exchange', minor: 200 }, { id: 'bank', minor: 200 }]);
   });
-  it('offers only Fepays by default', () => {
-    expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['fipays']);
+  it('offers only the Paychi Gateway by default', () => {
+    expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['card_irr']);
   });
   it('prices each payment method', () => {
     const q = quoteMethods(config, 2400, 'USD', rates({ 'USD/IRR': 1_000_000 }));

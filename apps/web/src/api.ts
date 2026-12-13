@@ -21,7 +21,8 @@ export interface WebOptions {
   aiHintsPerMinute?: number;
   /**
    * Secret for the Payment Gateway's deposit intake (an SMS forwarder app on the phone
-   * that receives the bank's messages). No token = the intake is off.
+   * that receives the bank's messages). No token = the intake is off. Only accepted over
+   * https behind a trusted proxy (TRUST_PROXY=1 and X-Forwarded-Proto: https) or from the same machine.
    */
   gatewayToken?: string | null;
 }
@@ -249,7 +250,11 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         // the bot matches it to a payment and tells the customer.
         if (!opts.gatewayToken) throw new HttpError(404, 'not_found');
         limit(`gw:${ip}`, 60);
-        const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '') || url.searchParams.get('token') || '';
+        // The token must never cross the network in clear text: https through a proxy we trust, or the same machine.
+        const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+        const https = opts.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https';
+        if (!local && !https) throw new HttpError(403, 'https_required');
+        const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
         const digest = (v: string) => createHash('sha256').update(v).digest();
         if (!timingSafeEqual(digest(given), digest(opts.gatewayToken))) throw new HttpError(401, 'unauthorized');
         const b = await body(req);
