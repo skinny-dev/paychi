@@ -7,10 +7,14 @@ export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_suppo
 /** Main menu. The top services (pinned first, then most ordered) come first, one per row. */
 export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []): InlineKeyboard {
   const kb = new InlineKeyboard();
-  featured.forEach(p => kb.text('⭐ ' + (lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`).row());
+  // Popular services as a 3-column grid: the first thing customers see.
+  featured.forEach((p, i) => {
+    kb.text(lang === 'fa' ? p.nameFa : p.nameEn, `cat:p:${p.id}`);
+    if (i % 3 === 2) kb.row();
+  });
+  if (featured.length % 3) kb.row();
   kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
-    .text(t(lang, 'btn_catalog'), 'cat:home').row()
     .text(t(lang, 'btn_my_orders'), 'ord:list').row()
     .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang').row()
     .url(t(lang, 'btn_support'), SUPPORT_URL);

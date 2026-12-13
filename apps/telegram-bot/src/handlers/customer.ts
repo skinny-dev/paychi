@@ -15,7 +15,7 @@ const REF_RE = /\bPC-?[2-9A-Z]{6}\b/i;
 
 export async function menuKeyboard(ctx: BotContext) {
   // Top 3 services: pinned ones first, then the most ordered.
-  return mainMenu(ctx.lang, ctx.isStaff, await ctx.paychi.catalog.storefront(3));
+  return mainMenu(ctx.lang, ctx.isStaff, await ctx.paychi.catalog.storefront(12));
 }
 
 async function home(ctx: BotContext) {
@@ -316,24 +316,36 @@ customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const p = await ctx.paychi.catalog.product(Number(ctx.match[1]));
   if (!p.active) return show(ctx, t(ctx.lang, 'catalog_empty'), homeButton(ctx.lang));
-  const variants = await ctx.paychi.catalog.variants(p.id);
-  const kb = new InlineKeyboard();
-  for (const v of variants) {
-    let price = '';
-    if (v.amountMinor && v.currency) {
-      // Show what the customer actually pays: the price plus our fee.
-      const priced = await priceWithFee(ctx, v.amountMinor, v.currency, p.categoryId);
-      price = ` · ${formatMoney(priced?.q.totalMinor ?? v.amountMinor, v.currency, ctx.lang)}`;
-    }
-    kb.text((ctx.lang === 'fa' ? v.labelFa : v.labelEn) + price, `cat:o:${p.id}:${v.id}`).row();
+  const name = escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn);
+  const variants = (await ctx.paychi.catalog.variants(p.id)).filter(v => v.amountMinor && v.currency);
+  // No confirmed plans yet: let the engine read them from the site.
+  if (!variants.length && p.merchantHosts[0]) {
+    const url = `https://${p.merchantHosts[0]}`;
+    ctx.session.draft = { details: [url], files: [] };
+    ctx.session.step = undefined;
+    if (await showPlans(ctx, url)) return;
   }
-  if (!variants.length) kb.text(t(ctx.lang, 'btn_order_this'), `cat:o:${p.id}:0`).row();
-  kb.text(t(ctx.lang, 'btn_back'), 'cat:home').text(t(ctx.lang, 'btn_home'), 'm:home');
-  const text = t(ctx.lang, 'product_page', {
-    name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn),
-    description: escapeHtml(ctx.lang === 'fa' ? p.descriptionFa : p.descriptionEn),
-  });
-  await show(ctx, variants.length ? `${text}\n\n${t(ctx.lang, 'product_variant_pick')}` : text, kb);
+  const kb = new InlineKeyboard();
+  const lines: string[] = [];
+  for (const v of variants) {
+    const label = ctx.lang === 'fa' ? v.labelFa : v.labelEn;
+    const priced = await priceWithFee(ctx, v.amountMinor!, v.currency!, p.categoryId);
+    const price = formatMoney(v.amountMinor!, v.currency!, ctx.lang);
+    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : price;
+    const pay = priced?.method?.payAmountMinor !== undefined
+      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
+    lines.push(t(ctx.lang, 'plan_line', {
+      mark: v.verified ? '✅' : '≈', name: escapeHtml(label), price,
+      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
+    }));
+    kb.text(`${label} · ${total}`.slice(0, 60), `cat:o:${p.id}:${v.id}`).row();
+  }
+  kb.text(t(ctx.lang, 'btn_plan_other'), `cat:o:${p.id}:0`).row();
+  kb.text(t(ctx.lang, 'btn_home'), 'm:home');
+  const text = variants.length
+    ? t(ctx.lang, 'product_plans', { name, lines: lines.join('\n') })
+    : t(ctx.lang, 'product_page', { name, description: escapeHtml(ctx.lang === 'fa' ? p.descriptionFa : p.descriptionEn) });
+  await show(ctx, text, kb);
 });
 
 customer.callbackQuery(/^cat:o:(\d+):(\d+)$/, async ctx => {
@@ -342,7 +354,9 @@ customer.callbackQuery(/^cat:o:(\d+):(\d+)$/, async ctx => {
   const variantId = Number(ctx.match[2]) || undefined;
   ctx.session.draft = { productId: p.id, variantId, details: [], files: [] };
   ctx.session.step = { name: 'cat_details' };
-  await show(ctx, t(ctx.lang, 'cat_details_q', { name: escapeHtml(ctx.lang === 'fa' ? p.nameFa : p.nameEn) }),
+  const v = variantId ? await ctx.paychi.catalog.variant(variantId) : null;
+  const name = escapeHtml((ctx.lang === 'fa' ? p.nameFa : p.nameEn) + (v ? ` · ${ctx.lang === 'fa' ? v.labelFa : v.labelEn}` : ''));
+  await show(ctx, t(ctx.lang, v ? 'cat_details_plan_q' : 'cat_details_q', { name }),
     new InlineKeyboard().text(t(ctx.lang, 'btn_cancel'), 'm:home'));
 });
 

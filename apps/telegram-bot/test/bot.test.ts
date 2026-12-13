@@ -221,7 +221,7 @@ describe('telegram flow', () => {
     calls.length = 0;
     await press(100, 'm:home');
     const menu = calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard;
-    expect(menu[0][0]).toMatchObject({ text: '⭐ گیفت کارت استیم', callback_data: `cat:p:${id}` });
+    expect(menu[0][0]).toMatchObject({ text: 'گیفت کارت استیم', callback_data: `cat:p:${id}` });
     await press(100, `cat:p:${id}`);
     await press(100, `cat:o:${id}:0`);
     await text(100, '50 USD, Turkey region');
@@ -450,5 +450,33 @@ describe('requests from the website', () => {
     h.calls.length = 0;
     await h.text(100, `/start ${ref}`);
     expect(toUser(100)).toContain(ref);
+  });
+
+  it('shows popular services as a 3-column grid and lists each one\'s plans with our fee', async () => {
+    const { seedDemoData } = await import('../../../packages/core/src/db/demo-data.ts');
+    const p = await harness();
+    await seedDemoData(p.paychi);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+    p.calls.length = 0;
+    await p.press(100, 'm:home');
+    const menu = p.calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard as { text: string; callback_data?: string }[][];
+    expect(menu.slice(0, 4).map(r => r.map(b => b.text))).toEqual([
+      ['ChatGPT', 'Claude', 'ElevenLabs'], ['Spotify', 'SoundCloud', 'Higgsfield'], ['Steam', 'PlayStation', 'Xbox'], ['Telegram Premium', 'Discord Nitro', 'Netflix'],
+    ]);
+    expect(menu.flat().some(b => b.callback_data === 'cat:home')).toBe(false); // no separate "Popular services" button
+    await p.press(100, menu[0]![1]!.callback_data!);
+    // Claude Max 5x: 100 USD + 14% = 114 USD.
+    expect(p.lastText()).toContain('✅ <b>Max 5x · monthly</b>: 100.00 USD + fee 14.00 USD = 114.00 USD');
+    const kb = p.calls.filter(c => c.payload?.reply_markup?.inline_keyboard).at(-1)!.payload.reply_markup.inline_keyboard as { text: string; callback_data: string }[][];
+    const max = kb.flat().find(b => b.text.startsWith('Max 5x'))!;
+    await p.press(100, max.callback_data);
+    expect(p.lastText()).toContain('Claude · Max 5x · monthly');
+    await p.text(100, 'me@example.com');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    expect(o).toMatchObject({ status: 'quoted', itemAmountMinor: 10000, totalMinor: 11400 });
   });
 });
