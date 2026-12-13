@@ -52,7 +52,7 @@ describe('fees', () => {
     expect(r.feeMinor).toBe(1400);
     expect(r.breakdown).toEqual([{ id: 'service', minor: 1000 }, { id: 'exchange', minor: 200 }, { id: 'bank', minor: 200 }]);
   });
-  it('offers only Fipays by default', () => {
+  it('offers only Fepays by default', () => {
     expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['fipays']);
   });
   it('prices each payment method', () => {
