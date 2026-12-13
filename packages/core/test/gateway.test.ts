@@ -127,7 +127,7 @@ describe('card-to-card gateway', () => {
     const s = await setup({ gateway: { ...defaultConfig.gateway } } as never);
     await s.paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
     const p = await s.paychi.orders.preview(1000, 'USD');
-    expect(p.methods.find(m => m.method.id === 'card_irr')).toMatchObject({ available: false, reason: 'no_card' });
+    expect(p.methods.find(m => m.method.id === 'card_irr')).toMatchObject({ available: false, reason: 'no_card', payAmountMinor: 11_400_000 });
   });
 
   it('records conversion to USDT and the transfer to the broker', async () => {

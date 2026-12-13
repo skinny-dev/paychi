@@ -61,12 +61,13 @@ export function quoteMethods(
 ): MethodQuote[] {
   const hasCard = config.gateway.cards.some(c => c.enabled) || config.gateway.offerWithoutCards;
   return config.paymentMethods.filter(m => m.enabled).map(method => {
-    if (method.type === 'card_to_card' && !hasCard) return { method, available: false, reason: 'no_card' as const };
     const rate = method.currency === itemCurrency ? 1 : rates(itemCurrency, method.currency);
     if (rate === undefined) return { method, available: false, reason: 'rate_missing' };
     let pay = convertMinor(totalMinor, itemCurrency, method.currency, rate);
     pay = Math.ceil(pay * (1 + method.surchargePercent / 100));
     pay = roundUp(pay, method.roundTo);
+    // No card yet: still priced, so the site and plan lists can show the rial estimate.
+    if (method.type === 'card_to_card' && !hasCard) return { method, available: false, reason: 'no_card', payAmountMinor: pay, rate };
     const major = toMajor(pay, method.currency);
     if (method.minAmount !== undefined && major < method.minAmount) return { method, available: false, reason: 'below_min', payAmountMinor: pay, rate };
     if (method.maxAmount !== undefined && major > method.maxAmount) return { method, available: false, reason: 'above_max', payAmountMinor: pay, rate };

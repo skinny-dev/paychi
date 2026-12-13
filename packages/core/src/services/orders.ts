@@ -171,7 +171,7 @@ export class OrderService {
     if ((this.config.quoteMode !== 'auto' && !verifiedPrice) || !order.itemAmountMinor || !order.itemCurrency) return order;
     try {
       const p = await this.previewFor(order);
-      if (!p || !p.methods.some(m => m.available)) return order;
+      if (!p || !p.methods.some(m => m.available || m.reason === 'no_card')) return order;
       return await this.applyQuote(order, p, null, { type: 'system' });
     } catch (err) {
       if (err instanceof PaychiError && err.code === 'rate_missing') return order;

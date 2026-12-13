@@ -28,7 +28,8 @@ Card-to-card is hidden from customers until at least one enabled card is configu
 
 Cards live in the config file, outside the code folder so deploys never overwrite it.
 Docker compose mounts `PAYCHI_DATA_DIR` (default `./data`) read-only at `/data`, and
-`PAYCHI_CONFIG=/data/paychi.json`. On the server: `/opt/paychi-data/paychi.json`, chmod 600.
+`PAYCHI_CONFIG=/data/paychi.json`. On the server: `/opt/paychi-data/paychi.json`, folder 750 and file 640, both owned root:1000
+(the containers run as uid 1000).
 Start from `config/paychi.example.json` and fill in:
 
 ```json

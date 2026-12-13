@@ -1,4 +1,5 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { z } from 'zod';
 
 const localized = z.object({ en: z.string(), fa: z.string() });
@@ -194,6 +195,16 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
 
 /** Loads config from a JSON file (PAYCHI_CONFIG), falling back to the placeholder defaults. */
 export function loadConfig(path = process.env.PAYCHI_CONFIG): PaychiConfig {
-  if (!path || !existsSync(path)) return defaultConfig;
-  return configSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
+  if (!path || !existsSync(path)) {
+    // A missing file is fine (defaults); a file we can't see because of permissions is not.
+    if (path) {
+      try { accessSync(dirname(path), constants.X_OK); } catch { throw new Error(`PAYCHI_CONFIG ${path}: its folder is not readable by this user (uid ${process.getuid?.() ?? '?'})`); }
+    }
+    return defaultConfig;
+  }
+  let text: string;
+  try { text = readFileSync(path, 'utf8'); } catch (err: any) {
+    throw new Error(`PAYCHI_CONFIG ${path} exists but can't be read (${err?.code ?? err}); check its owner and mode`);
+  }
+  return configSchema.parse(JSON.parse(text));
 }

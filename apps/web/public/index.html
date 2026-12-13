@@ -634,7 +634,7 @@ function startReviewLive(){
   });
   if(!S.amtMinor)return noPrice();
   api('/api/preview',{amountMinor:S.amtMinor,currency:S.cur}).then(r=>show(()=>{
-    const fp=r.methods.find(m=>m.available);
+    const fp=r.methods.find(m=>m.available)||r.methods.find(m=>m.payAmountMinor);
     S.total=r.totalMinor;S.cur2=r.itemCurrency;
     const rows=[[what,moneyM(r.itemAmountMinor,r.itemCurrency)],['Paychi fee',moneyM(r.feeMinor,r.itemCurrency)],['Total',moneyM(r.totalMinor,r.itemCurrency)]];
     if(fp&&fp.payAmountMinor)rows.push([`With ${fp.label.en}`,'≈ '+moneyM(fp.payAmountMinor,fp.payCurrency)]);

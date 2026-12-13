@@ -132,7 +132,8 @@ customer.callbackQuery(/^req:top:(\d{1,4})$/, async ctx => {
 async function priceWithFee(ctx: BotContext, amountMinor: number, currency: string, categoryId?: string | null) {
   const q = await ctx.paychi.orders.preview(amountMinor, currency, categoryId).catch(() => null);
   if (!q) return null;
-  const method = q.methods.find(m => m.available);
+  // The rial estimate: from a method customers can use, else from card-to-card before a card is set up.
+  const method = q.methods.find(m => m.available) ?? q.methods.find(m => m.reason === 'no_card');
   return { q, method };
 }
 

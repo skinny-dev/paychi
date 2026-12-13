@@ -84,3 +84,21 @@ describe('links', () => {
     expect(rootDomain('shop.example.co.uk')).toBe('example.co.uk');
   });
 });
+
+describe('loadConfig', () => {
+  it('uses defaults when the file is missing and refuses a file it cannot read', async () => {
+    const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const { loadConfig, defaultConfig } = await import('../src/config.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
+    expect(loadConfig(join(dir, 'nope.json'))).toBe(defaultConfig);
+    const file = join(dir, 'paychi.json');
+    writeFileSync(file, JSON.stringify(defaultConfig));
+    expect(loadConfig(file).paymentMethods.length).toBe(defaultConfig.paymentMethods.length);
+    if (process.getuid?.() !== 0) {
+      chmodSync(file, 0o000);
+      expect(() => loadConfig(file)).toThrow(/can't be read/);
+    }
+  });
+});
