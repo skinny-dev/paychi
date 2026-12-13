@@ -14,6 +14,10 @@ export interface WebOptions {
   plansTimeoutMs?: number;
   /** AI request reading is configured (shown to the page so it can say so). */
   ai?: boolean;
+  /** Most AI calls (hints + follow-ups) per UTC day across all visitors; after that, names only. */
+  aiDailyCap?: number;
+  /** Most AI hints per client per minute; names-only hints keep working past it. */
+  aiHintsPerMinute?: number;
 }
 
 const MAX_BODY = 16 * 1024;
@@ -24,14 +28,30 @@ const TYPES: Record<string, string> = {
 
 class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
 
-/** Small fixed-window rate limiter per client and bucket. */
+/** Small fixed-window counter per client and bucket. `allow` says yes/no, `limit` throws 429. */
 function limiter() {
   const hits = new Map<string, { n: number; reset: number }>();
-  return (key: string, max: number, windowMs = 60_000) => {
+  const allow = (key: string, max: number, windowMs = 60_000) => {
     const now = Date.now();
     const h = hits.get(key);
-    if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); if (hits.size > 10_000) hits.clear(); return; }
-    if (++h.n > max) throw new HttpError(429, 'rate_limited');
+    if (!h || h.reset < now) { if (hits.size > 10_000) hits.clear(); hits.set(key, { n: 1, reset: now + windowMs }); return true; }
+    return ++h.n <= max;
+  };
+  const limit = (key: string, max: number, windowMs = 60_000) => { if (!allow(key, max, windowMs)) throw new HttpError(429, 'rate_limited'); };
+  return Object.assign(limit, { allow });
+}
+
+/** Global AI budget per UTC day, shared by hints and follow-up questions. */
+function aiBudget(cap: number) {
+  let day = '', used = 0;
+  return {
+    take(): boolean {
+      const today = new Date().toISOString().slice(0, 10);
+      if (today !== day) { day = today; used = 0; }
+      if (used >= cap) return false;
+      used++;
+      return true;
+    },
   };
 }
 
@@ -67,6 +87,8 @@ const planOut = (p: PlanOption) => ({
 /** The website's JSON API plus static files. Reads go to the engine; orders are created by the bot. */
 export function createWebHandler(paychi: Paychi, opts: WebOptions) {
   const limit = limiter();
+  const budget = aiBudget(opts.aiDailyCap ?? 2000);
+  const aiHintsPerMinute = opts.aiHintsPerMinute ?? 10;
   const plansTimeout = opts.plansTimeoutMs ?? 9000;
 
   async function plans(url: string, words: string[] = []) {
@@ -88,7 +110,8 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       if (isInvoiceLink(url)) return { kind: 'invoice', title, host, url, plans: [], suggested: -1 };
       return { kind: 'link', title, host, url, ...(await plans(url, [])) };
     }
-    const intent = await paychi.pricing.understand(text);
+    // Names first (free); AI only within the day's budget.
+    const intent = matchRequest(text) ?? (opts.ai && budget.take() ? await withTimeout(paychi.pricing.understand(text), 8000, null) : null);
     if (intent) {
       const host = hostOf(intent.url)!;
       const product = await paychi.catalog.matchHost(host);
@@ -99,7 +122,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
 
   // Live hints while the customer types: the free name list first, AI only for longer unclear text. Cached per text.
   const hintCache = new Map<string, unknown>();
-  async function hint(text: string) {
+  async function hint(text: string, ip: string) {
     if (text.length < 2) return { kind: 'none' };
     const key = text.toLowerCase();
     if (hintCache.has(key)) return hintCache.get(key);
@@ -111,7 +134,10 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       out = { kind: isInvoiceLink(url!) ? 'invoice' : 'link', title: product?.nameEn ?? serviceName(host), host, source: 'link' };
     } else if (!url) {
       const byName = matchRequest(text);
-      const intent = byName ?? (opts.ai && text.length >= 6 ? await withTimeout(paychi.pricing.understand(text), 7000, null) : null);
+      const useAi = !byName && opts.ai && text.length >= 6 && limit.allow(`aihint:${ip}`, aiHintsPerMinute) && budget.take();
+      const intent = byName ?? (useAi ? await withTimeout(paychi.pricing.understand(text), 7000, null) : null);
+      // Without AI this text may still be understood later by AI, so don't cache the miss.
+      if (!intent && !useAi && opts.ai) return out;
       if (intent) {
         const h = hostOf(intent.url)!;
         const product = await paychi.catalog.matchHost(h);
@@ -125,7 +151,11 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
 
   // A short follow-up when the request is unclear: one question and a few quick replies (engine: names list, then Claude).
   async function clarify(text: string, history: ClarifyTurn[], lang: 'fa' | 'en') {
-    const r = await withTimeout(paychi.pricing.clarify(text, history, lang), 10000, null);
+    const named = matchRequest(text);
+    // Names first (free); AI only while the day's budget lasts, then a plain question.
+    const r = named || !opts.ai || budget.take()
+      ? await withTimeout(paychi.pricing.clarify(text, history, lang), 10000, null)
+      : null;
     if (!r) return { reply: lang === 'fa' ? 'این برای کدام سرویس است؟ لینکش را بفرستید.' : 'Which service is this for? Paste its link.', options: [], result: null };
     let result = null;
     if (r.intent) {
@@ -191,7 +221,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       if (p === '/api/health' && req.method === 'GET') return json(200, { ok: true, bot: opts.botUsername, ai: !!opts.ai });
       if (p === '/api/hint' && req.method === 'POST') {
         limit(`hint:${ip}`, 60);
-        return json(200, await hint(str((await body(req)).text, 300)));
+        return json(200, await hint(str((await body(req)).text, 300), ip));
       }
       if (p === '/api/clarify' && req.method === 'POST') {
         limit(`clarify:${ip}`, 12);

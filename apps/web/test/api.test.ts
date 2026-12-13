@@ -78,6 +78,24 @@ describe('web api', () => {
     expect(found.result).toMatchObject({ kind: 'service', host: 'spotify.com' });
   });
 
+  it('keeps AI calls within the per-client and daily budget', async () => {
+    let calls = 0;
+    const db = await createPgliteDb();
+    await migrate(db);
+    const reader = { intent: async () => { calls++; return null; } };
+    const p2 = createPaychi({ db, config: configSchema.parse(defaultConfig), aiRequestReader: reader, pageFetch: async () => null });
+    const s2 = createServer(createWebHandler(p2, { botUsername: 'b', staticDirs: [], ai: true, aiDailyCap: 5, aiHintsPerMinute: 3 }));
+    await new Promise<void>(r => s2.listen(0, r));
+    const b2 = `http://127.0.0.1:${(s2.address() as any).port}`;
+    const hint = (text: string) => fetch(b2 + '/api/hint', { method: 'POST', body: JSON.stringify({ text }) }).then(r => r.json());
+    for (let i = 0; i < 6; i++) expect(await hint(`some unclear thing ${i}`)).toEqual({ kind: 'none' });
+    expect(calls).toBe(3); // per-client minute limit
+    expect(await hint('need spotify')).toMatchObject({ kind: 'service', source: 'names' }); // names still work
+    for (let i = 0; i < 4; i++) await fetch(b2 + '/api/understand', { method: 'POST', body: JSON.stringify({ text: `unclear request ${i}` }) });
+    expect(calls).toBe(5); // daily cap reached
+    await new Promise<void>(r => s2.close(() => r()));
+  });
+
   it('limits how many requests one client can save', async () => {
     const codes = [];
     for (let i = 0; i < 12; i++) codes.push((await post('/api/requests', { text: 'x' + i })).status);
