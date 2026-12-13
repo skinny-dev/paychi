@@ -223,7 +223,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     const open = order.status === 'awaiting_payment' ? await paychi.gateway.openForOrder(order.id) : null;
     return {
       ref: order.ref, status: order.status, totalMinor: order.totalMinor, itemCurrency: order.itemCurrency,
-      demo: paychi.gateway.demo,
+      demo: paychi.gateway.demoForEveryone,
       methods: paychi.config.paymentMethods
         .map(m => ({ m, q: options.find(o => o.method.id === m.id) }))
         .filter(({ m, q }) => q?.available || (!m.enabled && m.comingSoon))
@@ -345,6 +345,8 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
           return json(200, await payView(order.ref, order.userId));
         }
         if (pm[2] === 'demo-pay' && req.method === 'POST') {
+          // The web has no staff sign-in yet: demo pay only on a pure demo site (PAYCHI_PAYMENTS_DEMO=all).
+          if (!paychi.gateway.demoForEveryone) throw new HttpError(403, 'demo_off');
           await paychi.gateway.demoPay(order.ref, order.userId);
           return json(200, await payView(order.ref, order.userId));
         }

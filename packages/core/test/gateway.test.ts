@@ -131,7 +131,7 @@ describe('card-to-card gateway', () => {
   });
 
   it('demo mode: every option works and a demo button pays without money', async () => {
-    const s = await setup({ gateway: { ...defaultConfig.gateway, demo: true }, paymentMethods: defaultConfig.paymentMethods } as never);
+    const s = await setup({ gateway: { ...defaultConfig.gateway, demo: true, demoFor: 'everyone' }, paymentMethods: defaultConfig.paymentMethods } as never);
     const { paychi, customer, operator } = s;
     await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
     const make = async () => {
@@ -154,6 +154,23 @@ describe('card-to-card gateway', () => {
     const off = await setup();
     const o = await awaitingOrder(off);
     await expect(off.paychi.gateway.demoPay(o.ref, off.customer.id)).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('staff-only demo: customers see the real options and cannot demo-pay; staff can', async () => {
+    const s = await setup({ gateway: { ...defaultConfig.gateway, demo: true }, paymentMethods: defaultConfig.paymentMethods } as never);
+    const { paychi, customer, operator } = s;
+    await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+    const quote = async (userId: number) => {
+      const o = await paychi.orders.createCustom(userId, { details: 'https://example.com/x' });
+      return paychi.orders.setQuote(o.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+    };
+    const mine = await quote(customer.id);
+    expect((await paychi.orders.paymentOptions(mine.ref, customer.id)).filter(m => m.available)).toHaveLength(0); // no real card yet
+    await expect(paychi.gateway.demoPay(mine.ref, customer.id)).rejects.toMatchObject({ code: 'forbidden' });
+
+    const staffOrder = await quote(operator.id);
+    await paychi.orders.choosePaymentMethod(staffOrder.ref, operator.id, 'card_irr');
+    expect(await paychi.gateway.demoPay(staffOrder.ref, operator.id)).toMatchObject({ status: 'paid' });
   });
 
   it('records conversion to USDT and the transfer to the broker', async () => {

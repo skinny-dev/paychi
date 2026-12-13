@@ -207,7 +207,8 @@ export class OrderService {
   async paymentOptions(ref: string, userId: number): Promise<MethodQuote[]> {
     const order = await this.getForUser(ref, userId);
     if (!order.totalMinor || !order.itemCurrency) return [];
-    return quoteMethods(this.config, order.totalMinor, order.itemCurrency, await this.rates.lookup());
+    const demo = this.config.gateway.demo && (this.config.gateway.demoFor === 'everyone' || await this.users.isStaff(userId));
+    return quoteMethods(this.config, order.totalMinor, order.itemCurrency, await this.rates.lookup(), demo);
   }
 
   async choosePaymentMethod(ref: string, userId: number, methodId: string): Promise<Order> {

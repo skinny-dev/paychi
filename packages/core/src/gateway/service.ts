@@ -65,9 +65,19 @@ export class GatewayService {
     return this.demo && !real.some(c => c.enabled) ? [...real, DEMO_CARD] : real;
   }
 
-  /** Demo payments are on: nothing here moves real money. */
+  /** Demo payments are on for someone: nothing they do moves real money. */
   get demo(): boolean {
     return this.config.gateway.demo;
+  }
+
+  /** Demo payments for everyone (a pure demo site), not just staff. */
+  get demoForEveryone(): boolean {
+    return this.config.gateway.demo && this.config.gateway.demoFor === 'everyone';
+  }
+
+  /** Whether this caller may use demo payments. */
+  demoFor(isStaff: boolean): boolean {
+    return this.demoForEveryone || (this.config.gateway.demo && isStaff);
   }
 
   card(id: string | null): GatewayCard | null {
@@ -330,7 +340,7 @@ export class GatewayService {
    * the real matcher with a fake bank message; online and crypto are confirmed directly.
    */
   async demoPay(ref: string, userId: number): Promise<Order> {
-    if (!this.demo) throw new PaychiError('forbidden', 'demo payments are off');
+    if (!this.demoFor(await this.users.isStaff(userId))) throw new PaychiError('forbidden', 'demo payments are off for this user');
     const order = await this.orders.getForUser(ref, userId);
     if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new PaychiError('invalid_transition');
     const open = await this.openForOrder(order.id);

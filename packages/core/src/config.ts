@@ -106,9 +106,12 @@ export const configSchema = z.object({
     /**
      * Demo payments: every gateway option (online, card to card, crypto) works, a built-in
      * demo card is used when none is configured, and customers get a "demo payment" button
-     * that marks the order paid. No money moves. Also on with PAYCHI_PAYMENTS_DEMO=1.
+     * that marks the order paid. No money moves. Also on with PAYCHI_PAYMENTS_DEMO=1 (staff)
+     * or PAYCHI_PAYMENTS_DEMO=all (everyone).
      */
     demo: z.boolean().default(false),
+    /** Who gets demo payments: staff only (safe on the live bot), or every visitor (a pure demo site). */
+    demoFor: z.enum(['staff', 'everyone']).default('staff'),
   }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),
@@ -202,7 +205,10 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
 /** Loads config from a JSON file (PAYCHI_CONFIG), falling back to the placeholder defaults. */
 export function loadConfig(path = process.env.PAYCHI_CONFIG): PaychiConfig {
   const config = readConfigFile(path);
-  return process.env.PAYCHI_PAYMENTS_DEMO === '1' ? { ...config, gateway: { ...config.gateway, demo: true } } : config;
+  const demo = process.env.PAYCHI_PAYMENTS_DEMO;
+  if (demo === '1' || demo === 'staff') return { ...config, gateway: { ...config.gateway, demo: true, demoFor: 'staff' } };
+  if (demo === 'all') return { ...config, gateway: { ...config.gateway, demo: true, demoFor: 'everyone' } };
+  return config;
 }
 
 function readConfigFile(path: string | undefined): PaychiConfig {

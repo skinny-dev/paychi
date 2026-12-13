@@ -88,6 +88,7 @@ The token a visitor gets from `POST /api/requests` is their key to that order on
 
 ## Demo mode
 
-`PAYCHI_PAYMENTS_DEMO=1` (or `gateway.demo: true`): every option works, a demo card is
-used when no real card is set, and the bot and site offer a "demo payment" button.
-Turn it off before taking real money.
+`PAYCHI_PAYMENTS_DEMO=1` (or `gateway.demo: true`): staff only. Operators and admins see every
+option, a demo card when no real card is set, and a "demo payment" button; customers see only
+real methods and can't demo-pay. `PAYCHI_PAYMENTS_DEMO=all` (`demoFor: "everyone"`): everyone,
+including the website's `/demo-pay`; use it only on a demo install.

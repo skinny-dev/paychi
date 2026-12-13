@@ -70,7 +70,7 @@ export function orderKeyboard(o: Order, lang: Lang, demo = false): InlineKeyboar
 }
 
 /** Fills {amount} {ref} {deadline} {card} {holder} {bank} in a payment method's instructions. */
-export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): Promise<string> {
+export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, demo = false): Promise<string> {
   const m = paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
   if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
   // Card-to-card through the gateway: the card and exact amount reserved for this order.
@@ -85,6 +85,5 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang):
     .replace('{card}', cardNo)
     .replace('{holder}', open?.card?.holder ?? '-')
     .replace('{bank}', open?.card?.bank[lang] ?? '-');
-  const demo = paychi.gateway.demo ? '\n\n' + t(lang, 'pay_demo_note') : '';
-  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + demo;
+  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + (demo ? '\n\n' + t(lang, 'pay_demo_note') : '');
 }

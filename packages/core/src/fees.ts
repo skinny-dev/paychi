@@ -58,8 +58,9 @@ export function quoteMethods(
   totalMinor: number,
   itemCurrency: string,
   rates: RateLookup,
+  /** Demo payments apply to this caller (see gateway.demoFor). */
+  demo = config.gateway.demo && config.gateway.demoFor === 'everyone',
 ): MethodQuote[] {
-  const demo = config.gateway.demo;
   const hasCard = config.gateway.cards.some(c => c.enabled) || config.gateway.offerWithoutCards || demo;
   // In demo mode the "coming soon" ways to pay work too.
   return config.paymentMethods.filter(m => m.enabled || (demo && m.comingSoon)).map(method => {

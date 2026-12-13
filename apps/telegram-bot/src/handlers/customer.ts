@@ -310,7 +310,7 @@ customer.callbackQuery('req:submit', async ctx => {
       });
   for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
   if (order.status === 'quoted') {
-    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang, ctx.paychi.gateway.demo));
+    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
   } else {
     await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
       new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
@@ -416,8 +416,8 @@ async function viewOrder(ctx: BotContext, ref: string) {
   try {
     const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
     let text = orderText(ctx.paychi, o, ctx.lang);
-    if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang);
-    await show(ctx, text, orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demo));
+    if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff));
+    await show(ctx, text, orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
   } catch (err) {
     if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
     throw err;

@@ -161,7 +161,7 @@ describe('payment gateway deposit intake', () => {
 
 describe('payment gateway on the web', () => {
   it('lets the holder of a request token choose a method, see the card and pay in demo mode', async () => {
-    const config = configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, demo: true } });
+    const config = configSchema.parse({ ...defaultConfig, gateway: { ...defaultConfig.gateway, demo: true, demoFor: 'everyone' } });
     const db = await createPgliteDb();
     await migrate(db);
     const p = createPaychi({ db, config, pageFetch: async () => null });
@@ -187,6 +187,13 @@ describe('payment gateway on the web', () => {
 
       const paid = await (await fetch(`${url}/api/requests/${token}/demo-pay`, { method: 'POST', body: '{}' })).json();
       expect(paid.status).toBe('paid');
+
+      // Staff-only demo (the live bot's setting): the public site can't demo-pay.
+      (config.gateway as any).demoFor = 'staff';
+      const t2 = await p.web.create({ text: 'https://example.com/other' });
+      const o2 = await p.web.claim(t2, user.id);
+      await p.orders.setQuote(o2.ref, op.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+      expect((await fetch(`${url}/api/requests/${t2}/demo-pay`, { method: 'POST', body: '{}' })).status).toBe(403);
     } finally {
       await new Promise<void>(r => srv.close(() => r()));
     }
