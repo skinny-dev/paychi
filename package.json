@@ -8,11 +8,13 @@
   ],
   "scripts": {
     "build": "node build.mjs",
-    "typecheck": "tsc -p packages/core && tsc -p apps/telegram-bot",
-    "test": "npm test -w @paychi/core && npm test -w @paychi/telegram-bot",
+    "typecheck": "tsc -p packages/core && tsc -p apps/telegram-bot && tsc -p apps/web",
+    "test": "npm test -w @paychi/core && npm test -w @paychi/telegram-bot && npm test -w @paychi/web",
     "migrate": "npm run migrate -w @paychi/core",
     "bot": "npm start -w @paychi/telegram-bot",
-    "bot:dev": "npm run dev -w @paychi/telegram-bot"
+    "bot:dev": "npm run dev -w @paychi/telegram-bot",
+    "web": "npm start -w @paychi/web",
+    "web:dev": "npm run dev -w @paychi/web"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

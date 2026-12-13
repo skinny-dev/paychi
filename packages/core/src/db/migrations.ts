@@ -180,6 +180,21 @@ ALTER TABLE orders ADD COLUMN plan_name TEXT;
 ALTER TABLE product_variants ADD COLUMN verified_at TIMESTAMPTZ;
 `,
   },
+  {
+    version: 5,
+    sql: `
+-- Requests started on the website. The customer finishes them in the bot
+-- (t.me/<bot>?start=web_<token>), which turns the draft into an order.
+-- Never holds login details: customers add those in the bot.
+CREATE TABLE web_requests (
+  token      TEXT PRIMARY KEY,
+  payload    JSONB NOT NULL,
+  order_id   INT REFERENCES orders(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  claimed_at TIMESTAMPTZ
+);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

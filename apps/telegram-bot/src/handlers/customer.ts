@@ -278,7 +278,7 @@ customer.callbackQuery('req:submit', async ctx => {
 
 // ---------- phone number (optional, so operators can call) ----------
 
-async function askPhone(ctx: BotContext) {
+export async function askPhone(ctx: BotContext) {
   const kb = new Keyboard().requestContact(t(ctx.lang, 'btn_share_phone')).row().text(t(ctx.lang, 'btn_skip')).oneTime().resized();
   await ctx.reply(t(ctx.lang, 'phone_ask'), { reply_markup: kb });
 }

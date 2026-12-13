@@ -1,0 +1,183 @@
+import { readFile } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { extractUrls, hostOf, isInvoiceLink, PaychiError, planScore, type Paychi, type PlanOption } from '@paychi/core';
+
+export interface WebOptions {
+  /** Telegram bot username, for the t.me start link. */
+  botUsername: string;
+  /** Folders served as static files, first match wins. */
+  staticDirs: string[];
+  /** Read the client IP from X-Forwarded-For (only behind a proxy you run). */
+  trustProxy?: boolean;
+  /** Max milliseconds to wait for a site's pricing page. */
+  plansTimeoutMs?: number;
+}
+
+const MAX_BODY = 16 * 1024;
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webp': 'image/webp',
+};
+
+class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
+
+/** Small fixed-window rate limiter per client and bucket. */
+function limiter() {
+  const hits = new Map<string, { n: number; reset: number }>();
+  return (key: string, max: number, windowMs = 60_000) => {
+    const now = Date.now();
+    const h = hits.get(key);
+    if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); if (hits.size > 10_000) hits.clear(); return; }
+    if (++h.n > max) throw new HttpError(429, 'rate_limited');
+  };
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > MAX_BODY) throw new HttpError(413, 'too_large');
+    chunks.push(c as Buffer);
+  }
+  try {
+    const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch { throw new HttpError(400, 'bad_json'); }
+}
+
+const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
+const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) =>
+  Promise.race([p.catch(() => fallback), new Promise<T>(r => setTimeout(() => r(fallback), ms).unref())]);
+
+function serviceName(host: string): string {
+  const root = host.replace(/^(www|app|pay|checkout|buy)\./, '').split('.')[0] ?? host;
+  return root.charAt(0).toUpperCase() + root.slice(1);
+}
+
+const planOut = (p: PlanOption) => ({
+  name: p.name, amountMinor: p.amountMinor, currency: p.currency, confirmed: p.source === 'paid',
+  ...(p.offer ? { offer: p.offer } : {}), ...(p.wasMinor ? { wasMinor: p.wasMinor } : {}),
+});
+
+/** The website's JSON API plus static files. Reads go to the engine; orders are created by the bot. */
+export function createWebHandler(paychi: Paychi, opts: WebOptions) {
+  const limit = limiter();
+  const plansTimeout = opts.plansTimeoutMs ?? 9000;
+
+  async function plans(url: string, words: string[] = []) {
+    const r = await withTimeout(paychi.pricing.plansFor(url), plansTimeout, { verified: [], drafted: [], pageUrl: null });
+    const all = [...r.verified, ...r.drafted];
+    let suggested = -1, best = 0;
+    all.forEach((p, i) => { const s = planScore(p.name, words); if (s > best) { best = s; suggested = i; } });
+    return { plans: all.slice(0, 12).map(planOut), suggested: suggested < 12 ? suggested : -1 };
+  }
+
+  async function understand(text: string) {
+    if (!text) throw new HttpError(400, 'empty');
+    const url = extractUrls(text)[0];
+    if (url) {
+      const host = hostOf(url);
+      if (!host) throw new HttpError(400, 'bad_link');
+      const product = await paychi.catalog.matchHost(host);
+      const title = product?.nameEn ?? serviceName(host);
+      if (isInvoiceLink(url)) return { kind: 'invoice', title, host, url, plans: [], suggested: -1 };
+      return { kind: 'link', title, host, url, ...(await plans(url, [])) };
+    }
+    const intent = await paychi.pricing.understand(text);
+    if (intent) {
+      const host = hostOf(intent.url)!;
+      const product = await paychi.catalog.matchHost(host);
+      return { kind: 'service', title: product?.nameEn ?? serviceName(host), host, url: intent.url, words: intent.planWords, ...(await plans(intent.url, intent.planWords)) };
+    }
+    return { kind: 'other', title: text.slice(0, 80), host: null, url: null, plans: [], suggested: -1 };
+  }
+
+  async function preview(amountMinor: number | null, currency: string) {
+    if (!amountMinor || !/^[A-Za-z]{3,4}$/.test(currency)) throw new HttpError(400, 'bad_amount');
+    try {
+      const q = await paychi.orders.preview(amountMinor, currency);
+      return {
+        itemAmountMinor: q.itemAmountMinor, itemCurrency: q.itemCurrency, feeMinor: q.feeMinor, totalMinor: q.totalMinor,
+        methods: q.methods.map(m => ({ id: m.method.id, label: m.method.label, available: m.available, payAmountMinor: m.payAmountMinor ?? null, payCurrency: m.method.currency })),
+        soon: paychi.config.paymentMethods.filter(m => !m.enabled).map(m => ({ id: m.id, label: m.label })),
+      };
+    } catch (err) {
+      if (err instanceof PaychiError && err.code === 'rate_missing') throw new HttpError(409, 'rate_missing');
+      throw err;
+    }
+  }
+
+  async function popular() {
+    const items = await paychi.catalog.storefront(6);
+    return items.map(p => ({ id: p.id, name: p.nameEn, nameFa: p.nameFa, host: p.merchantHosts[0] ?? null }));
+  }
+
+  async function serveStatic(path: string, res: ServerResponse) {
+    const clean = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, '');
+    if (clean.split(sep).includes('..')) throw new HttpError(404, 'not_found');
+    const candidates = clean === '' ? ['index.html'] : [clean, clean.endsWith('.html') ? '' : `${clean}.html`].filter(Boolean);
+    for (const dir of opts.staticDirs) {
+      for (const c of candidates) {
+        const file = join(dir, c);
+        if (!file.startsWith(dir)) continue;
+        const data = await readFile(file).catch(() => null);
+        if (!data) continue;
+        res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+        res.end(data);
+        return;
+      }
+    }
+    throw new HttpError(404, 'not_found');
+  }
+
+  return async function handle(req: IncomingMessage, res: ServerResponse) {
+    const url = new URL(req.url ?? '/', 'http://x');
+    const ip = (opts.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() : '') || req.socket.remoteAddress || '?';
+    const json = (status: number, data: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(data));
+    };
+    try {
+      const p = url.pathname;
+      if (!p.startsWith('/api/')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method');
+        return await serveStatic(p, res);
+      }
+      limit(`api:${ip}`, 120);
+      if (p === '/api/health' && req.method === 'GET') return json(200, { ok: true, bot: opts.botUsername });
+      if (p === '/api/popular' && req.method === 'GET') return json(200, { items: await popular() });
+      if (p === '/api/understand' && req.method === 'POST') {
+        limit(`understand:${ip}`, 30);
+        return json(200, await understand(str((await body(req)).text)));
+      }
+      if (p === '/api/preview' && req.method === 'POST') {
+        const b = await body(req);
+        return json(200, await preview(int(b.amountMinor), str(b.currency, 4)));
+      }
+      if (p === '/api/requests' && req.method === 'POST') {
+        limit(`requests:${ip}`, 10);
+        const b = await body(req);
+        const token = await paychi.web.create({
+          text: str(b.text), link: str(b.link, 1000) || null, planName: str(b.planName, 60) || null,
+          itemAmountMinor: int(b.amountMinor), itemCurrency: str(b.currency, 4) || null, note: str(b.note, 1000) || null,
+          lang: b.lang === 'en' ? 'en' : 'fa',
+        });
+        return json(201, { token, telegramUrl: `https://t.me/${opts.botUsername}?start=web_${token}` });
+      }
+      const m = p.match(/^\/api\/requests\/([A-Za-z0-9_-]{16,40})$/);
+      if (m && req.method === 'GET') return json(200, await paychi.web.status(m[1]!));
+      throw new HttpError(404, 'not_found');
+    } catch (err) {
+      if (err instanceof HttpError) return json(err.status, { error: err.code });
+      if (err instanceof PaychiError) {
+        const status = err.code === 'not_found' ? 404 : err.code === 'invalid_input' ? 400 : 409;
+        return json(status, { error: err.code });
+      }
+      console.error('web request failed', req.method, url.pathname, err);
+      return json(500, { error: 'server_error' });
+    }
+  };
+}

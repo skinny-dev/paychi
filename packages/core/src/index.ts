@@ -22,3 +22,4 @@ export * from './pricing/intent.ts';
 export * from './pricing/sources.ts';
 export * from './pricing/ai.ts';
 export * from './services/pricing.ts';
+export * from './services/web.ts';

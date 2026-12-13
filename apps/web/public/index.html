@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paychi hero demo</title>
+<meta name="claude:search" content="Interactive demo of the Paychi website hero section and full client flow: request, details, price review, payment and order tracking. A big input card where you paste a payment link, invoice or service name, with a blue card mascot peeking over the top edge and gripping it. The mascot's eyes follow the cursor and the text caret, it smiles when the input looks valid and winks on submit. Landing page hero, mascot interaction prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#E6EDFB,#0B0D14);--ink:light-dark(#101C3F,#EEF2FB);--muted:light-dark(#4A5578,#9AA6C4);
+--panel:light-dark(#FFFFFF,#F5F7FC);--pink:#101C3F;--pmuted:#55607F;
+--blue:#0055FF;--soft:#C0D4F5;--lime:#C8FF00;--line:light-dark(#C9D5EE,#1E2436)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip;min-height:100vh;
+background-image:radial-gradient(60% 50% at 50% 38%,color-mix(in srgb,var(--blue) 22%,transparent),transparent 70%)}
+a{color:inherit}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1240px;margin:0 auto;padding:20px clamp(16px,4vw,40px)}
+.wm{height:30px;width:auto;color:var(--ink);display:block}
+nav{display:flex;align-items:center;gap:clamp(12px,3vw,28px);font-weight:500;color:var(--muted)}
+nav a{text-decoration:none}nav a:hover{color:var(--ink)}
+.tg{background:var(--blue);color:#fff;padding:10px 16px;border-radius:999px;font-weight:600}
+.tg:hover{color:#fff;filter:brightness(1.1)}
+@media(max-width:620px){nav .opt{display:none}}
+main{max-width:1240px;margin:0 auto;padding:calc(var(--bw) * .72 + 24px) clamp(14px,4vw,40px) 40px;display:grid;place-items:center}
+.stage{position:relative;width:min(880px,100%);transform:perspective(1600px) rotateY(var(--ry,-6deg)) rotateX(var(--rx,3deg)) rotateZ(-1.2deg);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.stage.focus{transform:perspective(1600px) rotateY(calc(var(--ry,-6deg) * .12)) rotateX(calc(var(--rx,3deg) * .12))}
+.bot{position:absolute;left:50%;width:var(--bw);top:calc(var(--bw) * -0.645);margin-left:calc(var(--bw) / -2);transition:transform .45s cubic-bezier(.3,1.6,.5,1);transform-origin:50% 90%}
+.bot svg{display:block;width:100%;height:auto;overflow:visible}
+:root{--bw:clamp(176px,24vw,224px)}
+.happy .bot{transform:translateY(calc(var(--bw) * -0.05))}
+.hop .bot{animation:hop .7s cubic-bezier(.3,1.5,.5,1)}
+.no .bot{animation:shake .5s}
+@keyframes hop{0%{transform:translateY(calc(var(--bw) * -0.05))}35%{transform:translateY(calc(var(--bw) * -0.2)) rotate(-3deg)}100%{transform:translateY(calc(var(--bw) * -0.05))}}
+@keyframes shake{0%,100%{transform:none}20%{transform:translateX(-8px) rotate(-3deg)}40%{transform:translateX(7px) rotate(3deg)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+.face{position:relative;background:var(--panel);color:var(--pink);border-radius:28px 28px 34px 28px;padding:clamp(28px,5vw,56px);box-shadow:0 40px 80px -30px rgba(0,20,90,.55),0 2px 0 rgba(255,255,255,.6) inset}
+.arms{position:absolute;left:50%;width:calc(var(--bw) * 1.7);margin-left:calc(var(--bw) * -0.85);top:calc(var(--bw) * -0.645);pointer-events:none;overflow:visible}
+.arms .palm,.arms .thumb{fill:#0055FF}.arms .fing{fill:#0055FF;stroke:#003BB8;stroke-width:.8}
+.arms .kn{fill:#003BB8}.arms .led{fill:#C8FF00}
+.arms .fg{transition:transform .1s}.arms .fg.up{transform:translateY(-3px)}
+.squeeze .arms .fg{transform:translateY(1.2px) scaleY(1.06)}
+h1{font-size:clamp(32px,5.4vw,52px);line-height:1.05;font-weight:800;margin:0 0 14px;letter-spacing:-.02em}
+.sub{font-size:clamp(16px,1.9vw,18px);color:var(--pmuted);margin:0 0 28px;max-width:60ch}
+#f{display:flex;gap:10px;align-items:stretch;background:#EEF2FB;border:2px solid #D5DEF2;border-radius:20px;padding:8px;transition:border-color .2s,box-shadow .2s}
+#f:focus-within{border-color:var(--blue);box-shadow:0 0 0 5px color-mix(in srgb,var(--blue) 18%,transparent)}
+.inp{flex:1;position:relative;display:flex}
+input[type=text]{width:100%;border:0;background:transparent;font:500 clamp(17px,2.2vw,21px) Outfit,sans-serif;color:var(--pink);padding:14px 12px;outline:none}
+input::placeholder{color:#8A94B0}
+.btn{flex:none;width:60px;border:0;border-radius:14px;cursor:pointer;display:grid;place-items:center;transition:transform .15s,background .2s}
+.go{background:var(--blue);color:#fff}.go:hover{transform:translateX(2px)}.go:active{transform:scale(.95)}
+.go:focus-visible,.clip:focus-visible,.chip:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.ready .go{background:var(--lime);color:#101C3F}
+.clip{background:transparent;color:#55607F;width:48px}.clip:hover{background:#E1E8F7}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;min-height:40px}
+.det{display:none;align-items:center;gap:8px;background:#101C3F;color:#fff;border-radius:999px;padding:7px 14px 7px 10px;font-weight:500;font-size:15px}
+.det i{width:10px;height:10px;border-radius:50%;background:var(--lime);flex:none}
+.has .det{display:inline-flex}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid #D5DEF2;background:#fff;color:var(--pink);font:500 15px Outfit,sans-serif;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+.chip:hover{border-color:var(--blue);color:var(--blue)}
+.note{font-size:13px;color:#6B7594;margin:18px 0 0}
+.res{display:none;margin-top:20px;border-radius:18px;background:#101C3F;color:#EEF2FB;padding:20px 22px;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.done .res{display:flex}
+.res b{color:var(--lime);font-weight:600}
+.res p{margin:4px 0 0;color:#B8C3E0;font-size:15px;max-width:52ch}
+.res .acts{display:flex;gap:8px;flex-wrap:wrap}
+.res a,.res button{font:600 15px Outfit,sans-serif;border-radius:12px;padding:11px 16px;text-decoration:none;cursor:pointer;border:0}
+.res a{background:var(--lime);color:#101C3F}.res button{background:transparent;color:#EEF2FB;border:1.5px solid #3A4668}
+.foot{text-align:center;color:var(--muted);font-size:13px;padding:26px 16px 36px}
+/* mascot */
+.cut{fill:var(--bg)}
+.eye{transform-box:fill-box;transform-origin:50% 50%;transition:transform .09s}
+.blink .eye{transform:scaleY(.12)}
+.arc{display:none}
+.wink #eR .eye{display:none}.wink #eR .arc{display:block}
+.joy .eye{display:none}.joy .arc{display:block}
+.mouth>*{display:none;transform-box:fill-box;transform-origin:50% 0;transition:transform .2s}
+svg[data-m=grin] .m-grin,svg[data-m=big] .m-grin,svg[data-m=o] .m-o,svg[data-m=flat] .m-flat,svg[data-m=frown] .m-frown,svg[data-m=side] .m-flat{display:block}
+svg[data-m=big] .m-grin{transform:scale(1.2,1.25)}
+svg[data-m=side] .m-flat{transform:translateX(4px) rotate(-10deg)}
+.shut .eye{transform:scaleY(.14)}
+@media(max-width:600px){.btn{width:52px}.clip{width:42px}form{border-radius:16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.steps{list-style:none;margin:0 0 22px;padding:0;display:flex;gap:6px;flex-wrap:wrap;counter-reset:s}
+.steps li{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:500;color:#8A94B0;padding:5px 11px 5px 5px;border-radius:999px;background:#EEF2FB;counter-increment:s}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#D5DEF2;color:#55607F;font-size:12px;font-weight:700}
+.steps li.now{color:#101C3F;background:#E2EAFF}.steps li.now::before{background:var(--blue);color:#fff}
+.steps li.ok{color:#101C3F}.steps li.ok::before{content:"✓";background:var(--lime);color:#101C3F}
+.s0 .steps{display:none}
+[hidden]{display:none!important}section{display:none}section.on{display:block;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+h2{font-size:clamp(26px,3.6vw,36px);line-height:1.08;font-weight:800;margin:0 0 8px;letter-spacing:-.015em}
+.lead{color:var(--pmuted);margin:0 0 22px}
+.pill{display:inline-flex;align-items:center;gap:8px;background:#101C3F;color:#fff;border-radius:999px;padding:6px 14px 6px 10px;font-size:15px;font-weight:500}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--lime)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 16px}
+.fld{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px;color:#33405F}
+.fld small{font-weight:400;color:#6B7594;font-size:13px}
+.fld input,.fld select{font:500 16px Outfit,sans-serif;color:#101C3F;background:#EEF2FB;border:2px solid #D5DEF2;border-radius:14px;padding:12px 14px;min-height:48px;outline:none;width:100%}
+.fld input:focus,.fld select:focus{border-color:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 18%,transparent)}
+.fld.bad input{border-color:#E5484D}
+.two{display:flex;gap:8px}.two select{width:96px;flex:none}
+.wide{grid-column:1/-1}
+.acts2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:24px}
+.b{font:600 16px Outfit,sans-serif;border-radius:14px;padding:13px 20px;min-height:48px;cursor:pointer;border:0;text-decoration:none;display:inline-flex;align-items:center;gap:8px}
+.b1{background:var(--blue);color:#fff}.b1:hover{filter:brightness(1.1)}
+.b2{background:transparent;color:#33405F;border:1.5px solid #D5DEF2}.b2:hover{border-color:#101C3F}
+.b3{background:var(--lime);color:#101C3F}
+.b:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.wait{display:flex;align-items:center;gap:14px;background:#EEF2FB;border-radius:18px;padding:20px}
+.dots{display:flex;gap:5px}.dots i{width:9px;height:9px;border-radius:50%;background:var(--blue);animation:dt 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dt{50%{transform:translateY(-6px);opacity:.4}}
+.wait b{display:block;color:#101C3F}.wait span{color:#6B7594;font-size:14px}
+.quote{background:#EEF2FB;border-radius:18px;padding:8px 20px}
+.qr{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #D5DEF2}
+.qr:last-child{border:0}.qr span{color:#55607F}.qr b{font-variant-numeric:tabular-nums}
+.qr.t span{color:#101C3F;font-weight:700}.qr.t b{font-size:24px}
+.tiny{font-size:13px;color:#6B7594;margin:10px 0 0}
+.meth{display:grid;gap:10px}
+.m{display:flex;align-items:center;gap:14px;border:2px solid #D5DEF2;border-radius:16px;padding:14px 16px;cursor:pointer;background:#fff}
+.m:has(input:checked){border-color:var(--blue);background:#F1F5FF}
+.m input{width:20px;height:20px;accent-color:var(--blue);flex:none}
+.m b{display:block}.m span{font-size:14px;color:#6B7594}
+.m.off{opacity:.55;cursor:not-allowed}
+.tag{margin-left:auto;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#E2EAFF;color:var(--blue);white-space:nowrap}
+.off .tag{background:#EEF0F5;color:#6B7594}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;padding:0 0 18px 36px;color:#8A94B0}
+.tl li::before{content:"";position:absolute;left:5px;top:3px;width:16px;height:16px;border-radius:50%;border:2px solid #C9D3EA;background:#fff}
+.tl li::after{content:"";position:absolute;left:13px;top:23px;bottom:0;width:2px;background:#D5DEF2}
+.tl li:last-child::after{display:none}
+.tl li.ok{color:#101C3F}.tl li.ok::before{background:var(--lime);border-color:var(--lime)}
+.tl li.now{color:#101C3F;font-weight:600}.tl li.now::before{border-color:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 20%,transparent);animation:pl 1s infinite alternate}
+@keyframes pl{to{background:var(--blue)}}
+.tl small{display:block;font-weight:400;color:#6B7594}
+.fin{display:none;margin-top:8px;background:#101C3F;color:#EEF2FB;border-radius:18px;padding:20px 22px}
+.fin.on{display:block;animation:in .4s ease}
+.fin b{color:var(--lime);font-size:20px}.fin p{margin:6px 0 14px;color:#B8C3E0}
+@media(max-width:600px){.m{flex-wrap:wrap}.m .tag{margin-left:34px}}
+.live-only{display:none}.live .live-only{display:block}.live .demo-only{display:none}
+.plans{border:0;padding:0;margin:0;display:grid;gap:8px;max-height:330px;overflow:auto}.plans legend{font-weight:600;font-size:14px;color:#33405F;margin-bottom:6px}
+.m .tag.price{background:#101C3F;color:#fff}
+.b.off{opacity:.5;pointer-events:none}
+.busy .go{opacity:.6;pointer-events:none}
+.hint{font-size:13px;color:#6B7594;margin:12px 0 0}
+@media(max-width:640px){
+  .stage,.stage.focus{transform:rotateZ(-.6deg)}
+  .face{padding:22px 18px 24px;border-radius:24px}
+  .steps{gap:4px;flex-wrap:nowrap}
+  .steps li:not(.now){font-size:0;gap:0;padding:4px}
+  .steps li.now{font-size:13px}
+  #f{padding:6px;gap:6px}
+  input[type=text]{padding:12px 8px}
+  .acts2{gap:8px}.acts2 .b{padding:12px 16px}
+  .acts2>span{width:100%}.acts2>span .b{flex:1;justify-content:center}
+  .meta{margin-top:12px}
+  .chip{padding:7px 12px;font-size:14px}
+  .quote{padding:4px 14px}.qr.t b{font-size:21px}
+  .wait{padding:14px;gap:12px}
+}
+@media(max-width:380px){:root{--bw:160px}h1{font-size:29px}.chl{display:none!important}.clip{display:none}}
+@media(max-height:760px) and (min-width:641px){h1{font-size:clamp(30px,4.4vw,44px)}.sub{margin-bottom:20px}.face{padding:clamp(24px,4vw,44px)}}
+.chl{font-size:14px;color:#6B7594;align-self:center;margin-right:2px}
+</style>
+</head>
+<body>
+<header>
+  <svg class="wm" viewBox="112 -6 282 104" role="img" aria-label="Paychi"><g transform="translate(120 72.00) scale(0.08998)"><path fill="currentColor" d="M342 10Q295.25 10.0 255.25 -6.75Q215.25 -23.5 188.875 -53.25Q162.5 -83.0 156.5 -121.5V-360.0Q162.5 -398.5 189.0 -430.125Q215.5 -461.75 255.42391304347825 -480.375Q295.3478260869565 -499.0 342 -499Q413 -499 467.0 -466.25Q521.0 -433.5 551.5 -375.875Q582.0 -318.25 582.0 -244.25Q582.0 -170.5 551.5 -113.25Q521 -56 467.0 -23.0Q413 10 342 10ZM50.5 207.5V-489.0H225V-366.3464125560538L196.25 -247.5L221.25 -128.5V207.5ZM309.4254807692308 -145.0Q338.03125 -145.0 359.765625 -157.875Q381.5 -170.75 393.75 -193.3013698630137Q406.0 -215.8527397260274 406.0 -244.77739726027397Q406 -274 393.75 -296.125Q381.5 -318.25 359.9490291262136 -331.125Q338.3980582524272 -344.0 310.4490291262136 -344.0Q282.5 -344.0 260.8804347826087 -331.364010989011Q239.26086956521738 -318.72802197802196 227.1304347826087 -296.38461538461536Q215.0 -274.04120879120876 215.0 -244.5989010989011Q215.0 -215.75 226.75 -193.25Q238.5 -170.75 260.125 -157.875Q281.75 -145.0 309.4254807692308 -145.0ZM837.5 10.0Q769.5 10.0 716.625 -23.0Q663.75 -56.0 633.625 -113.25Q603.5 -170.5 603.5 -244.25Q603.5 -318.25 633.625 -375.875Q663.75 -433.5 716.625 -466.25Q769.5 -499.0 837.5 -499.0Q883.5 -499.0 921.5 -482.25Q959.5 -465.5 984.125 -435.75Q1008.75 -406.0 1014.0 -367.5V-121.5Q1008.75 -83.0 984.25 -53.25Q959.75 -23.5 921.625 -6.75Q883.5 10.0 837.5 10.0ZM875 -145Q918 -145 944.25 -172.875Q970.5 -200.75 970.5 -244.5Q970.5 -274.0 958.75 -296.125Q947.0 -318.25 925.5 -331.125Q904 -344 875.75 -344.0Q847.75 -344.0 826.25 -331.125Q804.75 -318.25 792.125 -295.75Q779.5 -273.25 779.5 -244.5Q779.5 -215.75 791.75 -193.25Q804.0 -170.75 825.875 -157.875Q847.75 -145.0 875 -145ZM964.25 0.0V-131.25L989.25 -250.5L964.25 -368.75V-489.0H1135V0ZM1363.25 1.25 1166.5 -489.0H1352.75L1473.25 -85.75H1400.0L1521 -489H1706.75L1506.25 1.25ZM1247.25 207.5 1391.75 -111.5 1506.25 1.25 1421.75 207.5ZM1979.5 11.5Q1901.75 11.5 1839.375 -21.5Q1777.0 -54.5 1741.0 -112.625Q1705.0 -170.75 1705.0 -243.75Q1705.0 -317.75 1741.375 -375.75Q1777.75 -433.75 1840.5 -467.125Q1903.25 -500.5 1981.75 -500.5Q2039.25 -500.5 2086.25 -481.625Q2133.25 -462.75 2171.75 -425.0L2061.5 -314.5Q2046.5 -329.75 2027.125 -337.375Q2007.75 -345.0 1981.75 -345.0Q1953.5 -345.0 1931.0 -332.5Q1908.5 -320.0 1895.125 -297.75Q1881.75 -275.5 1881.75 -245.25Q1881.75 -215.25 1895.125 -192.5Q1908.5 -169.75 1931.375 -156.875Q1954.25 -144.0 1981.75 -144.0Q2010 -144 2030.125 -153.125Q2050.25 -162.25 2065.25 -179.0L2175.5 -68.5Q2134.75 -28.5 2087.375 -8.5Q2040.0 11.5 1979.5 11.5ZM2535.5 0.0V-276.25Q2535.5 -310.0 2515.5 -329.375Q2495.5 -348.75 2464.8112244897957 -348.75Q2443.9362244897957 -348.75 2427.593112244898 -340.0Q2411.25 -331.25 2402.125 -314.875Q2393.0 -298.5 2393.0 -276.25L2325.25 -307.75Q2325.25 -366.5 2349.625 -409.375Q2374.0 -452.25 2417.2239847715737 -475.625Q2460.4479695431473 -499.0 2517.3489847715737 -499.0Q2575.75 -499.0 2619.25 -475.375Q2662.75 -451.75 2686.375 -410.75Q2710.0 -369.75 2710 -316V0ZM2218.5 0.0V-729.0H2393V0ZM2781.5 0.0V-489.0H2956V0Z"/></g><circle cx="378.08" cy="11.55" r="13.05" fill="#0055FF"/></svg>
+  <nav><a class="opt" href="#how">How it works</a><a class="opt" href="#catalog">Catalog</a><a class="tg" href="https://t.me/paychi_bot">Open in Telegram</a></nav>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <div class="bot" id="bot" title="Hi, I'm Paychi">
+      <svg viewBox="0 14 100 76" aria-hidden="true" data-m="grin">
+        <clipPath id="cc"><rect x="5" y="19" width="90" height="63" rx="14"/></clipPath>
+        <g clip-path="url(#cc)">
+          <rect x="5" y="19" width="90" height="63" fill="#0055FF"/>
+          <rect class="cut" x="0" y="32" width="100" height="9"/>
+        </g>
+        <g id="fc"><g id="eL"><rect class="eye cut" x="29" y="50" width="6" height="13" rx="3"/><path class="arc" d="M27 56.5a5 5 0 0 1 10 0" fill="none" stroke="var(--bg)" stroke-width="4.6" stroke-linecap="round"/></g>
+        <g id="eR"><rect class="eye cut" x="64" y="50" width="6" height="13" rx="3"/><path class="arc" d="M62 56.5a5 5 0 0 1 10 0" fill="none" stroke="var(--bg)" stroke-width="4.6" stroke-linecap="round"/></g>
+        <g class="mouth">
+          <path class="m-grin" d="M39.5 62h21a1.5 1.5 0 0 1 1.5 1.6C61.3 69.5 56.3 74 50 74s-11.3-4.5-12-10.4a1.5 1.5 0 0 1 1.5-1.6Z" fill="#C8FF00"/>
+          <ellipse class="m-o" cx="50" cy="68" rx="4.2" ry="5" fill="#C8FF00"/>
+          <rect class="m-flat" x="43" y="66" width="14" height="3.6" rx="1.8" fill="#C8FF00"/>
+          <path class="m-frown" d="M42.5 71.5a7.5 6 0 0 1 15 0" fill="none" stroke="#C8FF00" stroke-width="3.6" stroke-linecap="round"/>
+        </g></g>
+      </svg>
+    </div>
+    <div class="face s0" id="face">
+      <ol class="steps" id="steps"><li>Request</li><li>Details</li><li>Price</li><li>Pay</li><li>Done</li></ol>
+
+      <section data-s="0" class="on">
+        <h1>Can't pay for it yourself?<br>Paychi pays it for you.</h1>
+        <p class="sub">Paste a payment link, an invoice, or just the name of what you want. We review it and confirm the price with you before anything is paid.</p>
+        <form id="f" autocomplete="off">
+          <div class="inp"><input type="text" id="q" aria-label="Payment link, invoice or service name" placeholder="Paste a link, invoice or service name"></div>
+          <input type="file" id="file" accept=".pdf,image/*" hidden>
+          <button type="button" class="btn clip" id="clip" aria-label="Attach invoice file"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5 12.5 20a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
+          <button type="submit" class="btn go" id="go" aria-label="Start request"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+        </form>
+        <div class="meta" id="meta">
+          <span class="det"><i></i><span id="detT"></span></span>
+          <div class="chips" id="chips"></div>
+        </div>
+        <p class="note">Availability depends on the service and your location.<span class="demo-only" style="display:inline"> Demo only: nothing you type leaves this page.</span></p>
+      </section>
+
+      <section data-s="1">
+        <h2>A few details</h2>
+        <p class="lead"><span class="pill"><i></i><span class="item"></span></span></p>
+        <form id="f1" autocomplete="off" novalidate>
+          <div class="grid" id="fields"></div>
+          <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="submit" class="b b1">Get my price →</button></div>
+        </form>
+      </section>
+
+      <section data-s="2">
+        <h2 id="qh">Checking your request</h2>
+        <p class="lead" id="ql">A Paychi operator reviews every request and confirms the real price before you pay.</p>
+        <div class="wait" id="wait"><div class="dots"><i></i><i></i><i></i></div><div><b>An operator is checking the price</b><span>In the real app this arrives as a message in your Telegram chat.</span></div></div>
+        <div id="quote" hidden>
+          <div class="quote" id="qrows"></div>
+          <p class="tiny">Sample numbers for this demo. You pay the total in Toman at the rate the operator confirms.</p>
+        </div>
+        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><span style="display:flex;gap:8px;flex-wrap:wrap"><a class="b b2" href="https://t.me/paychi_support">Ask support</a><button type="button" class="b b1" id="accept" disabled>Accept price →</button></span></div>
+      </section>
+
+      <section data-s="3">
+        <div class="demo-only">
+        <h2>How do you want to pay?</h2>
+        <p class="lead">Total to pay: <b id="ptot"></b></p>
+        <div class="meth">
+          <label class="m"><input type="radio" name="pm" checked><div><b>Fipays app</b><span>Pay from your Fipays wallet, then we confirm it.</span></div><span class="tag">Available</span></label>
+          <label class="m off"><input type="radio" name="pm" disabled><div><b>Card to card</b><span>Transfer from your bank card.</span></div><span class="tag">Coming soon</span></label>
+        </div>
+        <div class="wait" id="pwait" hidden style="margin-top:14px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for Fipays to confirm your payment</b><span>Keep this page open. You also get a Telegram message.</span></div></div>
+        <div class="acts2"><button type="button" class="b b2" data-back>Back</button><button type="button" class="b b1" id="pay">Pay with Fipays →</button></div>
+        </div>
+        <div class="live-only">
+          <h2>Send it to our team</h2>
+          <p class="lead">Your request is saved. Open the Paychi bot to send it. We confirm the price there, and you pay with Fipays after you accept it.</p>
+          <a class="b b1" id="tgGo" href="https://t.me/paychi_bot" target="_blank" rel="noopener">Open @paychi_bot in Telegram →</a>
+          <div class="wait" style="margin-top:16px"><div class="dots"><i></i><i></i><i></i></div><div><b>Waiting for you in the bot</b><span>This page updates by itself once your order is created.</span></div></div>
+          <div class="acts2"><button type="button" class="b b2" data-back>Back</button></div>
+        </div>
+      </section>
+
+      <section data-s="4">
+        <h2 id="oh">Order</h2>
+        <p class="lead" id="tlLead">We're paying it for you. Follow along here or in Telegram.</p>
+        <ul class="tl" id="tl"></ul>
+        <div class="fin" id="fin"><b>All done</b><p id="finT"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="b b3" id="again">New request</button><a class="b b2" style="color:#EEF2FB;border-color:#3A4668" href="https://t.me/paychi_bot">Open in Telegram</a></div>
+        </div>
+      </section>
+    </div>
+    <svg class="arms" id="arms" viewBox="-35 14 170 76" aria-hidden="true"><g id="grips"></g></svg>
+  </div>
+</main>
+<p class="foot demo-only">Client flow prototype · request → details → price → pay → done. Sample data only.</p>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const stage=$('#stage'),bot=$('#bot'),svg=bot.querySelector('svg'),q=$('#q'),f=$('#f'),face=$('#face');
+const fcG=$('#fc');let gz={x:0,y:0},frownUntil=0,talkUntil=0,hoverEl=null;
+const eyes=[{g:$('#eL'),cx:32,cy:56.5,x:0,y:0},{g:$('#eR'),cx:67,cy:56.5,x:0,y:0}];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let ptr=null,lastPtr=0,lastKey=0,lastAny=performance.now(),busy=false,look=null,step=0,timers=[];
+const S={};
+/* Live mode: when the page is served by the Paychi web app, the engine answers at /api. Otherwise it runs as a demo. */
+let LIVE=false,BOT='paychi_bot';
+const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error});return j});
+const toMinorC=(v,c)=>Math.round(v*(/^(IRR|IRT|JPY)$/.test(c)?1:100));
+const moneyM=(m,c)=>c==='IRR'?Math.ceil(m/10).toLocaleString('en-US')+' Toman':new Intl.NumberFormat('en-US',{style:'currency',currency:c}).format(m/(/^(IRT|JPY)$/.test(c)?1:100));
+
+const services=[
+ ['Claude',/claude|anthropic|کلود/i],['ChatGPT',/chat ?gpt|openai/i],['Midjourney',/midjourney/i],['Cursor',/\bcursor\b/i],
+ ['GitHub Copilot',/copilot|github/i],['Netflix',/netflix|نتفلیکس/i],['Spotify',/spotify|اسپاتیفای/i],['YouTube Premium',/youtube/i],
+ ['Apple',/apple|icloud|app ?store/i],['Google Play',/google ?play/i],['Steam',/steam/i],['PlayStation',/playstation|psn/i],
+ ['Xbox',/xbox/i],['Adobe',/adobe|photoshop/i],['Canva',/canva/i],['Figma',/figma/i],['Notion',/notion/i],['Discord Nitro',/discord|nitro/i],
+ ['Telegram Premium',/telegram premium/i],['LinkedIn Premium',/linkedin/i],['Udemy',/udemy/i],['Coursera',/coursera/i],['Duolingo',/duolingo/i],['Amazon',/amazon/i]];
+const hosts=[['Stripe checkout link',/stripe\.com/],['PayPal link',/paypal\./],['Gumroad link',/gumroad\./],['Lemon Squeezy link',/lemonsqueezy\./],['Paddle checkout',/paddle\./]];
+const plans=/\b(max|pro|plus|premium|team|ultra|family)\b/i;
+const sample={'Claude Max':100,'Claude Pro':20,'ChatGPT Plus':20,'ChatGPT Pro':200,'Netflix Premium':24.99,'Spotify Premium':11.99,'Midjourney Pro':60,'Cursor Pro':20};
+
+function detect(v){
+  v=v.trim(); if(!v) return null;
+  if(/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(v)){
+    const host=v.replace(/^https?:\/\//,'').split('/')[0].toLowerCase();
+    for(const [n,r] of hosts) if(r.test(host)) return {ok:1,k:'link',t:n,item:n.replace(/ link| checkout/,'')+' payment on '+host};
+    for(const [n,r] of services) if(r.test(host)) return {ok:1,k:'link',t:n+' payment page',item:n+' payment'};
+    return {ok:1,k:'link',t:'Payment page on '+host,item:'Payment on '+host};
+  }
+  if(/invoice|inv[-#]\d|فاکتور|صورتحساب/i.test(v)) return {ok:1,k:'invoice',t:'Invoice',item:'Invoice payment'};
+  for(const [n,r] of services) if(r.test(v)){const p=v.match(plans);const nm=n+(p?' '+p[1][0].toUpperCase()+p[1].slice(1).toLowerCase():'');return {ok:1,k:'sub',t:nm+' subscription',item:nm}}
+  if(v.length>=3) return {ok:0,k:'other',t:'We’ll look this up for you',item:v};
+  return null;
+}
+
+/* ---------- step 0 ---------- */
+let popular=['Claude Max','ChatGPT Plus','https://buy.stripe.com/example','Netflix Premium'];
+function chips(){$('#chips').innerHTML='<span class="chl">Popular:</span>'+popular.map((e,i)=>`<button type="button" class="chip" data-i="${i}">${esc(e.replace('https://',''))}</button>`).join('')}
+chips();
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)typeIn(popular[b.dataset.i])});
+let typing=null;
+function typeIn(s){clearInterval(typing);q.value='';q.focus();let i=0;
+  typing=setInterval(()=>{q.value=s.slice(0,++i);q.setSelectionRange(i,i);onInput();if(i>=s.length)clearInterval(typing)},reduce?0:45)}
+function onInput(){
+  lastKey=lastAny=performance.now();
+  const d=detect(q.value);S.file=null;
+  $('#meta').classList.toggle('has',!!d);$('#detT').textContent=d?d.t:'';
+  stage.classList.toggle('happy',!!(d&&d.ok));f.classList.toggle('ready',!!(d&&d.ok));
+  if(!reduce)bot.animate([{translate:'0 0'},{translate:'0 2px'},{translate:'0 0'}],{duration:140});
+}
+q.addEventListener('input',onInput);
+$('#clip').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const fl=e.target.files[0];if(!fl)return;q.value='Invoice: '+fl.name;onInput();S.file=fl.name;$('#detT').textContent='Invoice file: '+fl.name};
+f.addEventListener('submit',e=>{
+  e.preventDefault();
+  const d=detect(q.value);
+  if(!d){flash('no',520);shakeEyes();q.focus();q.placeholder='Paste something first, I’m waiting';return}
+  Object.assign(S,{d,raw:q.value.trim(),u:null,token:null});if(S.file)S.d={ok:1,k:'invoice',t:'Invoice file',item:'Invoice '+S.file};
+  if(!LIVE){react('joy',600);setTimeout(()=>go(1),reduce?0:450);return}
+  f.classList.add('busy');setMood('think');
+  api('/api/understand',{text:S.file?S.raw:S.raw}).then(u=>{
+    S.u=u;const k=u.kind==='service'?'sub':u.kind;
+    S.d={ok:1,k,item:u.title,t:k==='sub'?u.title+' subscription':k==='link'?u.title+' payment':k==='invoice'?'Invoice from '+u.title:S.raw.slice(0,60)};
+    react('joy',600);go(1);
+  }).catch(()=>{S.d={ok:1,k:'other',item:S.raw.slice(0,60),t:S.raw.slice(0,60)};go(1)}).finally(()=>f.classList.remove('busy'));
+});
+
+/* ---------- step 1 ---------- */
+function fieldsForLive(d,u){
+  const plans=u&&u.plans||[];let h='';
+  if(plans.length){const sel=u.suggested>=0?u.suggested:0;
+    h+=`<fieldset class="plans wide"><legend>Pick your plan</legend>`+plans.map((p,i)=>`<label class="m"><input type="radio" name="plan" value="${i}"${i===sel?' checked':''}><div><b>${esc(p.name)}</b><span>${p.confirmed?'Price confirmed by Paychi':'Price from their site, we confirm it'}</span></div><span class="tag price">${esc(moneyM(p.amountMinor,p.currency))}</span></label>`).join('')
+      +`<label class="m"><input type="radio" name="plan" value="-1"><div><b>Something else</b><span>Another plan, a top-up or credits. We check the price.</span></div></label></fieldset>`;
+  } else {
+    h+=`<label class="fld">Amount on the page or invoice<span class="two"><input id="amt" type="number" min="0" step="0.01" placeholder="If you know it"><select id="cur"><option>USD</option><option>EUR</option><option>GBP</option></select></span><small>Optional. We check it anyway.</small></label>`;
+  }
+  if(d.k==='sub'||d.k==='link')h+=`<label class="fld" id="fe">Account email<input id="em" type="email" placeholder="you@example.com"><small>Optional. The account it should go on.</small></label>`;
+  h+=`<label class="fld${d.k==='sub'||d.k==='link'?'':' wide'}">Anything we should know?<input id="nt" type="text" placeholder="e.g. 12 months, hosting, course"></label>`;
+  return h+`<p class="hint wide">If the service needs your login, you add it safely in the bot. It is stored encrypted.</p>`;
+}
+function fieldsFor(d){
+  const contact=`<label class="fld wide" id="fc">Your Telegram username or phone<input id="ct" type="text" placeholder="@username or 09…" inputmode="text"><small>We message you here about price and progress.</small></label>`;
+  if(d.k==='sub') return `
+    <label class="fld">Length<select id="len"><option value="1">1 month</option><option value="3">3 months</option><option value="12">12 months</option></select></label>
+    <label class="fld" id="fe">Account email<input id="em" type="email" placeholder="you@example.com"><small>The account it should be activated on.</small></label>
+    <label class="fld wide">Login details (only if needed)<input id="pw" type="password" placeholder="Leave empty unless asked"><small>Stored encrypted. Only the operator handling your order can see it.</small></label>`+contact;
+  return `
+    <label class="fld">Amount on the page or invoice<span class="two"><input id="amt" type="number" min="0" step="0.01" placeholder="If you know it"><select id="cur"><option>USD</option><option>EUR</option><option>GBP</option></select></span><small>Optional. The operator checks it anyway.</small></label>
+    <label class="fld">What is it for?<input id="for" type="text" placeholder="e.g. hosting, course, app"></label>`+contact;
+}
+$('#f1').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(LIVE){
+    const em=$('#em');$$('.fld').forEach(x=>x.classList.remove('bad'));
+    if(em&&em.value&&!/^\S+@\S+\.\S+$/.test(em.value)){em.closest('.fld').classList.add('bad');em.focus();flash('no',520);return}
+    const pick=$('input[name=plan]:checked'),p=pick&&+pick.value>=0?S.u.plans[+pick.value]:null;
+    S.planName=p?p.name:null;S.confirmed=!!(p&&p.confirmed);S.cur=p?p.currency:($('#cur')?$('#cur').value:'USD');
+    S.amtMinor=p?p.amountMinor:($('#amt')&&+$('#amt').value>0?toMinorC(+$('#amt').value,S.cur):null);
+    S.note=[em&&em.value?'Account: '+em.value.trim():'',$('#nt')&&$('#nt').value.trim()].filter(Boolean).join(' · ');
+    S.email=em?em.value.trim():'';S.token=null;
+    return go(2);
+  }
+  const bad=[];const ct=$('#ct'),em=$('#em');
+  $$('.fld').forEach(x=>x.classList.remove('bad'));
+  if(ct.value.replace('@','').trim().length<3)bad.push(ct);
+  if(em&&!/^\S+@\S+\.\S+$/.test(em.value))bad.push(em);
+  if(bad.length){bad.forEach(x=>x.closest('.fld').classList.add('bad'));bad[0].focus();flash('no',520);return}
+  S.contact=ct.value.trim();S.email=em?em.value.trim():'';S.len=$('#len')?+$('#len').value:1;
+  S.amt=$('#amt')&&$('#amt').value?+$('#amt').value:null;S.cur=$('#cur')?$('#cur').value:'USD';
+  go(2);
+});
+
+/* ---------- step 2 ---------- */
+const money=(n,c)=>new Intl.NumberFormat('en-US',{style:'currency',currency:c||'USD'}).format(n);
+function startReviewLive(){
+  $('#wait').hidden=false;$('#quote').hidden=true;$('#accept').disabled=true;$('#qh').textContent='Checking the price';setMood('think');
+  $('#accept').textContent='Continue in Telegram →';
+  const t0=performance.now(),what=S.planName?`${S.d.item} · ${S.planName}`:S.d.item;
+  const show=fn=>later(fn,Math.max(0,900-(performance.now()-t0)));
+  const noPrice=()=>show(()=>{
+    $('#wait').hidden=true;$('#qh').textContent='We\u2019ll check the price';
+    $('#ql').textContent='Our team looks at it and sends you the price in Telegram. You pay nothing before you accept it.';
+    $('#accept').disabled=false;setMood('happy');setTimeout(center,50);
+  });
+  if(!S.amtMinor)return noPrice();
+  api('/api/preview',{amountMinor:S.amtMinor,currency:S.cur}).then(r=>show(()=>{
+    const fp=r.methods.find(m=>m.available);
+    S.total=r.totalMinor;S.cur2=r.itemCurrency;
+    const rows=[[what,moneyM(r.itemAmountMinor,r.itemCurrency)],['Paychi fee',moneyM(r.feeMinor,r.itemCurrency)],['Total',moneyM(r.totalMinor,r.itemCurrency)]];
+    if(fp&&fp.payAmountMinor)rows.push([`With ${fp.label.en}`,'≈ '+moneyM(fp.payAmountMinor,fp.payCurrency)]);
+    $('#qrows').innerHTML=rows.map((x,i)=>`<div class="qr${i==2?' t':''}"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');
+    $('#quote').querySelector('.tiny').textContent=S.confirmed?'This price is confirmed. Toman amount uses today\u2019s rate and is fixed when you pay in the bot.':'Price read from their site. Our team confirms the final price in Telegram before you pay.';
+    $('#wait').hidden=true;$('#quote').hidden=false;$('#accept').disabled=false;$('#qh').textContent=S.confirmed?'Your price is ready':'Your estimated price';
+    setMood('happy');setTimeout(center,50);look={el:$('#qrows'),until:performance.now()+1500};
+  })).catch(noPrice);
+}
+function startReview(){
+  if(LIVE)return startReviewLive();
+  $('#wait').hidden=false;$('#quote').hidden=true;$('#accept').disabled=true;$('#qh').textContent='Checking your request';
+  setMood('think');
+  later(()=>{
+    const base=S.amt??(sample[S.d.item]??(S.d.k==='sub'?20:49));
+    const price=+(base*(S.d.k==='sub'?S.len:1)).toFixed(2),fee=+(price*.14).toFixed(2);
+    S.total=price+fee;S.cur2=S.amt?S.cur:'USD';
+    const what=S.d.k==='sub'?`${S.d.item}, ${S.len} month${S.len>1?'s':''}`:S.d.item;
+    $('#qrows').innerHTML=[[what,money(price,S.cur2)],['Paychi fee (14%)',money(fee,S.cur2)],['Total',money(S.total,S.cur2)]]
+      .map((r,i)=>`<div class="qr${i==2?' t':''}"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
+    $('#wait').hidden=true;$('#quote').hidden=false;$('#accept').disabled=false;$('#qh').textContent='Your price is ready';
+    setMood('happy');setTimeout(center,50);look={el:$('#qrows'),until:performance.now()+1500};
+  },reduce?300:2600);
+}
+$('#accept').onclick=()=>go(3);
+
+/* ---------- step 3 ---------- */
+$('#pay').onclick=()=>{
+  $('#pay').disabled=true;$('#pwait').hidden=false;setMood('think','pay');
+  later(()=>{react('joy',800);flash('hop',700);later(()=>go(4),700)},reduce?300:2200);
+};
+
+/* ---------- step 4 ---------- */
+function startTelegram(){
+  const poll=()=>api('/api/requests/'+S.token).then(s=>{if(s.claimed){S.order=s.order;react('joy',800);flash('hop',700);later(()=>go(4),700)}else later(poll,3000)}).catch(()=>later(poll,5000));
+  if(S.token){later(poll,1000);return}
+  $('#tgGo').classList.add('off');
+  api('/api/requests',{text:S.raw,link:S.u&&S.u.url||null,planName:S.planName,amountMinor:S.amtMinor,currency:S.amtMinor?S.cur:null,note:S.note,lang:'fa'})
+    .then(r=>{S.token=r.token;$('#tgGo').href=r.telegramUrl;$('#tgGo').classList.remove('off');later(poll,3000)})
+    .catch(()=>{flash('no',520);$('#tgGo').href='https://t.me/'+BOT});
+}
+const FLOW=[['submitted','Request received','Our team is checking it'],['quoted','Price confirmed','Accept it in the bot'],['awaiting_payment','Waiting for your payment','Pay with Fipays in the bot'],['payment_submitted','Payment sent','We are checking your receipt'],['paid','Paid','We are paying it for you now'],['completed','Done','Details and receipt are in your Telegram chat']];
+function startTrackLive(){
+  $('#tlLead').textContent='Follow your order here or in your Telegram chat.';
+  const draw=o=>{
+    $('#oh').textContent='Order '+o.ref;
+    const stop=o.status==='cancelled'||o.status==='rejected';
+    const n=Math.max(0,FLOW.findIndex(x=>x[0]===o.status));
+    $('#tl').innerHTML=stop?`<li class="now">${o.status==='cancelled'?'Cancelled':'Not possible this time'}<small>See the details in your Telegram chat</small></li>`
+      :FLOW.map((x,i)=>`<li class="${i<n||o.status==='completed'?'ok':i===n?'now':''}">${esc(x[1])}<small>${esc(i===1&&o.totalMinor?moneyM(o.totalMinor,o.itemCurrency):x[2])}</small></li>`).join('');
+    if(o.status==='completed'){$$('#steps li')[4].className='ok';$('#finT').textContent='We paid it for you. Your details and receipt for '+o.ref+' are in your Telegram chat.';$('#fin').classList.add('on');react('joy',700);flash('hop',700);setTimeout(center,50);return true}
+    return stop;
+  };
+  $('#fin').classList.remove('on');setMood('happy');
+  const poll=()=>api('/api/requests/'+S.token).then(s=>{if(s.order&&draw(s.order))return;later(poll,5000)}).catch(()=>later(poll,8000));
+  if(S.order)draw(S.order);later(poll,4000);
+}
+function startTrack(){
+  if(LIVE)return startTrackLive();
+  S.ref='PC-'+(1000+Math.floor(Math.random()*9000));
+  $('#oh').textContent='Order '+S.ref;$('#fin').classList.remove('on');
+  const what=S.d.k==='sub'?S.d.item:S.d.item;
+  const items=[['Request received',''],['Price confirmed',money(S.total,S.cur2)],['Payment received','Fipays'],['Paying '+what,'Our team completes the payment for you'],['Delivered','Receipt and details sent to '+S.contact]];
+  let n=3;
+  const draw=()=>{$('#tl').innerHTML=items.map((it,i)=>`<li class="${i<n?'ok':i==n?'now':''}">${esc(it[0])}<small>${esc(it[1])}</small></li>`).join('')};
+  draw();setMood('happy');
+  const tick=()=>{n++;draw();if(n<items.length)later(tick,reduce?200:1800);else finish()};
+  later(tick,reduce?200:1800);
+}
+function finish(){
+  $$('#steps li')[4].className='ok';
+  $('#finT').textContent=S.d.k==='sub'?`${S.d.item} (${S.len} month${S.len>1?'s':''}) is active on ${S.email}. Your receipt is in your Telegram chat.`:`We paid it for you. Your receipt for ${S.ref} is in your Telegram chat.`;
+  $('#fin').classList.add('on');setTimeout(center,50);react('joy',700);flash('hop',700);setTimeout(()=>{svg.classList.add('wink');setTimeout(()=>svg.classList.remove('wink'),900)},750);
+  // paid orders feed the catalog
+  const key=S.d.k==='sub'?S.d.item:null;
+  if(key&&!popular.includes(key)){popular.unshift(key);popular=popular.slice(0,5);chips()}
+}
+$('#again').onclick=()=>{q.value='';onInput();go(0);q.focus()};
+
+/* ---------- navigation ---------- */
+// Bring the whole card (mascot included) to the middle of the screen, or its top if it is taller than the screen.
+function center(){
+  const r=stage.getBoundingClientRect(),b=bot.getBoundingClientRect(),top=Math.min(r.top,b.top),h=r.bottom-top;
+  const gap=h>innerHeight-24?12:(innerHeight-h)/2;
+  scrollTo({top:Math.max(0,scrollY+top-gap),behavior:reduce?'auto':'smooth'});
+}
+function later(fn,ms){timers.push(setTimeout(fn,ms))}
+function go(n){
+  timers.forEach(clearTimeout);timers=[];step=n;
+  face.className='face s'+n;
+  $$('section').forEach(s=>s.classList.toggle('on',+s.dataset.s===n));
+  $$('#steps li').forEach((li,i)=>li.className=i<n?'ok':i===n?'now':'');
+  $('#pay').disabled=false;$('#pwait').hidden=true;
+  setMood(n===0&&detect(q.value)?.ok?'happy':'');
+  stage.classList.toggle('focus',n>0);
+  if(n>0)setTimeout(center,60);else scrollTo({top:0,behavior:reduce?'auto':'smooth'});
+  if(n===1){$$('.item').forEach(x=>x.textContent=S.d.t);$('#fields').innerHTML=LIVE?fieldsForLive(S.d,S.u):fieldsFor(S.d);setTimeout(()=>{const x=$('#em')||$('#amt')||$('#nt');x&&x.focus({preventScroll:true})},450)}
+  if(n===2)startReview();
+  if(n===3&&!LIVE)$('#ptot').textContent=money(S.total,S.cur2);
+  if(n===3&&LIVE)startTelegram();
+  if(n===4)startTrack();
+}
+$$('[data-back]').forEach(b=>b.onclick=()=>go(Math.max(0,step-1)));
+
+/* ---------- mascot ---------- */
+function flash(cls,ms){if(cls==='no')frownUntil=performance.now()+1100;stage.classList.remove(cls);void stage.offsetWidth;stage.classList.add(cls);setTimeout(()=>stage.classList.remove(cls),ms)}
+function react(cls,ms){busy=true;svg.classList.add(cls);setTimeout(()=>{svg.classList.remove(cls);busy=false},ms)}
+function setMood(m,w){stage.classList.toggle('happy',m==='happy');S.think=m==='think'?(w||'review'):''}
+function shakeEyes(){const t0=performance.now();look={fn:t=>{const r=q.getBoundingClientRect();return {x:r.left+r.width/2+Math.sin((t-t0)/70)*400,y:r.top}},until:t0+520}}
+bot.addEventListener('click',()=>{if(busy)return;react('joy',700);flash('hop',700)});
+addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY};lastPtr=lastAny=performance.now();svg.classList.remove('wink');
+  stage.style.setProperty('--ry',(-6+(e.clientX/innerWidth-.5)*5).toFixed(2)+'deg');stage.style.setProperty('--rx',(3-(e.clientY/innerHeight-.5)*4).toFixed(2)+'deg')});
+document.addEventListener('pointerleave',()=>{ptr=null});
+addEventListener('pointerover',e=>{hoverEl=e.target.closest&&e.target.closest('.go,.b1,.b3,.chip,#bot')});
+addEventListener('keydown',e=>{lastKey=lastAny=performance.now();if(e.key.length===1||e.key==='Backspace')talkUntil=lastKey+(Math.random()<.5?110:160);svg.classList.remove('wink')});
+addEventListener('selectionchange',()=>{lastKey=performance.now()});
+
+const mir=document.createElement('span');mir.style.cssText='position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:0';document.body.appendChild(mir);
+function caret(el){
+  const r=el.getBoundingClientRect();
+  if(el.tagName!=='INPUT'||!['text','email','password'].includes(el.type))return {x:r.left+r.width/2,y:r.top+r.height/2};
+  const cs=getComputedStyle(el);mir.style.font=cs.font;mir.style.letterSpacing=cs.letterSpacing;
+  const v=el.type==='password'?'•'.repeat(el.value.length):el.value;
+  mir.textContent=v.slice(0,el.selectionEnd??v.length);
+  return {x:Math.min(r.right-8,r.left+parseFloat(cs.paddingLeft)+mir.offsetWidth-el.scrollLeft),y:r.top+r.height/2};
+}
+function target(t){
+  if(look&&t<look.until){if(look.fn)return look.fn(t);const r=look.el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}}
+  if(S.think){const b=bot.getBoundingClientRect();return {x:b.left+b.width/2+Math.sin(t/500)*300,y:b.top-200}}
+  const a=document.activeElement;
+  if(a&&face.contains(a)&&/INPUT|SELECT/.test(a.tagName)&&(t-lastKey<1800||t-lastPtr>1200||!ptr))return caret(a);
+  if(ptr&&t-lastPtr<4000)return ptr;
+  const r=face.querySelector('section.on').getBoundingClientRect();
+  return {x:r.left+r.width/2+Math.sin(t/1400)*r.width*.4,y:r.top+80+Math.cos(t/2100)*80};
+}
+
+/* floating hands: chunky fingers hooked over the card edge, a little robotic */
+const HAND={edge:78.5,x:[-9,109]};
+$('#grips').innerHTML=HAND.x.map((g,i)=>{const e=HAND.edge,dir=i?-1:1;
+  const fx=[g-6.6,g-2.2,g+2.2].map(x=>`<g class="fg"><rect class="fing" x="${x}" y="${e-6}" width="4.4" height="12" rx="2.2"/><rect class="kn" x="${x+.9}" y="${e+1.6}" width="2.6" height="1.1" rx=".55"/></g>`).join('');
+  return `<g class="hnd" data-i="${i}" transform-origin="${g} ${e}"><rect class="palm" x="${g-7.5}" y="${e-9}" width="15" height="8" rx="3.6"/><rect class="thumb" x="${dir>0?g+5:g-9.5}" y="${e-7.5}" width="4.5" height="6.5" rx="2.2"/>${fx}<circle class="led" cx="${g}" cy="${e-6}" r="1.1"/></g>`}).join('');
+const hands=$$('.hnd'),fingers=$$('.fg');
+function tap(f,ms){f.classList.add('up');setTimeout(()=>f.classList.remove('up'),ms||120)}
+addEventListener('keydown',e=>{if(e.key.length===1||e.key==='Backspace')tap(fingers[Math.floor(Math.random()*fingers.length)])});
+let drumI=0;setInterval(()=>{if(S.think)tap(fingers[drumI++%fingers.length],110)},130);
+function arms(){
+  const tr=getComputedStyle(bot).transform,s=bot.offsetWidth/100;let ox=0,oy=0;
+  if(tr&&tr!=='none'){const mm=new DOMMatrix(tr);ox=mm.e/s;oy=mm.f/s}
+  hands.forEach((h,i)=>h.setAttribute('transform',`translate(${(ox*.35).toFixed(2)} ${(Math.min(0,oy)*.25).toFixed(2)}) rotate(${((i?-1:1)*(gz.x*3)).toFixed(2)} ${HAND.x[i]} ${HAND.edge})`));
+}
+function frame(t){
+  arms();
+  const m=svg.getScreenCTM(),tg=target(t);
+  // gaze: whole face turns a little, eyes add a bit on top (never reach the mouth)
+  const c=new DOMPoint(50,58).matrixTransform(m);
+  const dx=tg.x-c.x,dy=tg.y-c.y,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/260),a=reduce?1:.2;
+  gz.x+=(dx/d*k-gz.x)*a;gz.y+=(dy/d*k-gz.y)*a;
+  fcG.setAttribute('transform',`translate(${(gz.x*4).toFixed(2)} ${(gz.y*3).toFixed(2)})`);
+  for(const e of eyes)e.g.setAttribute('transform',`translate(${(gz.x*1.3).toFixed(2)} ${(gz.y*1.1).toFixed(2)})`);
+  // mouth + lids
+  const ae=document.activeElement,pw=ae&&ae.type==='password';
+  svg.classList.toggle('shut',pw&&!busy);
+  let mo='grin';
+  if(busy)mo='big';
+  else if(t<frownUntil)mo='frown';
+  else if(pw)mo='flat';
+  else if(S.think==='review')mo='side';
+  else if(S.think==='pay')mo='o';
+  else if(t<talkUntil)mo='o';
+  else if(hoverEl&&!hoverEl.disabled)mo='big';
+  else if(stage.classList.contains('happy'))mo='big';
+  if(svg.dataset.m!==mo)svg.dataset.m=mo;
+  if(!busy&&t-lastAny>6000&&!face.contains(document.activeElement))svg.classList.add('wink');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+(function blink(){setTimeout(()=>{if(!busy){svg.classList.add('blink');setTimeout(()=>svg.classList.remove('blink'),130)}blink()},2200+Math.random()*3400)})();
+const ph=['Paste a link, invoice or service name','e.g. Claude Max','e.g. a Stripe or PayPal payment link','e.g. Midjourney Pro','e.g. invoice from a course or hosting'];
+if(innerWidth<480){ph[0]='Link, invoice or service';q.placeholder=ph[0]}
+let pi=0;setInterval(()=>{if(!q.value&&document.activeElement!==q){pi=(pi+1)%ph.length;q.placeholder=ph[pi]}},2600);
+svg.classList.add('wink');
+api('/api/health').then(j=>{if(!j.ok)return;LIVE=true;BOT=j.bot||BOT;document.documentElement.classList.add('live');$$('#steps li')[3].textContent='Telegram';
+  $$('a[href^="https://t.me/paychi_bot"]').forEach(a=>a.href=a.href.replace('paychi_bot',BOT));
+  api('/api/popular').then(r=>{if(r.items&&r.items.length){popular=r.items.map(i=>i.name).slice(0,5);chips()}}).catch(()=>{});
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>

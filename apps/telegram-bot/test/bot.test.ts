@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bot } from 'grammy';
 type UserFromGetMe = Bot['botInfo'];
 import type { Update } from 'grammy/types';
@@ -427,5 +427,28 @@ describe('telegram flow', () => {
     const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
     const [o] = await p.paychi.orders.listForUser(c.id);
     expect(o).toMatchObject({ planName: 'Max · monthly', itemAmountMinor: 10000, merchantHost: 'claude.ai' });
+  });
+});
+
+describe('requests from the website', () => {
+  it('opens a website request as an order from the start link, once', async () => {
+    const h = await harness();
+    const toUser = (id: number) => [...h.calls].reverse().find(c => c.payload?.chat_id === id && /PC-|expired|منقضی/.test(String(c.payload?.text)))?.payload.text as string;
+    const token = await h.paychi.web.create({ text: 'https://www.udemy.com/course/python/', note: 'yearly' });
+    await h.text(100, `/start web_${token}`);
+    expect(toUser(100)).toMatch(/Request <b>PC-\w+<\/b> submitted|درخواست <b>PC-\w+<\/b> ثبت شد/);
+    const ref = toUser(100).match(/PC-\w+/)![0];
+    // Operators were told about the new order.
+    await vi.waitFor(() => expect(h.calls.some(c => String(c.payload?.chat_id) === '900' && String(c.payload.text).includes(ref))).toBe(true));
+    // Same link again shows the same order; a stranger gets a polite refusal.
+    h.calls.length = 0;
+    await h.text(100, `/start web_${token}`);
+    expect(toUser(100)).toContain(ref);
+    await h.text(101, `/start web_${token}`);
+    expect(toUser(101)).toMatch(/expired|منقضی/);
+    // Order refs still work as before.
+    h.calls.length = 0;
+    await h.text(100, `/start ${ref}`);
+    expect(toUser(100)).toContain(ref);
   });
 });

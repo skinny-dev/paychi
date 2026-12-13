@@ -3,6 +3,7 @@ import type { FileLoader, Paychi } from '@paychi/core';
 import { dbSessionStorage, type BotContext, type SessionData } from './context.ts';
 import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
+import { web } from './handlers/web.ts';
 import { admin } from './handlers/admin.ts';
 import { errorKey, show } from './util.ts';
 import { homeButton } from './views.ts';
@@ -44,6 +45,7 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
 
   bot.use(session<SessionData, BotContext>({ initial: () => ({}), storage: dbSessionStorage(paychi) }));
 
+  bot.use(web);
   bot.use(customer);
   bot.use(admin);
 

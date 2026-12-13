@@ -1,0 +1,75 @@
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { configSchema, createPaychi, defaultConfig, migrate, type Paychi } from '@paychi/core';
+import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
+import { createWebHandler } from '../src/api.ts';
+
+const page = `<html><body><h2>Pro</h2><p>$20 / month</p><h2>Max 5x</h2><p>$100 / month</p></body></html>`;
+
+let server: Server, base: string, paychi: Paychi;
+beforeEach(async () => {
+  const db = await createPgliteDb();
+  await migrate(db);
+  paychi = createPaychi({ db, config: configSchema.parse(defaultConfig), pageFetch: async () => ({ html: page, contentType: 'text/html' }) });
+  await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
+  const dir = mkdtempSync(join(tmpdir(), 'web-'));
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>hero</title>');
+  server = createServer(createWebHandler(paychi, { botUsername: 'paychi_test_bot', staticDirs: [dir] }));
+  await new Promise<void>(r => server.listen(0, r));
+  base = `http://127.0.0.1:${(server.address() as any).port}`;
+});
+afterEach(() => new Promise<void>(r => server.close(() => r())));
+
+const post = (path: string, data: unknown) => fetch(base + path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json' } });
+
+describe('web api', () => {
+  it('serves the page and health', async () => {
+    expect(await (await fetch(base + '/')).text()).toContain('hero');
+    expect(await (await fetch(base + '/api/health')).json()).toEqual({ ok: true, bot: 'paychi_test_bot' });
+    expect((await fetch(base + '/../etc/passwd')).status).toBe(404);
+  });
+
+  it('understands a service name and suggests the plan the customer named', async () => {
+    const r = await (await post('/api/understand', { text: 'اشتراک کلاد مکس میخواستم' })).json();
+    expect(r).toMatchObject({ kind: 'service', host: 'claude.ai' });
+    expect(r.plans.length).toBeGreaterThan(0);
+    if (r.suggested >= 0) expect(r.plans[r.suggested].name.toLowerCase()).toContain('max');
+  });
+
+  it('spots invoice links and unknown text', async () => {
+    expect(await (await post('/api/understand', { text: 'https://pay.example.com/i/123' })).json()).toMatchObject({ kind: 'invoice', host: 'pay.example.com' });
+    expect(await (await post('/api/understand', { text: 'some course I need' })).json()).toMatchObject({ kind: 'other' });
+    expect((await post('/api/understand', { text: '' })).status).toBe(400);
+  });
+
+  it('prices with the engine fee and payment methods', async () => {
+    const r = await (await post('/api/preview', { amountMinor: 10000, currency: 'USD' })).json();
+    expect(r).toMatchObject({ itemAmountMinor: 10000, feeMinor: 1400, totalMinor: 11400 });
+    expect(r.methods[0]).toMatchObject({ id: 'fipays', available: true, payCurrency: 'IRR' });
+    expect((await post('/api/preview', { amountMinor: -1, currency: 'USD' })).status).toBe(400);
+  });
+
+  it('saves a request, links to the bot, and follows the order', async () => {
+    const res = await post('/api/requests', { text: 'Claude Max', link: 'https://claude.ai', planName: 'Max 5x · monthly', amountMinor: 10000, currency: 'USD', note: 'me@example.com', credentials: 'secret' });
+    expect(res.status).toBe(201);
+    const { token, telegramUrl } = await res.json();
+    expect(telegramUrl).toBe(`https://t.me/paychi_test_bot?start=web_${token}`);
+    expect(await (await fetch(`${base}/api/requests/${token}`)).json()).toEqual({ token, claimed: false, order: null });
+
+    const user = await paychi.users.upsert({ platform: 'telegram', platformUserId: '100', displayName: 'C' });
+    const order = await paychi.web.claim(token, user.id);
+    expect(order.hasCredentials).toBe(false);
+    const s = await (await fetch(`${base}/api/requests/${token}`)).json();
+    expect(s).toMatchObject({ claimed: true, order: { ref: order.ref, status: 'submitted' } });
+    expect((await fetch(`${base}/api/requests/${'a'.repeat(22)}`)).status).toBe(404);
+  });
+
+  it('limits how many requests one client can save', async () => {
+    const codes = [];
+    for (let i = 0; i < 12; i++) codes.push((await post('/api/requests', { text: 'x' + i })).status);
+    expect(codes.filter(c => c === 429).length).toBe(2);
+  });
+});
