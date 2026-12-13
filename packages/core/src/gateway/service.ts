@@ -336,18 +336,17 @@ export class GatewayService {
   // ---------- demo ----------
 
   /**
-   * Demo mode: pays the customer's open order without money. Card-to-card goes through
-   * the real matcher with a fake bank message; online and crypto are confirmed directly.
+   * Demo mode: pays the customer's open order without money. The payment is marked
+   * verified by "demo" and nothing is booked in the ledger.
    */
   async demoPay(ref: string, userId: number): Promise<Order> {
     if (!this.demoFor(await this.users.isStaff(userId))) throw new PaychiError('forbidden', 'demo payments are off for this user');
     const order = await this.orders.getForUser(ref, userId);
     if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') throw new PaychiError('invalid_transition');
+    // Demo money never touches the ledger or a card's daily limit, even when a real card was reserved.
     const open = await this.openForOrder(order.id);
-    if (open && open.payment.provider === 'card_to_card') {
-      await this.recordDeposit({ source: 'demo', amountMinor: open.payment.amountMinor, cardId: open.payment.cardId, text: `DEMO deposit for ${open.payment.ref}` });
-      // The bot's poller may pick it up at the same moment; either way it gets matched once.
-      await this.processNew().catch(err => console.warn('demo deposit matching', err?.message ?? err));
+    if (open) {
+      await this.db.query(`UPDATE payments SET status = 'verified', verified_at = now(), verified_by = 'demo' WHERE id = $1 AND status = 'pending'`, [open.payment.id]);
     } else {
       const method = this.config.paymentMethods.find(m => m.id === order.paymentMethodId);
       await this.db.query(
@@ -355,8 +354,8 @@ export class GatewayService {
          VALUES ($1, 'order', $2, $3, $4, $5, 'verified', $6, $6, $7, now(), now(), 'demo')`,
         [newPaymentRef(), order.id, order.userId, `demo_${method?.type ?? 'manual'}`, order.paymentMethodId, order.payAmountMinor ?? 0, order.payCurrency ?? 'IRR'],
       );
-      await this.orders.confirmPaidByGateway(order.id, 'DEMO payment: no money received');
     }
+    await this.orders.confirmPaidByGateway(order.id, 'DEMO payment: no money received');
     return this.orders.getById(order.id);
   }
 
