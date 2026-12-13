@@ -85,3 +85,33 @@ async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }
   const text = `${STATUS_LABELS_EN[to]} <b>${o.ref}</b> · ${escapeHtml(o.title)}${extra}`;
   await alertOperators(paychi, api, text, new InlineKeyboard().text('Open', `adm:o:${o.ref}`), operatorChatId);
 }
+
+/**
+ * Things customers did on the web portal (a separate process): tell the customer and operators
+ * on Telegram as if it had happened in the bot. Called on a timer from main.ts.
+ */
+export async function deliverOutbox(paychi: Paychi, api: Api, operatorChatId?: string | null): Promise<number> {
+  const items = await paychi.outbox.take();
+  for (const item of items) {
+    try {
+      const order = await paychi.orders.getById(item.payload.orderId);
+      if (item.kind === 'customer_message') {
+        const user = await paychi.users.get(item.payload.userId);
+        const who = escapeHtml(user.displayName ?? '') + (user.username ? ` @${escapeHtml(user.username)}` : '');
+        await alertOperators(paychi, api, `💬 <b>${order.ref}</b> · ${who} (web panel):\n\n${escapeHtml(item.payload.text)}`,
+          new InlineKeyboard().text('↩️ Reply', `adm:msg:${order.ref}`).text('Open', `adm:o:${order.ref}`), operatorChatId);
+      } else {
+        const p = item.payload;
+        const event: OrderEvent = {
+          order, from: p.from as OrderEvent['from'], to: p.to as OrderEvent['to'],
+          actor: { type: p.actorType, ...(p.userId !== undefined ? { userId: p.userId } : {}) }, note: p.note ?? null,
+        };
+        await notifyCustomer(paychi, api, event).catch(err => console.error('notify customer failed', err));
+        await notifyOperators(paychi, api, event, operatorChatId, ' (web panel)');
+      }
+    } catch (err) {
+      console.error(`outbox item ${item.id} failed`, err);
+    }
+  }
+  return items.length;
+}

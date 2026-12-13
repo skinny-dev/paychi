@@ -2,7 +2,7 @@ import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi,
 import { Api, InlineKeyboard } from 'grammy';
 import { telegramFileLoader } from './files.ts';
 import { createBot, BOT_COMMANDS } from './bot.ts';
-import { alertOperators, attachNotifications } from './notify.ts';
+import { alertOperators, attachNotifications, deliverOutbox } from './notify.ts';
 import { processDeposits } from './handlers/gateway.ts';
 
 function required(name: string): string {
@@ -61,6 +61,19 @@ if (depositSeconds > 0) {
     catch (err) { console.error('deposit matching failed', err); }
     finally { busy = false; }
   }, depositSeconds * 1000).unref();
+}
+
+// Client portal: messages and order changes customers made on the website, told on Telegram.
+const outboxSeconds = Number(process.env.OUTBOX_POLL_SECONDS ?? 5);
+if (outboxSeconds > 0) {
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await deliverOutbox(paychi, bot.api, process.env.OPERATOR_CHAT_ID || null); }
+    catch (err) { console.error('outbox delivery failed', err); }
+    finally { busy = false; }
+  }, outboxSeconds * 1000).unref();
 }
 
 if (config.fx.autoUpdate) {

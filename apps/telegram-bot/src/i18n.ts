@@ -121,6 +121,16 @@ const en = {
   n_paid: '✅ Payment for <b>{ref}</b> confirmed. We are processing your order.',
   n_completed: '🎉 Order <b>{ref}</b> is complete.\n\n{note}',
   n_rejected: '❌ We could not process <b>{ref}</b>.\n\n{reason}',
+  btn_portal: '🌐 Web panel',
+  btn_portal_open: '🌐 Open web panel',
+  btn_portal_approve: '✅ Yes, log me in',
+  btn_portal_deny: "✖️ No, it wasn't me",
+  portal_confirm: '🔐 <b>Log in to the Paychi web panel?</b>\n\nCode: <b>{code}</b>\n\nCheck that the website shows the same code. If you did not just ask to log in on the Paychi website, tap “No”.',
+  portal_approved: '✅ Done. Go back to the website: you are logged in.',
+  portal_denied: 'Login refused. Nobody was logged in.',
+  portal_gone: 'This login request has expired or was already used. Start again on the website.',
+  portal_link: '🌐 Your web panel: see and manage all your orders in the browser.\n\nThis link logs you in once and works for 10 minutes. Do not share it.\n{url}',
+  portal_off: 'The web panel is not available yet.',
 };
 
 type Dict = typeof en;
@@ -246,6 +256,16 @@ const fa: Dict = {
   n_paid: '✅ پرداخت سفارش <b>{ref}</b> تأیید شد. سفارش شما در حال انجام است.',
   n_completed: '🎉 سفارش <b>{ref}</b> انجام شد.\n\n{note}',
   n_rejected: '❌ امکان انجام سفارش <b>{ref}</b> نبود.\n\n{reason}',
+  btn_portal: '🌐 پنل وب',
+  btn_portal_open: '🌐 باز کردن پنل وب',
+  btn_portal_approve: '✅ بله، وارد شوم',
+  btn_portal_deny: '✖️ نه، من نبودم',
+  portal_confirm: '🔐 <b>ورود به پنل وب پی‌چی؟</b>\n\nکد: <b>{code}</b>\n\nمطمئن شوید سایت همین کد را نشان می‌دهد. اگر همین حالا در سایت پی‌چی درخواست ورود نداده‌اید، «نه» را بزنید.',
+  portal_approved: '✅ انجام شد. به سایت برگردید: وارد شده‌اید.',
+  portal_denied: 'ورود رد شد. کسی وارد نشد.',
+  portal_gone: 'این درخواست ورود منقضی شده یا قبلاً استفاده شده است. دوباره از سایت شروع کنید.',
+  portal_link: '🌐 پنل وب شما: همه سفارش‌هایتان را در مرورگر ببینید و مدیریت کنید.\n\nاین لینک یک بار شما را وارد می‌کند و ۱۰ دقیقه اعتبار دارد. آن را به کسی ندهید.\n{url}',
+  portal_off: 'پنل وب هنوز در دسترس نیست.',
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, fa };

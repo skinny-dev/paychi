@@ -24,6 +24,8 @@ export * from './pricing/sources.ts';
 export * from './pricing/ai.ts';
 export * from './services/pricing.ts';
 export * from './services/web.ts';
+export * from './services/portal.ts';
+export * from './services/codes.ts';
 export * from './gateway/types.ts';
 export * from './gateway/sms.ts';
 export * from './gateway/provider.ts';

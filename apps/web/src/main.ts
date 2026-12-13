@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { ClaudeRequestReader, createPaychi, createPgDb, loadConfig, migrate } from '@paychi/core';
+import { ClaudeRequestReader, createPaychi, createPgDb, forwardOrderEventsToBot, loadConfig, migrate, emailSenderFromEnv, smsSenderFromEnv } from '@paychi/core';
 import { createWebHandler } from './api.ts';
 
 const dbUrl = process.env.DATABASE_URL;
@@ -13,7 +13,11 @@ await migrate(db);
 // AI understands written requests (on when an Anthropic key is set, off with PAYCHI_AI_REQUESTS=off), within a daily cap.
 // AI page reading stays in the bot: the public site only reads plans from structured sources, so visitors can't run up AI costs.
 const aiRequestReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_REQUESTS !== 'off' ? new ClaudeRequestReader() : null;
-const paychi = createPaychi({ db, config: loadConfig(), aiRequestReader });
+// The encryption key lets customers add account login details on the website (stored encrypted, never shown back).
+const paychi = createPaychi({ db, config: loadConfig(), aiRequestReader, encryptionKey: process.env.PAYCHI_ENCRYPTION_KEY || null });
+// Portal sign-in codes: an SMS service (PORTAL_SMS) and/or SMTP email (SMTP_URL), see .env.example.
+paychi.portal.setCodeSender('phone', smsSenderFromEnv());
+paychi.portal.setCodeSender('email', emailSenderFromEnv());
 const handler = createWebHandler(paychi, {
   botUsername: process.env.BOT_USERNAME || 'paychi_bot',
   // Licensed files (the YekanBakh font) live outside git, in WEB_PRIVATE_STATIC on the server; see docs/website.md.
@@ -27,7 +31,19 @@ const handler = createWebHandler(paychi, {
   aiDailyCap: Number(process.env.PAYCHI_AI_DAILY_CAP || 2000),
   aiHintsPerMinute: Number(process.env.PAYCHI_AI_HINTS_PER_MINUTE || 10),
   gatewayToken: process.env.PAYCHI_GATEWAY_TOKEN || null,
+  // Client portal: /my here, and / on PORTAL_HOST (my.paychi.com once the domain points at this server).
+  portal: process.env.PORTAL === 'off' ? undefined : {
+    host: process.env.PORTAL_HOST || null,
+    url: process.env.PORTAL_URL ? process.env.PORTAL_URL.replace(/\/*$/, '/') : null,
+    botToken: process.env.BOT_TOKEN || null,
+    widget: process.env.PORTAL_TELEGRAM_WIDGET === '1',
+    siteUrl: process.env.SITE_URL || '/',
+    google: process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET } : null,
+  },
 });
+// What customers do on the portal reaches operators (and the customer) on Telegram through the bot.
+forwardOrderEventsToBot(paychi.orders, paychi.outbox);
 
 const port = Number(process.env.WEB_PORT || 8080);
 const server = createServer(handler);

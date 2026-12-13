@@ -6,7 +6,14 @@ export type PaychiErrorCode =
   | 'rate_missing'
   | 'method_unavailable'
   | 'payment_window_expired'
-  | 'no_secret_key';
+  | 'no_secret_key'
+  /** Portal sign-in codes: not configured, asked again too soon / too often, wrong, or expired. */
+  | 'unavailable'
+  | 'too_soon'
+  | 'too_many'
+  | 'bad_code'
+  | 'code_expired'
+  | 'send_failed';
 
 export class PaychiError extends Error {
   constructor(readonly code: PaychiErrorCode, message?: string) {

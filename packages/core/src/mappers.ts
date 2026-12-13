@@ -6,7 +6,7 @@ const date = (v: unknown) => (v === null || v === undefined ? null : new Date(v 
 
 export const toUser = (r: Row): User => ({
   id: r.id, platform: r.platform, platformUserId: r.platform_user_id, displayName: r.display_name,
-  username: r.username, language: r.language, role: r.role, blocked: r.blocked, phone: r.phone ?? null,
+  username: r.username, language: r.language, role: r.role, blocked: r.blocked, phone: r.phone ?? null, email: r.email ?? null,
 });
 
 export const toCategory = (r: Row): Category => ({ id: r.id, nameEn: r.name_en, nameFa: r.name_fa, sort: r.sort });

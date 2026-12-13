@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { body, HttpError, int, limiter, str } from './http.ts';
+import { createPortalApi, type PortalOptions } from './portal.ts';
 import { extname, join, normalize, sep } from 'node:path';
 import { extractUrls, hostOf, isInvoiceLink, isTopUp, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
 
@@ -25,29 +27,18 @@ export interface WebOptions {
    * https behind a trusted proxy (TRUST_PROXY=1 and X-Forwarded-Proto: https) or from the same machine.
    */
   gatewayToken?: string | null;
+  /**
+   * Client portal: served at /my on every host, and at / on `portal.host` (e.g. my.paychi.com).
+   * Off when not given.
+   */
+  portal?: Omit<PortalOptions, 'botUsername' | 'trustProxy'> & { host?: string | null };
 }
 
-const MAX_BODY = 16 * 1024;
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webp': 'image/webp',
   '.woff2': 'font/woff2', '.woff': 'font/woff',
 };
-
-class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
-
-/** Small fixed-window counter per client and bucket. `allow` says yes/no, `limit` throws 429. */
-function limiter() {
-  const hits = new Map<string, { n: number; reset: number }>();
-  const allow = (key: string, max: number, windowMs = 60_000) => {
-    const now = Date.now();
-    const h = hits.get(key);
-    if (!h || h.reset < now) { if (hits.size > 10_000) hits.clear(); hits.set(key, { n: 1, reset: now + windowMs }); return true; }
-    return ++h.n <= max;
-  };
-  const limit = (key: string, max: number, windowMs = 60_000) => { if (!allow(key, max, windowMs)) throw new HttpError(429, 'rate_limited'); };
-  return Object.assign(limit, { allow });
-}
 
 /** Global AI budget per UTC day, shared by hints and follow-up questions. */
 function aiBudget(cap: number) {
@@ -63,22 +54,6 @@ function aiBudget(cap: number) {
   };
 }
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
-  let size = 0;
-  const chunks: Buffer[] = [];
-  for await (const c of req) {
-    size += (c as Buffer).length;
-    if (size > MAX_BODY) throw new HttpError(413, 'too_large');
-    chunks.push(c as Buffer);
-  }
-  try {
-    const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  } catch { throw new HttpError(400, 'bad_json'); }
-}
-
-const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-const int = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
 const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) =>
   Promise.race([p.catch(() => fallback), new Promise<T>(r => setTimeout(() => r(fallback), ms).unref())]);
 
@@ -214,6 +189,9 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     return items.map(p => ({ id: p.id, name: p.nameEn, nameFa: p.nameFa, host: p.merchantHosts[0] ?? null }));
   }
 
+  const portalApi = opts.portal ? createPortalApi(paychi, { ...opts.portal, url: opts.portal.url ?? null, botUsername: opts.botUsername, trustProxy: opts.trustProxy }) : null;
+  const portalHost = opts.portal?.host?.toLowerCase().replace(/:\d+$/, '') || null;
+
   async function serveStatic(path: string, res: ServerResponse) {
     const clean = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, '');
     if (clean.split(sep).includes('..')) throw new HttpError(404, 'not_found');
@@ -224,7 +202,11 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         if (!file.startsWith(dir)) continue;
         const data = await readFile(file).catch(() => null);
         if (!data) continue;
-        res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, {
+          'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff',
+          // The portal shows payment details: never inside someone else's frame, and no referrer leaves it.
+          ...(c === 'my.html' ? { 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } : {}),
+        });
         res.end(data);
         return;
       }
@@ -243,9 +225,15 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       const p = url.pathname;
       if (!p.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method');
+        if (portalApi) {
+          const host = String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
+          // The portal is one page: /my anywhere, and every page-like path on its own host.
+          if (p === '/my' || p === '/my/' || (portalHost && host === portalHost && !/\.[a-z0-9]{2,5}$/i.test(p) && !p.startsWith('/fonts/'))) return await serveStatic('/my.html', res);
+        }
         return await serveStatic(p, res);
       }
       limit(`api:${ip}`, 120);
+      if (portalApi && await portalApi(req, res, p, ip, json)) return;
       if (p === '/api/gateway/deposits' && req.method === 'POST') {
         // Bank SMS forwarded from the phone that holds Paychi's cards. Only stores the message;
         // the bot matches it to a payment and tells the customer.
@@ -303,7 +291,11 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
           itemAmountMinor: int(b.amountMinor), itemCurrency: str(b.currency, 4) || null, note: str(b.note, 1000) || null,
           lang: b.lang === 'en' ? 'en' : 'fa',
         });
-        return json(201, { token, telegramUrl: `https://t.me/${opts.botUsername}?start=web_${token}` });
+        return json(201, {
+          token, telegramUrl: `https://t.me/${opts.botUsername}?start=web_${token}`,
+          // Continue on the website instead: the portal signs the visitor in and turns the draft into their order.
+          ...(portalApi ? { portalUrl: `${opts.portal?.url ?? '/my/'}?request=${token}` } : {}),
+        });
       }
       const m = p.match(/^\/api\/requests\/([A-Za-z0-9_-]{16,40})$/);
       if (m && req.method === 'GET') return json(200, await paychi.web.status(m[1]!));
@@ -311,8 +303,9 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     } catch (err) {
       if (err instanceof HttpError) return json(err.status, { error: err.code });
       if (err instanceof PaychiError) {
-        const status = err.code === 'not_found' ? 404 : err.code === 'invalid_input' ? 400 : 409;
-        return json(status, { error: err.code });
+        const status = ({ not_found: 404, invalid_input: 400, forbidden: 403, bad_code: 400, too_soon: 429, too_many: 429, unavailable: 503, send_failed: 502 } as Record<string, number>)[err.code] ?? 409;
+        // too_soon carries the seconds to wait.
+        return json(status, { error: err.code, ...(err.code === 'too_soon' ? { retryIn: Number(err.message) || 60 } : {}) });
       }
       console.error('web request failed', req.method, url.pathname, err);
       return json(500, { error: 'server_error' });

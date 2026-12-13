@@ -1,7 +1,7 @@
 import type { OrderStatus } from './status.ts';
 
 /** 'demo' marks made-up customers from the demo data script. */
-export type Platform = 'telegram' | 'miniapp' | 'web' | 'demo';
+export type Platform = 'telegram' | 'miniapp' | 'web' | 'google' | 'demo';
 export type Role = 'customer' | 'operator' | 'admin';
 export type Lang = 'fa' | 'en';
 
@@ -15,6 +15,8 @@ export interface User {
   role: Role;
   blocked: boolean;
   phone: string | null;
+  /** Verified email (website accounts). */
+  email: string | null;
 }
 
 export interface Category { id: string; nameEn: string; nameFa: string; sort: number }

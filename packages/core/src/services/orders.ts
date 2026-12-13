@@ -344,8 +344,10 @@ export class OrderService {
     return order;
   }
 
-  async listForUser(userId: number, limit = 10, offset = 0): Promise<Order[]> {
-    const { rows } = await this.db.query('SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3', [userId, limit, offset]);
+  async listForUser(userId: number, limit = 10, offset = 0, statuses: readonly OrderStatus[] | null = null): Promise<Order[]> {
+    const { rows } = await this.db.query(
+      'SELECT * FROM orders WHERE user_id = $1 AND ($4::text[] IS NULL OR status = ANY($4)) ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3',
+      [userId, limit, offset, statuses]);
     return rows.map(toOrder);
   }
 

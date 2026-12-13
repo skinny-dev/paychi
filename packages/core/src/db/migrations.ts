@@ -257,6 +257,64 @@ CREATE TABLE ledger_entries (
 CREATE INDEX ledger_entries_account ON ledger_entries (account, currency);
 `,
   },
+  {
+    version: 7,
+    sql: `
+-- Client portal (my.<domain>). Customers sign in with a code sent to their phone or email, with Google,
+-- or with their Telegram account (the browser asks, the bot confirms). Either way the browser gets a session cookie.
+-- Only hashes of tokens are stored.
+CREATE TABLE portal_logins (
+  id          SERIAL PRIMARY KEY,
+  kind        TEXT NOT NULL,                   -- confirm (browser waits, bot approves) | link (bot-issued one-time link)
+  token_hash  TEXT NOT NULL UNIQUE,            -- in the t.me start link (confirm) or the portal URL (link)
+  poll_hash   TEXT,                            -- secret only the browser that asked knows (confirm)
+  code        TEXT,                            -- short code shown in both places, to compare
+  user_id     INT REFERENCES users(id),
+  status      TEXT NOT NULL DEFAULT 'pending', -- pending | approved | denied | used
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE portal_sessions (
+  id          SERIAL PRIMARY KEY,
+  token_hash  TEXT NOT NULL UNIQUE,
+  user_id     INT NOT NULL REFERENCES users(id),
+  user_agent  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX portal_sessions_user ON portal_sessions (user_id);
+
+-- Verified email (emailed code or Google), for website accounts.
+ALTER TABLE users ADD COLUMN email TEXT;
+CREATE INDEX users_email ON users (lower(email));
+
+-- One-time sign-in codes sent by SMS or email. Only a hash of the code is kept.
+CREATE TABLE portal_codes (
+  id          SERIAL PRIMARY KEY,
+  channel     TEXT NOT NULL,                   -- phone | email
+  address     TEXT NOT NULL,                   -- normalized: digits with country code, or lower-case email
+  code_hash   TEXT NOT NULL,
+  attempts    INT NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ NOT NULL,
+  used_at     TIMESTAMPTZ
+);
+CREATE INDEX portal_codes_address ON portal_codes (channel, address, created_at);
+
+-- Things the website did that the bot has to tell someone about on Telegram
+-- (the bot and the website are separate processes). The bot polls and marks them sent.
+CREATE TABLE outbox (
+  id         SERIAL PRIMARY KEY,
+  kind       TEXT NOT NULL,                    -- order_event | customer_message
+  payload    JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at    TIMESTAMPTZ
+);
+CREATE INDEX outbox_unsent ON outbox (id) WHERE sent_at IS NULL;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

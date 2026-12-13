@@ -15,7 +15,10 @@ export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []):
   if (featured.length % 3) kb.row();
   kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
-    .text(t(lang, 'btn_my_orders'), 'ord:list').row()
+    .text(t(lang, 'btn_my_orders'), 'ord:list');
+  // The web panel, once the portal has a public address.
+  if (process.env.PORTAL_URL) kb.text(t(lang, 'btn_portal'), 'm:portal');
+  kb.row()
     .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang').row()
     .url(t(lang, 'btn_support'), SUPPORT_URL);
   if (isStaff) kb.row().text('🛠 Admin', 'adm:home');
