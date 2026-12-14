@@ -7,6 +7,8 @@ export type PaychiErrorCode =
   | 'method_unavailable'
   | 'payment_window_expired'
   | 'no_secret_key'
+  /** Not enough in the Paychi Wallet. */
+  | 'insufficient_balance'
   /** Portal sign-in codes: not configured, asked again too soon / too often, wrong, or expired. */
   | 'unavailable'
   | 'too_soon'

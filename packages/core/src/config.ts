@@ -44,7 +44,7 @@ const gatewayCard = z.object({
 
 const paymentMethod = z.object({
   id: z.string().regex(/^[a-z0-9_]+$/),
-  type: z.enum(['card_to_card', 'online', 'crypto', 'app', 'manual']),
+  type: z.enum(['card_to_card', 'online', 'crypto', 'app', 'manual', 'wallet']),
   /** Shown to customers greyed out as "coming soon" while not enabled. */
   comingSoon: z.boolean().default(false),
   currency: z.string().transform(s => s.toUpperCase()),
@@ -118,6 +118,28 @@ export const configSchema = z.object({
     demo: z.boolean().default(false),
     /** Who gets demo payments: staff only (safe on the live bot), or every visitor (a pure demo site). */
     demoFor: z.enum(['staff', 'everyone']).default('staff'),
+  }).default({}),
+  /**
+   * Paychi Wallet: one balance shared by every Paychi product. Customers top it up through the
+   * Payment Gateway and pay orders (or anything else) from it; cash-out sends it to their own card.
+   * Amounts are in minor units of each currency (rials for IRR).
+   */
+  wallet: z.object({
+    enabled: z.boolean().default(true),
+    /** Wallet currencies, the first is the main one. IRR is shown as toman. */
+    currencies: z.array(z.string().transform(s => s.toUpperCase())).min(1).default(['IRR']),
+    label: localized.default({ en: 'Paychi Wallet', fa: 'کیف پول پی‌چی' }),
+    /** Round what an order costs from the wallet up to this many minor units (like card-to-card). */
+    roundTo: z.number().int().min(1).default(10000),
+    /** One top-up, in rials: 100,000 to 10,000,000 toman (the usual card-to-card cap). */
+    minTopUp: z.number().int().positive().default(1_000_000),
+    maxTopUp: z.number().int().positive().default(100_000_000),
+    /** Smallest cash-out, in rials (500,000 toman). */
+    minPayout: z.number().int().positive().default(5_000_000),
+    /** A rejected order that was already paid goes back to the customer's wallet automatically. */
+    refundOnReject: z.boolean().default(true),
+    /** Money that arrives for an order that was closed meanwhile goes to the customer's wallet. */
+    orphansToWallet: z.boolean().default(true),
   }).default({}),
   /** How long a user has to pay after choosing a method. */
   paymentWindowMinutes: z.number().int().positive().default(60),

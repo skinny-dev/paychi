@@ -3,7 +3,8 @@ export type PaymentStatus = 'pending' | 'verified' | 'expired' | 'cancelled';
 export interface Payment {
   id: number;
   ref: string;
-  purpose: 'order';
+  /** order: pays one order. wallet_topup: adds money to the customer's Paychi Wallet. */
+  purpose: 'order' | 'wallet_topup';
   orderId: number | null;
   userId: number | null;
   provider: string;

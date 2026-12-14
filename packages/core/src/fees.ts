@@ -47,9 +47,11 @@ export function computeFee(
 export interface MethodQuote {
   method: PaymentMethodConfig;
   available: boolean;
-  reason?: 'rate_missing' | 'below_min' | 'above_max' | 'no_card';
+  reason?: 'rate_missing' | 'below_min' | 'above_max' | 'no_card' | 'insufficient_balance';
   payAmountMinor?: number;
   rate?: number;
+  /** Wallet methods: what the customer has to spend in this currency. */
+  balanceMinor?: number;
 }
 
 /** Works out what the user would pay with each enabled payment method. */
@@ -63,7 +65,7 @@ export function quoteMethods(
 ): MethodQuote[] {
   const hasCard = config.gateway.cards.some(c => c.enabled) || config.gateway.offerWithoutCards || demo;
   // In demo mode the "coming soon" ways to pay work too.
-  return config.paymentMethods.filter(m => m.enabled || (demo && m.comingSoon)).map(method => {
+  return config.paymentMethods.filter(m => m.type !== 'wallet' && (m.enabled || (demo && m.comingSoon))).map(method => {
     const rate = method.currency === itemCurrency ? 1 : rates(itemCurrency, method.currency);
     if (rate === undefined) return { method, available: false, reason: 'rate_missing' };
     let pay = convertMinor(totalMinor, itemCurrency, method.currency, rate);
