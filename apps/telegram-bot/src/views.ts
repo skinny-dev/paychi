@@ -92,3 +92,20 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, 
     .replace('{bank}', open?.card?.bank[lang] ?? '-');
   return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + (demo ? '\n\n' + t(lang, 'pay_demo_note') : '');
 }
+
+/**
+ * The payment step: one button per way to pay, with the toman amount, so a priced order goes
+ * straight to payment. Null when nothing can take the payment yet.
+ */
+export async function payMethodsKeyboard(paychi: Paychi, o: Order, lang: Lang): Promise<InlineKeyboard | null> {
+  const options = (await paychi.orders.paymentOptions(o.ref, o.userId)).filter(x => x.available);
+  if (!options.length) return null;
+  const kb = new InlineKeyboard();
+  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
+  for (const m of paychi.config.paymentMethods) {
+    const x = options.find(y => y.method.id === m.id);
+    if (x) kb.text(`${m.label[lang]} · ${formatMoney(x.payAmountMinor!, m.currency, lang)}`, `ord:pm:${o.ref}:${m.id}`).row();
+    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[lang]} · ${t(lang, 'pay_soon')}`, 'ord:soon').row();
+  }
+  return kb;
+}

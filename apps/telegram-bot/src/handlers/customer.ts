@@ -1,9 +1,9 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
 import { extractUrls, formatMoney, hostOf, isTopUp, planScore, planWordsIn, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
-import type { PlanOffer } from '@paychi/core';
+import type { Order, PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
-import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
+import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, payMethodsKeyboard, paymentInstructions } from '../views.ts';
 import { errorKey, fileFromMessage, show } from '../util.ts';
 import { alertOperators, operatorTargets } from '../notify.ts';
 
@@ -301,7 +301,9 @@ async function showSummary(ctx: BotContext) {
     }
   }
   lines.push(t(ctx.lang, 'sum_login', { value: t(ctx.lang, d.credentials ? 'yes' : 'no') }));
-  const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_submit'), 'req:submit').row()
+  // A confirmed plan price is quoted on the spot, so the next screen is the payment.
+  const instant = !!d.planName && !!d.plans?.some(p => p.verified && p.name === d.planName && p.amountMinor === d.amountMinor);
+  const kb = new InlineKeyboard().text(t(ctx.lang, instant ? 'btn_submit_pay' : 'btn_submit'), 'req:submit').row()
     .text(t(ctx.lang, 'btn_restart'), d.productId ? `cat:p:${d.productId}` : 'req:new').text(t(ctx.lang, 'btn_cancel'), 'm:home');
   await show(ctx, t(ctx.lang, 'req_summary', { summary: lines.join('\n') }), kb);
 }
@@ -322,7 +324,7 @@ customer.callbackQuery('req:submit', async ctx => {
       });
   for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
   if (order.status === 'quoted') {
-    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
+    await showPayStep(ctx, order, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang));
   } else {
     await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
       new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
@@ -417,11 +419,22 @@ async function listOrders(ctx: BotContext) {
   await show(ctx, t(ctx.lang, 'orders_title'), kb);
 }
 
+/** A priced order with the payment methods right under the price, plus the usual order buttons. */
+async function showPayStep(ctx: BotContext, o: Order, text: string) {
+  const kb = await payMethodsKeyboard(ctx.paychi, o, ctx.lang);
+  if (!kb) return show(ctx, text + '\n\n' + t(ctx.lang, 'pay_none'), orderKeyboard(o, ctx.lang));
+  const rest = orderKeyboard(o, ctx.lang).inline_keyboard.filter(row => !row.some(b => 'callback_data' in b && b.callback_data === `ord:pay:${o.ref}`));
+  for (const row of rest) kb.row(...row);
+  await show(ctx, text + '\n\n' + t(ctx.lang, 'pay_choose', { ref: o.ref }), kb);
+}
+
 async function viewOrder(ctx: BotContext, ref: string) {
   try {
     const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
     let text = orderText(ctx.paychi, o, ctx.lang);
     if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff));
+    // Priced and not paid yet: the ways to pay come right after the price.
+    if (o.status === 'quoted') return showPayStep(ctx, o, text);
     await show(ctx, text, orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
   } catch (err) {
     if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
@@ -435,15 +448,9 @@ customer.callbackQuery(/^ord:v:(PC-\w+)$/, async ctx => { await ctx.answerCallba
 customer.callbackQuery(/^ord:pay:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const ref = ctx.match[1]!;
-  const options = (await ctx.paychi.orders.paymentOptions(ref, ctx.user.id)).filter(o => o.available);
-  if (!options.length) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
-  const kb = new InlineKeyboard();
-  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
-  for (const m of ctx.paychi.config.paymentMethods) {
-    const o = options.find(x => x.method.id === m.id);
-    if (o) kb.text(`${m.label[ctx.lang]} · ${formatMoney(o.payAmountMinor!, m.currency, ctx.lang)}`, `ord:pm:${ref}:${m.id}`).row();
-    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[ctx.lang]} · ${t(ctx.lang, 'pay_soon')}`, 'ord:soon').row();
-  }
+  const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
+  const kb = await payMethodsKeyboard(ctx.paychi, o, ctx.lang);
+  if (!kb) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
   kb.text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`);
   await show(ctx, t(ctx.lang, 'pay_choose', { ref }), kb);
 });
