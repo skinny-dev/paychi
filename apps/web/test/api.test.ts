@@ -52,6 +52,12 @@ describe('web api', () => {
     expect((await post('/api/understand', { text: '' })).status).toBe(400);
   });
 
+  it('gives rial rates and the fee share for toman prices', async () => {
+    const r = await (await fetch(base + '/api/rates')).json();
+    expect(r.irr.USD).toBe(1_000_000);
+    expect(r.feePercent).toBe(14);
+  });
+
   it('prices with the engine fee and payment methods', async () => {
     const r = await (await post('/api/preview', { amountMinor: 10000, currency: 'USD' })).json();
     expect(r).toMatchObject({ itemAmountMinor: 10000, feeMinor: 1400, totalMinor: 11400 });
