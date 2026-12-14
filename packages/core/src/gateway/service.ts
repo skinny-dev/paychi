@@ -8,6 +8,7 @@ import type { OrderService } from '../services/orders.ts';
 import type { UserService } from '../services/users.ts';
 import { parseBankSms } from './sms.ts';
 import { toBankTxn, toPayment, type BankTransaction, type Payment } from './types.ts';
+import { bookLedger, type LedgerLine, type LedgerMeta } from './ledger.ts';
 
 export interface DepositInput {
   source: BankTransaction['source'];
@@ -20,13 +21,27 @@ export interface DepositInput {
 
 export type DepositOutcome =
   | { kind: 'matched'; txn: BankTransaction; payment: Payment; order: Order | null }
-  /** Money arrived for a payment whose order can't take it any more (cancelled, rejected, already paid): refund or reuse. */
-  | { kind: 'orphaned'; txn: BankTransaction; payment: Payment; order: Order | null }
+  /**
+   * Money arrived for a payment whose order can't take it any more (cancelled, rejected, already paid).
+   * With wallet.orphansToWallet it was put in the customer's wallet (walletRef); otherwise refund or reuse it.
+   */
+  | { kind: 'orphaned'; txn: BankTransaction; payment: Payment; order: Order | null; walletRef?: string | null }
   | { kind: 'unmatched'; txn: BankTransaction; reason: 'no_payment' | 'ambiguous' | 'unreadable' };
 
 export interface Balance { account: string; currency: string; amountMinor: number }
 
-const newPaymentRef = () => newOrderRef().replace(/^PC-/, 'PY-');
+/** What the gateway needs from the Paychi Wallet (wired by createPaychi). */
+export interface WalletHook {
+  /** Adds money to a wallet inside the caller's transaction. Returns the wallet entry ref, or null if already done. */
+  creditInTx(q: Queryable, input: {
+    userId: number; currency: string; amountMinor: number; demoMinor?: number; kind: 'topup' | 'refund';
+    idemKey: string; paymentId?: number | null; orderId?: number | null; note?: string | null; actor?: string | null;
+    /** Ledger account the real money sits in now (card:mellat1, customers, ...). */
+    from: string;
+  }): Promise<string | null>;
+}
+
+export const newPaymentRef = () => newOrderRef().replace(/^PC-/, 'PY-');
 
 /** Used only in demo mode when no real card is configured. */
 export const DEMO_CARD: GatewayCard = {
@@ -44,6 +59,8 @@ export const DEMO_CARD: GatewayCard = {
  * a double-entry ledger.
  */
 export class GatewayService {
+  private wallet: WalletHook | null = null;
+
   constructor(
     private db: Db,
     private config: PaychiConfig,
@@ -53,11 +70,17 @@ export class GatewayService {
     orders.setPaymentAllocator((order, method, amount, deadline) => this.allocateForOrder(order, method, amount, deadline));
     orders.onEvent(async e => {
       if (e.to === 'paid' && e.actor.type === 'operator') await this.settleByOperator(e.order.id, e.actor.userId!);
+      // Paid some other way (wallet, another card payment): a card amount still reserved for it is free again.
+      if (e.to === 'paid') await this.cancelOpen(e.order.id);
       else if (['cancelled', 'rejected', 'quoted'].includes(e.to)) await this.cancelOpen(e.order.id);
       else if (e.to === 'awaiting_payment' && e.from === 'payment_submitted' && e.order.payDeadline) {
         await this.db.query(`UPDATE payments SET expires_at = $2 WHERE order_id = $1 AND status = 'pending'`, [e.order.id, e.order.payDeadline]);
       }
     });
+  }
+
+  attachWallet(wallet: WalletHook): void {
+    this.wallet = wallet;
   }
 
   get cards(): GatewayCard[] {
@@ -92,10 +115,24 @@ export class GatewayService {
    */
   async allocateForOrder(order: Order, method: PaymentMethodConfig, baseAmountMinor: number, deadline: Date): Promise<{ amountMinor: number; release: () => Promise<void> } | null> {
     if (method.type !== 'card_to_card' || method.currency !== 'IRR') return null;
-    const cards = this.cards.filter(c => c.enabled);
-    if (!cards.length) return null;
-    await this.expireStale();
+    if (!this.cards.some(c => c.enabled)) return null;
     await this.cancelOpen(order.id);
+    const payment = await this.reserveOnCard({ purpose: 'order', orderId: order.id, userId: order.userId, methodId: method.id, baseAmountMinor, deadline });
+    return {
+      amountMinor: payment.amountMinor,
+      release: async () => { await this.db.query(`UPDATE payments SET status = 'cancelled' WHERE id = $1 AND status = 'pending'`, [payment.id]); },
+    };
+  }
+
+  /**
+   * Opens a card-to-card payment with a unique amount on one of Paychi's cards, for an order
+   * or a wallet top-up. Throws method_unavailable when no card has room.
+   */
+  async reserveOnCard(input: { purpose: Payment['purpose']; orderId: number | null; userId: number; methodId: string; baseAmountMinor: number; deadline: Date }): Promise<Payment> {
+    const { baseAmountMinor } = input;
+    const cards = this.cards.filter(c => c.enabled);
+    if (!cards.length) throw new PaychiError('method_unavailable', 'no card configured');
+    await this.expireStale();
 
     const today = await this.receivedToday();
     const usable = cards
@@ -117,14 +154,10 @@ export class GatewayService {
         try {
           const { rows: [row] } = await this.db.query(
             `INSERT INTO payments (ref, purpose, order_id, user_id, provider, method_id, status, base_amount_minor, amount_minor, currency, card_id, expires_at)
-             VALUES ($1, 'order', $2, $3, 'card_to_card', $4, 'pending', $5, $6, 'IRR', $7, $8) RETURNING *`,
-            [newPaymentRef(), order.id, order.userId, method.id, baseAmountMinor, amountMinor, card.id, deadline],
+             VALUES ($1, $2, $3, $4, 'card_to_card', $5, 'pending', $6, $7, 'IRR', $8, $9) RETURNING *`,
+            [newPaymentRef(), input.purpose, input.orderId, input.userId, input.methodId, baseAmountMinor, amountMinor, card.id, input.deadline],
           );
-          const payment = toPayment(row!);
-          return {
-            amountMinor,
-            release: async () => { await this.db.query(`UPDATE payments SET status = 'cancelled' WHERE id = $1 AND status = 'pending'`, [payment.id]); },
-          };
+          return toPayment(row!);
         } catch (err: any) {
           if (err?.code !== '23505') throw err; // someone took the slot at the same moment: try another
         }
@@ -298,8 +331,10 @@ export class GatewayService {
     return toBankTxn(rows[0]!);
   }
 
-  /** Marks the payment verified, books the money, then marks the order paid. */
+  /** Marks the payment verified, books the money, then marks the order paid (or fills the wallet). */
   private async settle(payment: Payment, txn: BankTransaction, verifiedBy: string, note?: string): Promise<DepositOutcome> {
+    const topUp = payment.purpose === 'wallet_topup';
+    if (topUp && !this.wallet) throw new Error('wallet top-up settled with no wallet attached');
     const settled = await this.db.transaction(async tx => {
       const { rows } = await tx.query(
         `UPDATE payments SET status = 'verified', verified_at = now(), verified_by = $2 WHERE id = $1 AND status = 'pending' RETURNING *`,
@@ -308,18 +343,36 @@ export class GatewayService {
       if (!rows[0]) throw new PaychiError('invalid_transition', 'payment changed concurrently');
       const amount = txn.amountMinor;
       const account = `card:${txn.cardId ?? payment.cardId ?? 'unknown'}`;
-      await this.book(tx, `pay:${payment.ref}`, [
-        { account, amountMinor: amount, currency: payment.currency },
-        { account: 'customers', amountMinor: -amount, currency: payment.currency },
-      ], { paymentId: payment.id, actor: verifiedBy, note: note ?? null });
+      if (topUp) {
+        // The customer gets exactly what arrived (the unique amount included).
+        await this.wallet!.creditInTx(tx, {
+          userId: payment.userId!, currency: payment.currency, amountMinor: amount, kind: 'topup', idemKey: `topup:${payment.id}`,
+          paymentId: payment.id, note: note ?? null, actor: verifiedBy, from: account,
+        });
+      } else {
+        await this.book(tx, `pay:${payment.ref}`, [
+          { account, amountMinor: amount, currency: payment.currency },
+          { account: 'customers', amountMinor: -amount, currency: payment.currency },
+        ], { paymentId: payment.id, actor: verifiedBy, note: note ?? null });
+      }
       const t = await this.setTxn(txn.id, 'matched', payment.id, note ?? null, tx);
       return { payment: toPayment(rows[0]), txn: t };
     });
-    const order = payment.orderId ? await this.orders.confirmPaidByGateway(payment.orderId, `${settled.payment.ref} ${verifiedBy}`) : null;
-    const fresh = payment.orderId ? await this.orders.getById(payment.orderId) : null;
-    return order || !payment.orderId
-      ? { kind: 'matched', txn: settled.txn, payment: settled.payment, order: fresh }
-      : { kind: 'orphaned', txn: settled.txn, payment: settled.payment, order: fresh };
+    if (topUp || !payment.orderId) return { kind: 'matched', txn: settled.txn, payment: settled.payment, order: null };
+    const order = await this.orders.confirmPaidByGateway(payment.orderId, `${settled.payment.ref} ${verifiedBy}`);
+    const fresh = await this.orders.getById(payment.orderId);
+    if (order) return { kind: 'matched', txn: settled.txn, payment: settled.payment, order: fresh };
+    // The order can't take the money any more: keep it for the customer in their wallet.
+    let walletRef: string | null = null;
+    if (this.wallet && this.config.wallet.enabled && this.config.wallet.orphansToWallet && payment.userId
+      && this.config.wallet.currencies.includes(payment.currency)) {
+      walletRef = await this.db.transaction(tx => this.wallet!.creditInTx(tx, {
+        userId: payment.userId!, currency: payment.currency, amountMinor: settled.txn.amountMinor, kind: 'refund',
+        idemKey: `orphan:${payment.id}`, paymentId: payment.id, orderId: payment.orderId,
+        note: `paid after ${fresh.ref} was ${fresh.status}`, actor: verifiedBy, from: 'customers',
+      }));
+    }
+    return { kind: 'orphaned', txn: settled.txn, payment: settled.payment, order: fresh, walletRef };
   }
 
   /** An operator confirmed the receipt by hand: close the open payment and book the rial. */
@@ -367,21 +420,8 @@ export class GatewayService {
 
   // ---------- treasury ----------
 
-  private async book(
-    q: Queryable,
-    groupId: string,
-    lines: { account: string; amountMinor: number; currency: string }[],
-    meta: { paymentId?: number | null; actor?: string | null; note?: string | null; txHash?: string | null } = {},
-  ): Promise<void> {
-    const sums = new Map<string, number>();
-    for (const l of lines) sums.set(l.currency, (sums.get(l.currency) ?? 0) + l.amountMinor);
-    if ([...sums.values()].some(v => v !== 0)) throw new Error(`ledger group ${groupId} does not balance`);
-    for (const l of lines) {
-      await q.query(
-        'INSERT INTO ledger_entries (group_id, account, amount_minor, currency, payment_id, tx_hash, note, actor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [groupId, l.account, l.amountMinor, l.currency, meta.paymentId ?? null, meta.txHash ?? null, meta.note ?? null, meta.actor ?? null],
-      );
-    }
+  private book(q: Queryable, groupId: string, lines: LedgerLine[], meta: LedgerMeta = {}): Promise<void> {
+    return bookLedger(q, groupId, lines, meta);
   }
 
   /** Rial left a card and became USDT at the exchange. */
@@ -412,7 +452,9 @@ export class GatewayService {
   /** Every account's balance. `customers` is negative: what customers have paid in. */
   async balances(): Promise<Balance[]> {
     const { rows } = await this.db.query<{ account: string; currency: string; total: number }>(
-      'SELECT account, currency, sum(amount_minor)::bigint AS total FROM ledger_entries GROUP BY account, currency HAVING sum(amount_minor) <> 0 ORDER BY account, currency',
+      // Customers' wallets are summed into one line: "wallets" (negative = what Paychi owes them).
+      `SELECT CASE WHEN account LIKE 'wallet:%' THEN 'wallets' ELSE account END AS account, currency, sum(amount_minor)::bigint AS total
+       FROM ledger_entries GROUP BY 1, currency HAVING sum(amount_minor) <> 0 ORDER BY 1, currency`,
     );
     return rows.map(r => ({ account: r.account, currency: r.currency, amountMinor: Number(r.total) }));
   }

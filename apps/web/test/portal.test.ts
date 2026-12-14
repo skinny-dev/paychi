@@ -195,3 +195,58 @@ describe('client portal', () => {
     expect((await g.json('/api/my/me')).me).toMatchObject({ name: 'Gee', email: 'g@example.com' });
   });
 });
+
+describe('Paychi Wallet in the portal', () => {
+  it('tops up by card-to-card, pays an order from the wallet and asks for a cash-out', async () => {
+    const b = browser();
+    await quiet(async () => expect((await b.go('/api/my/login/code', { channel: 'phone', address: '09121112222' })).status).toBe(201));
+    const me = await b.json('/api/my/login/verify', { channel: 'phone', address: '09121112222', code: sms.sent.at(-1)!.code });
+    const userId = (await paychi.portal.userForSession(b.jar.get('paychi_session')!))!.id;
+    let w = await b.json('/api/my/wallet');
+    expect(w).toMatchObject({ enabled: true, balances: [{ currency: 'IRR', balanceMinor: 0 }], topUp: null });
+    expect(w.methods.find((m: any) => m.id === 'card_irr')).toMatchObject({ available: true, demoOnly: false });
+    expect((await b.go('/api/my/wallet/topup', { amountMinor: 100, method: 'card_irr' })).status).toBe(400);
+
+    w = await b.json('/api/my/wallet/topup', { amountMinor: 20_000_000, method: 'card_irr' });
+    expect(w.topUp).toMatchObject({ status: 'pending', card: { number: '6104337711112222' } });
+    expect((await b.go(`/api/my/wallet/topup/${w.topUp.ref}/demo-pay`, {})).status).toBe(403);
+    await paychi.gateway.recordDeposit({ source: 'operator', amountMinor: w.topUp.amountMinor, cardId: 'mellat1' });
+    await paychi.gateway.processNew();
+    const paidIn = w.topUp.amountMinor;
+    w = await b.json('/api/my/wallet');
+    expect(w.topUp).toBeNull();
+    expect(w.balances[0].balanceMinor).toBe(paidIn);
+    expect(w.txns[0]).toMatchObject({ kind: 'topup', amountMinor: paidIn });
+
+    const o = await paychi.orders.createCustom(userId, { details: 'https://example.com/a' });
+    await paychi.orders.setQuote(o.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+    const d = await b.json(`/api/my/orders/${o.ref}`);
+    expect(d.wallet).toMatchObject({ id: 'wallet', enough: true, amountMinor: 10_000_000 });
+    const paid = await b.json(`/api/my/orders/${o.ref}/pay`, { method: 'wallet' });
+    expect(paid.order).toMatchObject({ status: 'paid', pay: { method: { id: 'wallet' } } });
+
+    const r = await b.go('/api/my/wallet/payout', { amountMinor: 5_000_000, destination: '6037 9911 2233 4455', holder: 'Ali' });
+    expect(r.status).toBe(201);
+    w = await r.json();
+    expect(w.payouts[0]).toMatchObject({ status: 'pending', destination: '6037 •••• 4455' });
+    expect(w.balances[0]).toMatchObject({ balanceMinor: paidIn - 15_000_000, heldMinor: 5_000_000 });
+    w = await b.json(`/api/my/wallet/payout/${w.payouts[0].ref}/cancel`, {});
+    expect(w.balances[0]).toMatchObject({ balanceMinor: paidIn - 10_000_000, heldMinor: 0 });
+    expect(me).toBeTruthy();
+  });
+
+  it('never lets a request link spend the wallet', async () => {
+    const b = browser();
+    await quiet(async () => expect((await b.go('/api/my/login/code', { channel: 'phone', address: '09123334444' })).status).toBe(201));
+    await b.json('/api/my/login/verify', { channel: 'phone', address: '09123334444', code: sms.sent.at(-1)!.code });
+    const userId = (await paychi.portal.userForSession(b.jar.get('paychi_session')!))!.id;
+    const { token } = await (await fetch(base + '/api/requests', { method: 'POST', body: JSON.stringify({ text: 'Claude Pro', link: 'https://claude.ai', amountMinor: 2000, currency: 'USD' }) })).json();
+    const { ref } = await b.json('/api/my/requests/claim', { token });
+    await paychi.orders.setQuote(ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+    await paychi.wallet.refund(userId, { amountMinor: 50_000_000, product: 'paychi', idemKey: 'test-credit', actor: 'test' });
+    const pay = await fetch(base + `/api/requests/${token}/pay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ method: 'wallet' }) });
+    expect(pay.status).toBe(401);
+    expect((await paychi.orders.get(ref)).status).toBe('quoted');
+    expect((await paychi.wallet.balance(userId)).balanceMinor).toBe(50_000_000);
+  });
+});

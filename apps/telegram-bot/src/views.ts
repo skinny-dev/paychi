@@ -1,5 +1,5 @@
 import { InlineKeyboard } from 'grammy';
-import { formatMoney, formatRial, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
+import { findPaymentMethod, formatMoney, formatRial, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
@@ -15,10 +15,10 @@ export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []):
   if (featured.length % 3) kb.row();
   kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
-    .text(t(lang, 'btn_my_orders'), 'ord:list');
+    .text(t(lang, 'btn_my_orders'), 'ord:list').text(t(lang, 'btn_wallet'), 'm:wallet').row();
   // The web panel, once the portal has a public address.
-  if (process.env.PORTAL_URL) kb.text(t(lang, 'btn_portal'), 'm:portal');
-  kb.row()
+  if (process.env.PORTAL_URL) kb.text(t(lang, 'btn_portal'), 'm:portal').row();
+  kb
     .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang').row()
     .url(t(lang, 'btn_support'), SUPPORT_URL);
   if (isStaff) kb.row().text('🛠 Admin', 'adm:home');
@@ -30,7 +30,7 @@ export const languageKeyboard = () => new InlineKeyboard().text('فارسی 🇮
 export const homeButton = (lang: Lang) => new InlineKeyboard().text(t(lang, 'btn_home'), 'm:home').url(t(lang, 'btn_support'), SUPPORT_URL);
 
 export function methodLabel(paychi: Paychi, methodId: string | null, lang: Lang): string {
-  const m = paychi.config.paymentMethods.find(pm => pm.id === methodId);
+  const m = findPaymentMethod(paychi.config, methodId);
   return m ? m.label[lang] : methodId ?? '';
 }
 
@@ -98,9 +98,14 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, 
  * straight to payment. Null when nothing can take the payment yet.
  */
 export async function payMethodsKeyboard(paychi: Paychi, o: Order, lang: Lang): Promise<InlineKeyboard | null> {
-  const options = (await paychi.orders.paymentOptions(o.ref, o.userId)).filter(x => x.available);
-  if (!options.length) return null;
+  const all = await paychi.orders.paymentOptions(o.ref, o.userId);
+  const options = all.filter(x => x.available);
+  // Paychi Wallet first: pay at once when the balance covers it, otherwise top up what's missing.
+  const w = all.find(x => x.method.type === 'wallet' && x.payAmountMinor !== undefined);
+  if (!options.length && !w) return null;
   const kb = new InlineKeyboard();
+  if (w?.available) kb.text(`${w.method.label[lang]} · ${formatMoney(w.payAmountMinor!, w.method.currency, lang)}`, `ord:pm:${o.ref}:${w.method.id}`).row();
+  else if (w) kb.text(t(lang, 'wallet_short', { amount: formatMoney(w.payAmountMinor! - (w.balanceMinor ?? 0), w.method.currency, lang) }), `wl:for:${o.ref}`).row();
   // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
   for (const m of paychi.config.paymentMethods) {
     const x = options.find(y => y.method.id === m.id);

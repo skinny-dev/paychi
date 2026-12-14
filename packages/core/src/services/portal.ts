@@ -280,7 +280,9 @@ export class PortalService {
 /** Website-to-bot hand-off: things the bot has to say on Telegram because a customer acted on the portal. */
 export type OutboxItem =
   | { id: number; kind: 'order_event'; payload: { orderId: number; from: string | null; to: string; actorType: 'user' | 'operator' | 'system'; userId?: number; note?: string | null } }
-  | { id: number; kind: 'customer_message'; payload: { orderId: number; userId: number; text: string } };
+  | { id: number; kind: 'customer_message'; payload: { orderId: number; userId: number; text: string } }
+  /** A cash-out asked for or cancelled on the website: operators hear about it on Telegram. */
+  | { id: number; kind: 'wallet_payout'; payload: { payoutId: number; userId: number; event: 'requested' | 'cancelled' } };
 
 export class OutboxService {
   constructor(private db: Db) {}

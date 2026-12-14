@@ -159,6 +159,24 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
 .namebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.namebox input{flex:1;min-width:180px;padding:9px 12px;font-size:16px}
 .cred{margin-top:12px}.cred summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:14px}
 .cred textarea{font-size:15px;resize:vertical}
+/* wallet */
+.wchip{text-decoration:none;white-space:nowrap}.wchip b{font-weight:800}@media(max-width:560px){.wchip b{display:none}}
+.wstrip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:14px 18px;text-decoration:none;color:var(--ink)}
+.wstrip .ico{width:40px;height:40px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
+.wstrip .bal{font-size:20px;font-weight:900}
+.whero .big{font-size:clamp(30px,6vw,42px)}
+.prods{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.prods span{font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 10px;background:rgba(255,255,255,.1);color:#fff;font-family:var(--font-en,system-ui)}
+.prods span i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:6px;vertical-align:1px}
+.amts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.amts button{border:1.5px solid var(--line);background:var(--panel);border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px}
+.amts button.on,.amts button:hover{border-color:var(--accent);color:var(--accent)}
+.wtx{list-style:none;margin:0;padding:0}
+.wtx li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.wtx li:last-child{border-bottom:0}
+.wtx .in{color:var(--ok);font-weight:800}.wtx .out{font-weight:800}
+.wtx small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+.method.wallet{border-color:color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 6%,var(--panel))}
 </style>
 </head>
 <body>
@@ -169,6 +187,7 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
       <span class="tag" data-t="panel"></span>
     </a>
     <span class="sp"></span>
+    <a class="iconbtn wchip hide" id="wchip" href="#/wallet" aria-label="Wallet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3" fill="currentColor"/></svg><b id="wbal"></b></a>
     <button class="iconbtn" id="cur" type="button"></button>
     <button class="iconbtn" id="lang" type="button" aria-label="Language"></button>
     <button class="iconbtn" id="theme" type="button" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
@@ -233,6 +252,18 @@ const T = {
     cred_title: "اطلاعات ورود حساب", cred_ph: "مثلاً ایمیل و رمز عبور حساب سرویس", cred_send: "ارسال امن", cred_replace: "جایگزینی اطلاعات ورود", cred_ok: "اطلاعات ورود امن ذخیره شد.",
     cred_help: "فقط اگر انجام سفارش واقعاً به آن نیاز دارد. رمزنگاری می‌شود، فقط اپراتورهای ما آن را می‌بینند، دوباره نمایش داده نمی‌شود و بعد از بسته شدن سفارش پاک می‌شود.",
     unavailable: "این روش پرداخت الان در دسترس نیست.", not_allowed: "این کار در وضعیت فعلی سفارش ممکن نیست.",
+    w_title: "کیف پول پی‌چی", w_sub: "یک بار شارژ کنید و در همه سرویس‌های پی‌چی پرداخت کنید: سایت، ربات تلگرام و اپلیکیشن.", w_balance: "موجودی", w_open: "کیف پول",
+    w_demo: "از این مبلغ {a} پول آزمایشی است: فقط برای سفارش آزمایشی، قابل برداشت نیست.", w_held: "در انتظار واریز به حساب شما: {a}",
+    w_top: "شارژ کیف پول", w_amount: "مبلغ (تومان)", w_amount_ph: "مثلاً ۱٬۰۰۰٬۰۰۰", w_limits: "از {min} تا {max}", w_choose: "روش پرداخت",
+    w_top_title: "شارژ {ref}", w_top_exact: "<b>دقیقاً همین مبلغ</b> را واریز کنید. با رسیدن آن، کیف پول خودکار شارژ می‌شود.", w_top_demo: "این روش پرداخت در حالت آزمایشی است: «پرداخت آزمایشی» پول آزمایشی اضافه می‌کند. پول واقعی جابه‌جا نمی‌شود.",
+    w_top_cancel: "لغو این شارژ", w_top_done: "کیف پول شارژ شد.", w_waiting: "منتظر رسیدن واریز…",
+    w_out: "برداشت (نقد کردن)", w_out_sub: "موجودی را به کارت یا شبای خودتان واریز می‌کنیم، معمولاً همان روز کاری. قابل برداشت: {a}", w_out_none: "فعلاً مبلغی برای برداشت ندارید (حداقل {min}؛ پول آزمایشی قابل برداشت نیست).",
+    w_dest: "شماره کارت یا شبا", w_dest_ph: "6037… یا IR…", w_holder: "نام صاحب حساب", w_out_btn: "درخواست برداشت", w_out_ok: "درخواست برداشت ثبت شد.",
+    w_payouts: "برداشت‌ها", po: { pending: "در انتظار واریز", sent: "واریز شد", rejected: "انجام نشد", cancelled: "لغو شد" }, w_po_cancel: "لغو", w_po_cancelled: "برداشت لغو شد و مبلغ به کیف پول برگشت.",
+    w_hist: "تراکنش‌ها", w_hist_empty: "هنوز تراکنشی ندارید.",
+    wk: { topup: "شارژ", spend: "پرداخت", refund: "بازگشت وجه", payout: "برداشت", payout_return: "برگشت برداشت", demo_reset: "حذف پول آزمایشی" },
+    w_pay: "پرداخت از کیف پول", w_pay_bal: "موجودی: {a}", w_pay_short: "موجودی {a} است؛ {b} کم دارید", w_topup_for: "شارژ {a}", w_back_order: "بازگشت به سفارش {ref}", w_paid: "از کیف پول پرداخت شد.",
+    w_shared: "مشترک در همه محصولات پی‌چی", insufficient_balance: "موجودی کیف پول کافی نیست.", demo_off: "پرداخت آزمایشی خاموش است.",
   },
   en: {
     panel: "Client panel", foot: "Paychi · we pay foreign services for you. Availability depends on your location and the service.",
@@ -276,6 +307,18 @@ const T = {
     cred_title: "Account login details", cred_ph: "e.g. the service account's email and password", cred_send: "Send securely", cred_replace: "Replace login details", cred_ok: "Login details saved securely.",
     cred_help: "Only if the order really needs it. It's encrypted, only our operators can read it, it's never shown again, and it's deleted when the order closes.",
     unavailable: "This payment method isn't available right now.", not_allowed: "That's not possible in the order's current state.",
+    w_title: "Paychi Wallet", w_sub: "Top up once and pay across every Paychi service: the website, the Telegram bot and the app.", w_balance: "Balance", w_open: "Wallet",
+    w_demo: "{a} of this is test money: test orders only, it can't be cashed out.", w_held: "Waiting to be paid out to you: {a}",
+    w_top: "Top up", w_amount: "Amount (toman)", w_amount_ph: "e.g. 1,000,000", w_limits: "{min} to {max}", w_choose: "How to pay",
+    w_top_title: "Top-up {ref}", w_top_exact: "Transfer <b>exactly this amount</b>. Your wallet fills automatically when it arrives.", w_top_demo: "This way to pay is in test mode: “Demo payment” adds test money. No real money moves.",
+    w_top_cancel: "Cancel this top-up", w_top_done: "Wallet topped up.", w_waiting: "Waiting for your transfer…",
+    w_out: "Cash out", w_out_sub: "We send your balance to your own card or IBAN, usually the same working day. Available: {a}", w_out_none: "Nothing to cash out yet (at least {min}; test money can't be cashed out).",
+    w_dest: "Card number or IBAN (sheba)", w_dest_ph: "6037… or IR…", w_holder: "Account holder's name", w_out_btn: "Request cash-out", w_out_ok: "Cash-out requested.",
+    w_payouts: "Cash-outs", po: { pending: "Waiting to be sent", sent: "Sent", rejected: "Not sent", cancelled: "Cancelled" }, w_po_cancel: "Cancel", w_po_cancelled: "Cash-out cancelled; the money is back in your wallet.",
+    w_hist: "Activity", w_hist_empty: "No activity yet.",
+    wk: { topup: "Top-up", spend: "Paid", refund: "Refund", payout: "Cash-out", payout_return: "Cash-out returned", demo_reset: "Test money removed" },
+    w_pay: "Pay from wallet", w_pay_bal: "Balance: {a}", w_pay_short: "Balance {a}; {b} short", w_topup_for: "Top up {a}", w_back_order: "Back to order {ref}", w_paid: "Paid from your wallet.",
+    w_shared: "Shared by every Paychi product", insufficient_balance: "Your wallet balance isn't enough.", demo_off: "Demo payments are off.",
   },
 };
 const EXP = { USD: 2, EUR: 2, GBP: 2, TRY: 2, AED: 2, RUB: 2, CNY: 2, USDT: 2, USDC: 2, IRR: 0, IRT: 0, JPY: 0 };
@@ -336,7 +379,7 @@ async function api(path, data) {
 }
 function errText(e) {
   if (e.code === "too_soon") return t("too_soon", { s: new Intl.NumberFormat(loc()).format(e.retryIn || 60) });
-  return ({ bad_code: t("bad_code"), code_expired: t("code_expired"), too_many: t("too_many"), send_failed: t("send_failed"), invalid_input: t("invalid_input"), net: t("err_net"), not_found: t("not_found"), rate_limited: t("rate"), method_unavailable: t("unavailable"), invalid_transition: t("not_allowed"), payment_window_expired: t("pay_over") })[e.code] ?? t("err");
+  return ({ bad_code: t("bad_code"), code_expired: t("code_expired"), too_many: t("too_many"), send_failed: t("send_failed"), invalid_input: t("invalid_input"), net: t("err_net"), not_found: t("not_found"), rate_limited: t("rate"), method_unavailable: t("unavailable"), invalid_transition: t("not_allowed"), payment_window_expired: t("pay_over"), insufficient_balance: t("insufficient_balance"), demo_off: t("demo_off") })[e.code] ?? t("err");
 }
 const fail = e => { if (!e.silent) toast(errText(e)); };
 
@@ -370,7 +413,7 @@ $("#usermenu .pop").addEventListener("click", async e => {
 function setUser(u) {
   me = u;
   $("#usermenu").classList.toggle("hide", !u);
-  if (!u) return;
+  if (!u) { $("#wchip").classList.add("hide"); return; }
   const name = u.name || (u.username ? "@" + u.username : "");
   $("#uname").textContent = name.split(" ")[0];
   $("#uname2").textContent = name;
@@ -510,11 +553,13 @@ async function showList() {
   clearInterval(timer);
   app.innerHTML = `<div class="hello"><div><h1>${esc(t("hello", { name: (me?.name || "").split(" ")[0] || "" }))}</h1><div class="muted">${t("hello_sub")}</div></div><span class="sp"></span>
     <a class="btn primary" href="${esc(cfg.siteUrl)}">${t("new_req")}</a><a class="btn ghost" href="https://t.me/${esc(cfg.bot)}" target="_blank" rel="noopener">${tgIcon()} ${t("in_bot")}</a></div>
+    <a class="card wstrip" href="#/wallet" id="wstrip"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3" fill="currentColor"/></svg></span>
+      <div style="flex:1"><div class="muted small">${t("w_title")} · ${t("w_shared")}</div><div class="bal" id="wsbal">…</div></div><span class="btn primary sm">${t("w_top")}</span></a>
     <div class="tabs" role="tablist">${["open", "all", "done"].map(f => `<button type="button" role="tab" data-f="${f}" class="${f === filter ? "on" : ""}">${t("tab_" + f)}${f !== "done" ? `<span class="n" data-c="${f}"></span>` : ""}</button>`).join("")}</div>
     <div class="list" id="list"><div class="skeleton"></div><div class="skeleton"></div></div>`;
   app.querySelectorAll("[data-f]").forEach(b => (b.onclick = () => { filter = b.dataset.f; showList(); }));
   try {
-    const [m] = await Promise.all([api("/me"), loadOrders(true)]);
+    const [m] = await Promise.all([api("/me"), loadOrders(true), refreshWalletChip()]);
     setUser(m.me); counts = m.counts;
     app.querySelectorAll("[data-c]").forEach(el => (el.textContent = counts[el.dataset.c] ? new Intl.NumberFormat(loc()).format(counts[el.dataset.c]) : ""));
     $("h1").textContent = t("hello", { name: (m.me.name || "").split(" ")[0] || "" });
@@ -572,8 +617,13 @@ function paySection(d) {
   const o = d.order, p = d.payment;
   if (o.status === "submitted") return `<div class="box small">${t("price_wait")}</div>`;
   if (o.status === "quoted" || (o.status === "awaiting_payment" && d.showMethods)) {
-    if (!d.options.length) return "";
-    return `<h2>${t("choose_method")}</h2><div class="methods">${d.options.map(m => `<button class="method" type="button" data-pay="${esc(m.id)}" ${m.available ? "" : "disabled"}>
+    const others = d.options.filter(m => m.type !== "wallet");
+    if (!others.length && !d.wallet) return "";
+    const w = d.wallet;
+    const wbtn = !w ? "" : w.enough
+      ? `<button class="method wallet" type="button" data-pay="${esc(w.id)}"><span>${t("w_pay")}<small>${t("w_pay_bal", { a: money(w.balanceMinor, w.currency) })}</small></span><span class="a">${money(w.amountMinor, w.currency)}</span></button>`
+      : `<a class="method wallet" style="text-decoration:none;color:inherit" href="#/wallet/${w.shortMinor}/${esc(o.ref)}"><span>${t("w_pay")}<small>${t("w_pay_short", { a: money(w.balanceMinor, w.currency), b: money(w.shortMinor, w.currency) })}</small></span><span class="a">${t("w_topup_for", { a: money(w.shortMinor, w.currency) })}</span></a>`;
+    return `<h2>${t("choose_method")}</h2><div class="methods">${wbtn}${others.map(m => `<button class="method" type="button" data-pay="${esc(m.id)}" ${m.available ? "" : "disabled"}>
         <span>${esc(label(m.label))}${m.type === "card_to_card" ? `<small>${t("via_gateway")}</small>` : ""}</span>
         <span class="a">${m.available ? money(m.amountMinor, m.currency) : `<span class="pill off">${t("soon")}</span>`}</span></button>`).join("")}</div>`;
   }
@@ -654,7 +704,7 @@ function renderOrder() {
   }));
   app.querySelectorAll("[data-pay]").forEach(b => (b.onclick = async () => {
     app.querySelectorAll("[data-pay]").forEach(x => (x.disabled = true));
-    try { current = await api(`/orders/${o.ref}/pay`, { method: b.dataset.pay }); renderOrder(); }
+    try { current = await api(`/orders/${o.ref}/pay`, { method: b.dataset.pay }); if (current.order.status === "paid") { toast(t("w_paid")); refreshWalletChip(); } renderOrder(); }
     catch (e) { fail(e); renderOrder(); }
   }));
   const dp = $("#demopay");
@@ -686,12 +736,152 @@ function renderOrder() {
   };
 }
 
+// ---------- wallet ----------
+let wallet = null, walletFor = null, walletNeed = null, topAmount = null;
+const PRESETS = [5000000, 10000000, 20000000, 50000000];
+const PRODUCTS = [["Paychi", "#C8FF00"], ["Cashchi", "#00E096"], ["Waychi", "#FF7A2F"], ["Subchi", "#B18CFF"], ["Hesabchi", "#FFC93C"], ["Shopchi", "#FF5FA2"]];
+const mainBal = w => w?.balances?.[0] ?? { currency: "IRR", balanceMinor: 0, demoMinor: 0, heldMinor: 0, payoutAvailableMinor: 0 };
+async function refreshWalletChip(w) {
+  try {
+    w = w || await api("/wallet");
+    if (!w.enabled) return;
+    const b = mainBal(w);
+    $("#wbal").innerHTML = money(b.balanceMinor, b.currency);
+    $("#wchip").classList.remove("hide");
+    const s = $("#wsbal"); if (s) s.innerHTML = money(b.balanceMinor, b.currency);
+  } catch {}
+}
+const toRials = v => { const n = Number(String(v).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x0660).replace(/[,٬\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) * 10 : null; };
+
+async function showWallet(need, forRef) {
+  clearInterval(timer);
+  walletNeed = need; walletFor = forRef;
+  if (need) topAmount = Math.max(need, 0);
+  app.innerHTML = `<a class="back" href="${forRef ? `#/o/${esc(forRef)}` : "#/"}"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${forRef ? t("w_back_order", { ref: forRef }) : t("back")}</a><div class="skeleton" style="height:240px"></div>`;
+  try { wallet = await api("/wallet"); } catch (e) { if (!e.silent) app.innerHTML = `<div class="card empty">${mascot()}<h2>${errText(e)}</h2></div>`; return; }
+  renderWallet();
+  timer = setInterval(async () => {
+    if (document.hidden || document.activeElement?.tagName === "INPUT") return;
+    try { const w = await api("/wallet"); if (JSON.stringify(w) !== JSON.stringify(wallet)) { const before = mainBal(wallet).balanceMinor; wallet = w; if (mainBal(w).balanceMinor > before) toast(t("w_top_done")); renderWallet(); } } catch {}
+  }, 10000);
+}
+
+function topUpSection(w) {
+  const tu = w.topUp;
+  if (tu) {
+    const left = tu.deadline ? Math.ceil((new Date(tu.deadline) - Date.now()) / 60000) : null;
+    const cardNo = tu.card ? tu.card.number.replace(/(\d{4})(?=\d)/g, "$1 ") : "";
+    return `<div class="payhero">
+      <div class="lbl">${esc(t("w_top_title", { ref: tu.ref }))} · ${esc(label(tu.method.label))}</div>
+      <div class="line"><div><div class="lbl">${t("pay_amount")}</div><div class="big">${money(tu.amountMinor, tu.currency)}</div></div>${copyBtn(String(tu.amountMinor / 10))}</div>
+      <div class="line"><div><div class="lbl">${t("exact_rial")}</div><div style="font-weight:800;font-size:18px">${rial(tu.amountMinor)}</div></div>${copyBtn(String(tu.amountMinor))}</div>
+      ${tu.card ? `<div class="line"><div style="flex:1"><div class="lbl">${t("pay_card")}</div><div class="cardno en">${esc(cardNo)}</div></div>${copyBtn(tu.card.number)}</div>
+        <div class="line"><div><div class="lbl">${t("pay_holder")}</div><div>${esc(tu.card.holder)}</div></div><div style="text-align:end"><div class="lbl">${t("pay_bank")}</div><div>${esc(label(tu.card.bank))}</div></div></div>
+        <div class="note">${t("w_top_exact")}</div>` : `<div class="note">${t("w_top_demo")}</div>`}
+      ${left !== null ? `<div class="note">${left > 0 ? `${t("pay_deadline")}: ${date(tu.deadline)} · ${t("pay_left", { m: new Intl.NumberFormat(loc()).format(left) })}` : t("pay_over")}</div>` : ""}
+      ${tu.card ? `<div class="note"><span class="spin" style="width:12px;height:12px;vertical-align:-1px"></span> ${t("w_waiting")}</div>` : ""}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      ${w.demo ? `<button class="btn lime sm" type="button" id="wdemo">${t("demo_pay")}</button>` : ""}
+      <button class="btn line sm" type="button" id="wcx">${t("w_top_cancel")}</button>
+    </div>`;
+  }
+  const L = w.limits;
+  const presets = [...new Set([...(walletNeed ? [Math.min(L.maxTopUp, Math.max(L.minTopUp, Math.ceil(walletNeed / 10000) * 10000))] : []), ...PRESETS])].filter(a => a >= L.minTopUp && a <= L.maxTopUp);
+  if (topAmount == null) topAmount = presets[0] ?? L.minTopUp;
+  return `<form id="wtop" class="stack">
+    <div class="amts">${presets.map(a => `<button type="button" data-amt="${a}" class="${a === topAmount ? "on" : ""}">${toman(a)}</button>`).join("")}</div>
+    <label class="small muted" for="wamt">${t("w_amount")} · ${t("w_limits", { min: toman(L.minTopUp), max: toman(L.maxTopUp) })}</label>
+    <input class="field en" id="wamt" inputmode="numeric" autocomplete="off" placeholder="${t("w_amount_ph")}" value="${topAmount ? num(topAmount / 10) : ""}">
+    <div class="small muted" style="margin-top:4px">${t("w_choose")} · ${t("via_gateway")}</div>
+    <div class="methods">${w.methods.map(m => `<button class="method" type="submit" data-m="${esc(m.id)}" ${m.available ? "" : "disabled"}><span>${esc(label(m.label))}</span><span class="a">${m.available ? (m.demoOnly ? `<span class="pill act">DEMO</span>` : "") : `<span class="pill off">${t("soon")}</span>`}</span></button>`).join("")}</div>
+  </form>`;
+}
+
+function payoutSection(w) {
+  const b = mainBal(w), L = w.limits;
+  const list = w.payouts.length ? `<h2 style="margin-top:18px">${t("w_payouts")}</h2><ul class="wtx">${w.payouts.map(p => `<li><span>${money(p.amountMinor, p.currency)} → <span class="en">${esc(p.destination)}</span></span>
+      <span>${p.status === "pending" ? `<button class="btn line sm" type="button" data-pocx="${esc(p.ref)}">${t("w_po_cancel")}</button>` : `<span class="pill ${p.status === "sent" ? "ok" : p.status === "rejected" ? "bad" : "off"}"><i></i>${esc(T[lang].po[p.status] ?? p.status)}</span>`}</span>
+      <small><span class="en">${esc(p.ref)}</span> · ${esc(p.holder)} · ${date(p.at)}${p.status === "pending" ? ` · ${esc(T[lang].po.pending)}` : ""}${p.note ? ` · ${esc(p.note)}` : ""}</small></li>`).join("")}</ul>` : "";
+  if (b.payoutAvailableMinor < L.minPayout) return `<p class="muted small">${t("w_out_none", { min: toman(L.minPayout) })}</p>${list}`;
+  return `<p class="muted small">${t("w_out_sub", { a: money(b.payoutAvailableMinor, b.currency) })}</p>
+    <form id="wout" class="stack">
+      <input class="field en" id="oamt" inputmode="numeric" autocomplete="off" placeholder="${t("w_amount")}" required>
+      <input class="field en" id="odest" autocomplete="off" spellcheck="false" placeholder="${t("w_dest_ph")}" aria-label="${t("w_dest")}" required>
+      <input class="field" id="oholder" autocomplete="name" placeholder="${t("w_holder")}" required>
+      <button class="btn primary" type="submit">${t("w_out_btn")}</button>
+    </form>${list}`;
+}
+
+function renderWallet() {
+  const w = wallet, b = mainBal(w);
+  const tx = w.txns.length ? `<ul class="wtx">${w.txns.map(x => `<li><span>${esc(T[lang].wk[x.kind] ?? x.kind)}${x.demo ? " 🧪" : ""}${x.note ? ` · <span class="en">${esc(x.note)}</span>` : ""}</span>
+      <span class="${x.amountMinor > 0 ? "in" : "out"} ltr">${x.amountMinor > 0 ? "+" : "−"}${money(Math.abs(x.amountMinor), x.currency)}</span>
+      <small><span class="en">${esc(x.ref)}</span> · ${date(x.at)}</small></li>`).join("")}</ul>` : `<p class="muted small">${t("w_hist_empty")}</p>`;
+  app.innerHTML = `<a class="back" href="${walletFor ? `#/o/${esc(walletFor)}` : "#/"}"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${walletFor ? t("w_back_order", { ref: walletFor }) : t("back")}</a>
+    <div class="grid">
+      <div class="stack" style="gap:16px">
+        <section class="payhero whero">
+          <div class="lbl">${t("w_title")} · ${t("w_balance")}</div>
+          <div class="big">${money(b.balanceMinor, b.currency)}</div>
+          ${b.demoMinor ? `<div class="note">🧪 ${t("w_demo", { a: money(b.demoMinor, b.currency) })}</div>` : ""}
+          ${b.heldMinor ? `<div class="note">⏳ ${t("w_held", { a: money(b.heldMinor, b.currency) })}</div>` : ""}
+          <div class="note">${t("w_sub")}</div>
+          <div class="prods">${PRODUCTS.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
+          ${walletFor && w.balances.length && !w.topUp ? `<div style="margin-top:14px"><a class="btn lime sm" href="#/o/${esc(walletFor)}">${t("w_back_order", { ref: walletFor })}</a></div>` : ""}
+        </section>
+        <section class="card"><h2>${t("w_top")}</h2>${topUpSection(w)}</section>
+      </div>
+      <div class="stack" style="gap:16px">
+        <section class="card"><h2>${t("w_out")}</h2>${payoutSection(w)}</section>
+        <section class="card"><h2>${t("w_hist")}</h2>${tx}</section>
+      </div>
+    </div>`;
+  refreshWalletChip(w);
+  app.querySelectorAll("[data-copy]").forEach(bt => (bt.onclick = async () => {
+    try { await navigator.clipboard.writeText(bt.dataset.copy); } catch {}
+    bt.textContent = t("copied"); bt.classList.add("done"); setTimeout(() => { bt.textContent = t("copy"); bt.classList.remove("done"); }, 1600);
+  }));
+  app.querySelectorAll("[data-amt]").forEach(bt => (bt.onclick = () => { topAmount = Number(bt.dataset.amt); renderWallet(); }));
+  const amt = $("#wamt");
+  if (amt) amt.oninput = () => { topAmount = toRials(amt.value); app.querySelectorAll("[data-amt]").forEach(x => x.classList.toggle("on", Number(x.dataset.amt) === topAmount)); };
+  const form = $("#wtop");
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const m = e.submitter?.dataset.m; if (!m) return;
+    const amountMinor = toRials($("#wamt").value);
+    if (!amountMinor) return toast(t("invalid_input"));
+    form.querySelectorAll("button").forEach(x => (x.disabled = true));
+    try { wallet = await api("/wallet/topup", { amountMinor, method: m }); renderWallet(); } catch (err) { fail(err); renderWallet(); }
+  };
+  const demo = $("#wdemo");
+  if (demo) demo.onclick = async () => { demo.disabled = true; try { wallet = await api(`/wallet/topup/${w.topUp.ref}/demo-pay`, {}); toast(t("w_top_done")); topAmount = null; renderWallet(); } catch (e) { fail(e); demo.disabled = false; } };
+  const wcx = $("#wcx");
+  if (wcx) wcx.onclick = async () => { wcx.disabled = true; try { wallet = await api(`/wallet/topup/${w.topUp.ref}/cancel`, {}); renderWallet(); } catch (e) { fail(e); wcx.disabled = false; } };
+  const out = $("#wout");
+  if (out) out.onsubmit = async e => {
+    e.preventDefault();
+    const amountMinor = toRials($("#oamt").value);
+    if (!amountMinor) return toast(t("invalid_input"));
+    const btn = out.querySelector("button"); btn.disabled = true;
+    try { wallet = await api("/wallet/payout", { amountMinor, destination: $("#odest").value, holder: $("#oholder").value }); toast(t("w_out_ok")); renderWallet(); }
+    catch (err) { fail(err); btn.disabled = false; }
+  };
+  app.querySelectorAll("[data-pocx]").forEach(bt => (bt.onclick = async () => {
+    bt.disabled = true;
+    try { wallet = await api(`/wallet/payout/${bt.dataset.pocx}/cancel`, {}); toast(t("w_po_cancelled")); renderWallet(); } catch (e) { fail(e); bt.disabled = false; }
+  }));
+}
+
 // ---------- routing ----------
 async function route() {
   stopPolling();
   if (!me) return checkSession();
   const m = location.hash.match(/^#\/o\/(PC-[A-Za-z0-9]{4,10})$/);
   if (m) return showOrder(m[1].toUpperCase());
+  // #/wallet, or #/wallet/<rials needed>/<order ref> from an order's payment step.
+  const w = location.hash.match(/^#\/wallet(?:\/(\d{1,12})\/(PC-[A-Za-z0-9]{4,10}))?$/);
+  if (w) return showWallet(w[1] ? Number(w[1]) : null, w[2] ? w[2].toUpperCase() : null);
   return showList();
 }
 async function checkSession() {

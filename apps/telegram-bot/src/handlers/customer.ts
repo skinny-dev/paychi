@@ -465,7 +465,13 @@ customer.callbackQuery('ord:soon', ctx => ctx.answerCallbackQuery({ text: t(ctx.
 
 customer.callbackQuery(/^ord:pm:(PC-\w+):([a-z0-9_]+)$/, async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.paychi.orders.choosePaymentMethod(ctx.match[1]!, ctx.user.id, ctx.match[2]!);
+  const order = await ctx.paychi.orders.choosePaymentMethod(ctx.match[1]!, ctx.user.id, ctx.match[2]!);
+  if (order.status === 'paid' && order.payCurrency) {
+    // Paid from the wallet: done in one tap.
+    const b = await ctx.paychi.wallet.balance(ctx.user.id, order.payCurrency);
+    return show(ctx, t(ctx.lang, 'wallet_paid', { ref: order.ref, balance: formatMoney(b.balanceMinor, order.payCurrency, ctx.lang) }),
+      new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).text(t(ctx.lang, 'btn_wallet'), 'm:wallet'));
+  }
   await viewOrder(ctx, ctx.match[1]!);
 });
 

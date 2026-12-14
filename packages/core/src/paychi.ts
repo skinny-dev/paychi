@@ -9,6 +9,7 @@ import { PricingService } from './services/pricing.ts';
 import { WebRequestService } from './services/web.ts';
 import { GatewayService } from './gateway/service.ts';
 import { OutboxService, PortalService } from './services/portal.ts';
+import { WalletService } from './wallet/service.ts';
 import { PriceDetector, type PageFetch } from './pricing/detector.ts';
 import type { AiPriceReader, AiRequestReader } from './pricing/ai.ts';
 
@@ -24,6 +25,8 @@ export interface Paychi {
   web: WebRequestService;
   /** Payment Gateway: rial collection (card-to-card now, IPG later) and the treasury ledger. */
   gateway: GatewayService;
+  /** Paychi Wallet: one balance per customer, shared by every Paychi product and client. */
+  wallet: WalletService;
   /** Client portal logins and sessions (my.<domain>). */
   portal: PortalService;
   /** Website-to-bot hand-off for Telegram messages. */
@@ -51,7 +54,8 @@ export function createPaychi(opts: {
   const pricing = new PricingService(opts.db, orders, catalog, new PriceDetector(opts.aiPriceReader ?? null, opts.pageFetch), opts.aiRequestReader ?? null);
   const web = new WebRequestService(opts.db, orders);
   const gateway = new GatewayService(opts.db, opts.config, orders, users);
+  const wallet = new WalletService(opts.db, opts.config, users, orders, gateway);
   const portal = new PortalService(opts.db, users);
   const outbox = new OutboxService(opts.db);
-  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, gateway, portal, outbox, secrets };
+  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, gateway, wallet, portal, outbox, secrets };
 }

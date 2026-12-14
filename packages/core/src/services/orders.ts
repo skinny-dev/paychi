@@ -1,13 +1,13 @@
 import type { Db, Queryable } from '../db/db.ts';
 import type { PaychiConfig, PaymentMethodConfig } from '../config.ts';
-import { computeFee, quoteMethods, type MethodQuote } from '../fees.ts';
+import { computeFee, quoteMethods, type MethodQuote, type RateLookup } from '../fees.ts';
 import { extractUrls, hostOf } from '../links.ts';
 import { toAttachment, toOrder, toOrderMessage } from '../mappers.ts';
 import { newOrderRef, normalizeRef } from '../ref.ts';
 import { canTransition, USER_CANCELLABLE, type OrderStatus } from '../status.ts';
 import type { SecretBox } from '../crypto.ts';
 import { PaychiError } from '../errors.ts';
-import { normalizeCurrency } from '../money.ts';
+import { convertMinor, normalizeCurrency, roundUp } from '../money.ts';
 import type { Attachment, FileInput, Order, OrderEvent, OrderMessage } from '../types.ts';
 import type { DetectedPrice } from '../pricing/extract.ts';
 import type { CatalogService } from './catalog.ts';
@@ -19,6 +19,15 @@ export type OrderListener = (event: OrderEvent) => void | Promise<void>;
 /** Reserves the exact amount to pay (the Payment Gateway gives card-to-card payments a unique amount). */
 export type PaymentAllocator = (order: Order, method: PaymentMethodConfig, amountMinor: number, deadline: Date) =>
   Promise<{ amountMinor: number; release: () => Promise<void> } | null>;
+
+/** Takes an order's price out of the customer's Paychi Wallet; release() puts it back if the order can't be paid. */
+export type WalletPayer = (order: Order, method: PaymentMethodConfig, amountMinor: number) =>
+  Promise<{ note: string; release: () => Promise<void> }>;
+/** The customer's spendable wallet balance in one currency, and the wallet payment methods. */
+export interface WalletQuoter {
+  methods(): PaymentMethodConfig[];
+  balance(userId: number, currency: string): Promise<number>;
+}
 
 export interface CustomOrderInput {
   details: string;
@@ -52,6 +61,8 @@ const MAX_TEXT = 4000;
 export class OrderService {
   private listeners: OrderListener[] = [];
   private allocator: PaymentAllocator | null = null;
+  private walletPayer: WalletPayer | null = null;
+  private walletQuoter: WalletQuoter | null = null;
 
   constructor(
     private db: Db,
@@ -70,6 +81,12 @@ export class OrderService {
 
   setPaymentAllocator(allocator: PaymentAllocator | null): void {
     this.allocator = allocator;
+  }
+
+  /** The Paychi Wallet plugs in here so "pay from wallet" is one more way to pay at the payment step. */
+  setWallet(quoter: WalletQuoter | null, payer: WalletPayer | null): void {
+    this.walletQuoter = quoter;
+    this.walletPayer = payer;
   }
 
   // ---------- intake ----------
@@ -208,14 +225,33 @@ export class OrderService {
     const order = await this.getForUser(ref, userId);
     if (!order.totalMinor || !order.itemCurrency) return [];
     const demo = this.config.gateway.demo && (this.config.gateway.demoFor === 'everyone' || await this.users.isStaff(userId));
-    return quoteMethods(this.config, order.totalMinor, order.itemCurrency, await this.rates.lookup(), demo);
+    const rates = await this.rates.lookup();
+    const methods = quoteMethods(this.config, order.totalMinor, order.itemCurrency, rates, demo);
+    return [...await this.walletOptions(userId, order.totalMinor, order.itemCurrency, rates), ...methods];
+  }
+
+  /** "Pay from wallet": priced like the rial methods, available when the balance covers it. */
+  private async walletOptions(userId: number, totalMinor: number, itemCurrency: string, rates: RateLookup): Promise<MethodQuote[]> {
+    if (!this.walletQuoter || !this.config.wallet.enabled) return [];
+    const out: MethodQuote[] = [];
+    for (const method of this.walletQuoter.methods()) {
+      const rate = method.currency === itemCurrency ? 1 : rates(itemCurrency, method.currency);
+      const balanceMinor = await this.walletQuoter.balance(userId, method.currency);
+      if (rate === undefined) { out.push({ method, available: false, reason: 'rate_missing', balanceMinor }); continue; }
+      const pay = roundUp(convertMinor(totalMinor, itemCurrency, method.currency, rate), method.roundTo);
+      out.push(balanceMinor >= pay
+        ? { method, available: true, payAmountMinor: pay, rate, balanceMinor }
+        : { method, available: false, reason: 'insufficient_balance', payAmountMinor: pay, rate, balanceMinor });
+    }
+    return out;
   }
 
   async choosePaymentMethod(ref: string, userId: number, methodId: string): Promise<Order> {
     const order = await this.getForUser(ref, userId);
     if (order.status !== 'quoted' && order.status !== 'awaiting_payment') throw new PaychiError('invalid_transition');
     const option = (await this.paymentOptions(ref, userId)).find(m => m.method.id === methodId);
-    if (!option?.available) throw new PaychiError('method_unavailable', methodId);
+    if (!option?.available) throw new PaychiError(option?.reason === 'insufficient_balance' ? 'insufficient_balance' : 'method_unavailable', methodId);
+    if (option.method.type === 'wallet') return this.payFromWallet(order, option, userId);
     const deadline = new Date(Date.now() + this.config.paymentWindowMinutes * 60_000);
     const reserved = this.allocator ? await this.allocator(order, option.method, option.payAmountMinor!, deadline) : null;
     try {
@@ -225,6 +261,22 @@ export class OrderService {
       });
     } catch (err) {
       await reserved?.release();
+      throw err;
+    }
+  }
+
+  /** Takes the price from the wallet, then marks the order paid in one go. */
+  private async payFromWallet(order: Order, option: MethodQuote, userId: number): Promise<Order> {
+    if (!this.walletPayer) throw new PaychiError('method_unavailable', option.method.id);
+    const amount = option.payAmountMinor!;
+    const taken = await this.walletPayer(order, option.method, amount);
+    try {
+      const awaiting = await this.transition(order, 'awaiting_payment', { type: 'user', userId }, null, {
+        payment_method_id: option.method.id, pay_amount_minor: amount, pay_currency: option.method.currency, fx_rate: option.rate, pay_deadline: new Date(),
+      });
+      return await this.transition(awaiting, 'paid', { type: 'system' }, taken.note);
+    } catch (err) {
+      await taken.release();
       throw err;
     }
   }

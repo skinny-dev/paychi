@@ -315,6 +315,67 @@ CREATE TABLE outbox (
 CREATE INDEX outbox_unsent ON outbox (id) WHERE sent_at IS NULL;
 `,
   },
+  {
+    version: 8,
+    sql: `
+-- Paychi Wallet: one balance per customer and currency, shared by every Paychi product
+-- (Paychi, Cashchi, Waychi, Subchi, Hesabchi, Shopchi) and every client (bot, website, app).
+-- balance_minor is what the customer can spend. demo_minor is the part of it that came from demo
+-- (test) top-ups: it can pay test orders but is never paid out and never booked in the ledger.
+-- held_minor is money waiting to be paid out (cash-out requested, not sent yet).
+CREATE TABLE wallets (
+  user_id        INT NOT NULL REFERENCES users(id),
+  currency       TEXT NOT NULL,
+  balance_minor  BIGINT NOT NULL DEFAULT 0 CHECK (balance_minor >= 0),
+  demo_minor     BIGINT NOT NULL DEFAULT 0 CHECK (demo_minor >= 0 AND demo_minor <= balance_minor),
+  held_minor     BIGINT NOT NULL DEFAULT 0 CHECK (held_minor >= 0),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, currency)
+);
+
+-- Every change to a wallet, as the customer sees it. Real money also has ledger entries.
+CREATE TABLE wallet_txns (
+  id            SERIAL PRIMARY KEY,
+  ref           TEXT NOT NULL UNIQUE,            -- WL-XXXXXX
+  user_id       INT NOT NULL REFERENCES users(id),
+  currency      TEXT NOT NULL,
+  amount_minor  BIGINT NOT NULL,                 -- positive in, negative out
+  demo_minor    BIGINT NOT NULL DEFAULT 0,       -- demo part of amount_minor, same sign
+  kind          TEXT NOT NULL,                   -- topup | spend | refund | payout | payout_return | demo_reset
+  product       TEXT NOT NULL DEFAULT 'paychi',  -- which Paychi product moved the money
+  order_id      INT REFERENCES orders(id),
+  payment_id    INT REFERENCES payments(id),
+  payout_id     INT,
+  idem_key      TEXT UNIQUE,                     -- the same event never moves money twice
+  note          TEXT,
+  actor         TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX wallet_txns_user ON wallet_txns (user_id, id);
+
+-- Cash-out: money leaving a wallet to the customer's own bank card or IBAN (sheba).
+CREATE TABLE payouts (
+  id            SERIAL PRIMARY KEY,
+  ref           TEXT NOT NULL UNIQUE,            -- CO-XXXXXX
+  user_id       INT NOT NULL REFERENCES users(id),
+  product       TEXT NOT NULL DEFAULT 'paychi',
+  currency      TEXT NOT NULL,
+  amount_minor  BIGINT NOT NULL CHECK (amount_minor > 0),
+  destination   TEXT NOT NULL,                   -- 16-digit card or IR + 24 digits
+  holder        TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pending', -- pending | sent | rejected | cancelled
+  source        TEXT,                            -- ledger account the money left from (card:mellat1, exchange, ...)
+  bank_ref      TEXT,
+  note          TEXT,
+  operator_id   INT REFERENCES users(id),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at       TIMESTAMPTZ
+);
+CREATE INDEX payouts_status ON payouts (status, id);
+CREATE INDEX payouts_user ON payouts (user_id, id);
+CREATE INDEX payments_user_purpose ON payments (user_id, purpose, status);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

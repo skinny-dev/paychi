@@ -357,6 +357,8 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         if (pm[2] === 'pay' && req.method === 'GET') return json(200, await payView(order.ref, order.userId));
         if (pm[2] === 'pay' && req.method === 'POST') {
           const method = str((await body(req)).method, 40);
+          // The wallet needs the customer signed in (client portal), never just a request link.
+          if (method.startsWith('wallet')) throw new HttpError(401, 'login_required');
           await paychi.orders.choosePaymentMethod(order.ref, order.userId, method);
           return json(200, await payView(order.ref, order.userId));
         }

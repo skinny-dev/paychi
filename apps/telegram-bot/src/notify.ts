@@ -70,6 +70,11 @@ async function notifyCustomer(paychi: Paychi, api: Api, { order: o, from, to, ac
     text = t(lang, 'n_completed', { ref: o.ref, note: escapeHtml(o.deliveryNote ?? '') });
   } else if (to === 'rejected') {
     text = t(lang, 'n_rejected', { ref: o.ref, reason: escapeHtml(o.rejectReason ?? '') });
+    // What it was paid went back to the Paychi Wallet (the wallet does that before we get here).
+    const { rows } = await paychi.db.query<{ total: number; currency: string }>(
+      `SELECT currency, sum(amount_minor)::bigint AS total FROM wallet_txns WHERE order_id = $1 AND kind = 'refund' GROUP BY currency`, [o.id]);
+    for (const r of rows) if (Number(r.total) > 0) text += t(lang, 'wallet_refunded', { amount: formatMoney(Number(r.total), r.currency, lang) });
+    if (rows.length) kb = new InlineKeyboard().text(t(lang, 'btn_wallet'), 'm:wallet').text(t(lang, 'btn_view_order'), `ord:v:${o.ref}`);
   }
   if (!text) return;
   await api.sendMessage(user.platformUserId, text, { parse_mode: 'HTML', reply_markup: kb });
@@ -87,7 +92,7 @@ async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }
   // Paid without an operator (gateway match, demo button, web): operators need to know, and a test must be unmistakable.
   if (to === 'paid' && actor.type !== 'operator') {
     const demo = await paychi.gateway.isDemoPaid(o.id);
-    const head = demo ? '🧪 <b>TEST payment, no money received</b>' : '💰 <b>Paid</b> (gateway confirmed)';
+    const head = demo ? '🧪 <b>TEST payment, no money received</b>' : o.paymentMethodId?.startsWith('wallet') ? '💰 <b>Paid</b> (from the customer\'s Paychi Wallet)' : '💰 <b>Paid</b> (gateway confirmed)';
     await alertOperators(paychi, api, `${head} · <b>${o.ref}</b> · ${escapeHtml(o.title)}${demo ? '\nDo not fulfil it with real money.' : ''}`,
       new InlineKeyboard().text('Open', `adm:o:${o.ref}`), operatorChatId);
     return;
@@ -103,9 +108,15 @@ async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }
  * on Telegram as if it had happened in the bot. Called on a timer from main.ts.
  */
 export async function deliverOutbox(paychi: Paychi, api: Api, operatorChatId?: string | null): Promise<number> {
+  const { alertPayout } = await import('./handlers/wallet.ts');
   const items = await paychi.outbox.take();
   for (const item of items) {
     try {
+      if (item.kind === 'wallet_payout') {
+        const payout = (await paychi.wallet.payouts(item.payload.userId, 50)).find(p => p.id === item.payload.payoutId);
+        if (payout) await alertPayout(paychi, api, payout, item.payload.event, operatorChatId);
+        continue;
+      }
       const order = await paychi.orders.getById(item.payload.orderId);
       if (item.kind === 'customer_message') {
         const user = await paychi.users.get(item.payload.userId);
