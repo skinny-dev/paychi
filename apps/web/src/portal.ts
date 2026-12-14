@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { PaychiError, TERMINAL, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
+import { convertMinor, PaychiError, TERMINAL, type RateLookup, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
 import { body, HttpError, limiter, str } from './http.ts';
 
 /**
@@ -70,10 +70,14 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
     phone: u.phone ? u.phone.replace(/^(.*)(\d{4})$/, (_, a: string, b: string) => a.replace(/\d/g, '•') + b) : null,
   });
 
-  /** The order as its customer sees it. */
-  function orderOut(o: Order) {
+  /** The order as its customer sees it. `rates` adds a rial estimate of the total (shown in toman). */
+  function orderOut(o: Order, rates?: RateLookup) {
     const m = methodOf(o.paymentMethodId);
+    const rate = rates && o.itemCurrency && o.totalMinor !== null && o.status !== 'submitted' ? rates(o.itemCurrency, 'IRR') : undefined;
     return {
+      // What it costs in rial: the amount to pay once chosen, else today's rate (an estimate).
+      irr: o.payCurrency === 'IRR' && o.payAmountMinor !== null && o.status !== 'quoted' ? { minor: o.payAmountMinor, exact: true }
+        : rate !== undefined ? { minor: convertMinor(o.totalMinor!, o.itemCurrency!, 'IRR', rate), exact: false } : null,
       ref: o.ref, title: o.title, status: o.status, kind: o.kind, planName: o.planName, link: o.link,
       createdAt: o.createdAt, updatedAt: o.updatedAt,
       item: o.itemAmountMinor !== null && o.itemCurrency && o.status !== 'submitted' ? { amountMinor: o.itemAmountMinor, currency: o.itemCurrency } : null,
@@ -116,7 +120,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       o.status === 'quoted' || o.status === 'awaiting_payment' ? paychi.orders.paymentOptions(o.ref, userId).catch(() => []) : Promise.resolve([]),
     ]);
     return {
-      order: orderOut(o),
+      order: orderOut(o, await paychi.rates.lookup()),
       timeline: events.rows.map(e => ({ status: e.to_status, at: e.created_at })),
       messages: messages.map(m => ({ id: m.id, from: m.sender, text: m.text, at: m.createdAt })),
       payment,
@@ -263,7 +267,8 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       const filter = url.searchParams.get('filter') === 'open' ? 'open' : url.searchParams.get('filter') === 'done' ? 'done' : 'all';
       const offset = Math.max(0, Math.min(10_000, Number(url.searchParams.get('offset')) || 0));
       const statuses = filter === 'open' ? OPEN_ORDER : filter === 'done' ? TERMINAL : null;
-      const list = (await paychi.orders.listForUser(user.id, 21, offset, statuses)).map(orderOut);
+      const rates = await paychi.rates.lookup();
+      const list = (await paychi.orders.listForUser(user.id, 21, offset, statuses)).map(o => orderOut(o, rates));
       return json(200, { orders: list.slice(0, 20), more: list.length > 20 }), true;
     }
 
