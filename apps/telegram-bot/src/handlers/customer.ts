@@ -108,8 +108,8 @@ async function showTopUp(ctx: BotContext, site: string | null) {
   }
   const kb = new InlineKeyboard();
   for (const [i, usd] of TOP_UP_USD.entries()) {
-    const priced = await priceWithFee(ctx, usd * 100, 'USD');
-    const total = priced ? ` → ${formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang)}` : '';
+    const { short } = await planLine(ctx, '', '', usd * 100, 'USD');
+    const total = ` → ${short}`;
     kb.text(`$${usd}${total}`, `req:top:${usd}`);
     if (i % 2) kb.row();
   }
@@ -135,6 +135,24 @@ async function priceWithFee(ctx: BotContext, amountMinor: number, currency: stri
   // The rial estimate: from a method customers can use, else from card-to-card before a card is set up.
   const method = q.methods.find(m => m.available) ?? q.methods.find(m => m.reason === 'no_card');
   return { q, method };
+}
+
+/**
+ * One plan line, toman first with the site's own price beside it:
+ * "✅ Pro · monthly: 6,578,000 Toman / original 20.00 USD + fee 2.80 USD".
+ * Falls back to the foreign total when there is no rate. `short` is for buttons.
+ */
+async function planLine(ctx: BotContext, mark: string, name: string, amountMinor: number, currency: string, categoryId?: string | null) {
+  const priced = await priceWithFee(ctx, amountMinor, currency, categoryId);
+  const price = formatMoney(amountMinor, currency, ctx.lang);
+  const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : price;
+  const fee = priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?';
+  const local = priced?.method?.payAmountMinor !== undefined && currency !== priced.method.method.currency
+    ? formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang) : null;
+  const line = local
+    ? t(ctx.lang, 'plan_line_local', { mark, name: escapeHtml(name), local, price, fee })
+    : t(ctx.lang, 'plan_line', { mark, name: escapeHtml(name), price, fee, total, pay: '' });
+  return { line, short: local ?? total, price };
 }
 
 /** "1.00 USD" / "free", and the offer's length in the customer's language. */
@@ -163,19 +181,13 @@ async function showPlans(ctx: BotContext, url: string, planWords: string[] = [])
   const lines: string[] = [];
   const kb = new InlineKeyboard();
   for (const [i, p] of plans.entries()) {
-    const priced = await priceWithFee(ctx, p.amountMinor, p.currency);
-    const price = formatMoney(p.amountMinor, p.currency, ctx.lang);
-    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : '?';
-    const pay = priced?.method?.payAmountMinor !== undefined
-      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
+    const mark = p.verified ? '✅' : '≈';
+    const { line, short } = await planLine(ctx, mark, p.name, p.amountMinor, p.currency);
     const picked = best > 0 && planScore(p.name, planWords) === best;
-    lines.push((picked ? '👉 ' : '') + t(ctx.lang, 'plan_line', {
-      mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
-      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
-    }));
+    lines.push((picked ? '👉 ' : '') + line);
     if (p.wasMinor) lines.push(t(ctx.lang, 'plan_was', { price: formatMoney(p.wasMinor, p.currency, ctx.lang) }));
     if (p.offer) lines.push(t(ctx.lang, 'plan_offer', offerText(ctx, p.offer)));
-    kb.text(`${picked ? '👉 ' : ''}${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
+    kb.text(`${picked ? '👉 ' : ''}${mark} ${p.name} · ${short}`.slice(0, 60), `req:plan:${i}`).row();
   }
   if (plans.some(p => p.offer)) lines.push('', t(ctx.lang, 'plans_offer_note'));
   kb.text(t(ctx.lang, 'btn_plan_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
@@ -370,16 +382,9 @@ customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
   const lines: string[] = [];
   for (const v of variants) {
     const label = ctx.lang === 'fa' ? v.labelFa : v.labelEn;
-    const priced = await priceWithFee(ctx, v.amountMinor!, v.currency!, p.categoryId);
-    const price = formatMoney(v.amountMinor!, v.currency!, ctx.lang);
-    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : price;
-    const pay = priced?.method?.payAmountMinor !== undefined
-      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
-    lines.push(t(ctx.lang, 'plan_line', {
-      mark: v.verified ? '✅' : '≈', name: escapeHtml(label), price,
-      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
-    }));
-    kb.text(`${label} · ${total}`.slice(0, 60), `cat:o:${p.id}:${v.id}`).row();
+    const { line, short } = await planLine(ctx, v.verified ? '✅' : '≈', label, v.amountMinor!, v.currency!, p.categoryId);
+    lines.push(line);
+    kb.text(`${label} · ${short}`.slice(0, 60), `cat:o:${p.id}:${v.id}`).row();
   }
   kb.text(t(ctx.lang, 'btn_plan_other'), `cat:o:${p.id}:0`).row();
   kb.text(t(ctx.lang, 'btn_home'), 'm:home');

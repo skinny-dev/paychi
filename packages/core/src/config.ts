@@ -85,6 +85,12 @@ export const configSchema = z.object({
       { base: 'USD', quote: 'IRR', sources: ['tgju:price_dollar_rl', 'nobitex:usdt-rls'] },
       { base: 'EUR', quote: 'IRR', sources: ['tgju:price_eur'] },
       { base: 'USDT', quote: 'IRR', sources: ['nobitex:usdt-rls', 'tgju:crypto-tether-irr'] },
+      { base: 'GBP', quote: 'IRR', sources: ['tgju:price_gbp'] },
+      { base: 'AED', quote: 'IRR', sources: ['tgju:price_aed'] },
+      { base: 'TRY', quote: 'IRR', sources: ['tgju:price_try'] },
+      { base: 'CAD', quote: 'IRR', sources: ['tgju:price_cad'] },
+      { base: 'AUD', quote: 'IRR', sources: ['tgju:price_aud'] },
+      { base: 'CNY', quote: 'IRR', sources: ['tgju:price_cny'] },
     ]),
   }).default({}),
   /**

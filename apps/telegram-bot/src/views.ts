@@ -1,5 +1,5 @@
 import { InlineKeyboard } from 'grammy';
-import { formatMoney, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
+import { formatMoney, formatRial, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
@@ -82,7 +82,9 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, 
   const noCard = lang === 'fa' ? '(شماره کارت را پشتیبانی همین‌جا می‌فرستد)' : '(support will send the card number here)';
   const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : noCard;
   const text = m.instructions[lang]
-    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
+    // Bank apps ask for rials, so a rial transfer shows both: "6,578,100 Toman (65,781,000 IRR)".
+    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang)
+      + (o.payCurrency === 'IRR' ? ` (${formatRial(o.payAmountMinor, lang)})` : ''))
     .replace('{ref}', o.ref)
     .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-')
     .replace('{card}', cardNo)

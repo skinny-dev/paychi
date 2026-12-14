@@ -129,6 +129,48 @@
           "nobitex:usdt-rls",
           "tgju:crypto-tether-irr"
         ]
+      },
+      {
+        "base": "GBP",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_gbp"
+        ]
+      },
+      {
+        "base": "AED",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_aed"
+        ]
+      },
+      {
+        "base": "TRY",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_try"
+        ]
+      },
+      {
+        "base": "CAD",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_cad"
+        ]
+      },
+      {
+        "base": "AUD",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_aud"
+        ]
+      },
+      {
+        "base": "CNY",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_cny"
+        ]
       }
     ]
   },
