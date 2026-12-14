@@ -35,11 +35,19 @@ export type Step =
   | { name: 'admin_payment_problem'; ref: string }
   | { name: 'admin_complete'; ref: string }
   | { name: 'admin_gw_assign'; txnId: number }
-  | { name: 'admin_gw_deposit' };
+  | { name: 'admin_gw_deposit' }
+  | { name: 'wallet_amount'; forRef?: string }
+  | { name: 'payout_amount' }
+  | { name: 'payout_dest'; amountMinor: number }
+  | { name: 'payout_holder'; amountMinor: number; destination: string }
+  | { name: 'admin_payout_sent'; ref: string }
+  | { name: 'admin_payout_reject'; ref: string };
 
 export interface SessionData {
   step?: Step;
   draft?: Draft;
+  /** Cash-out waiting for the customer's confirmation. */
+  pendingPayout?: { amountMinor: number; destination: string; holder: string };
   pendingQuote?: { ref: string; itemAmountMinor: number; itemCurrency: string; feeMinor?: number; note?: string };
 }
 

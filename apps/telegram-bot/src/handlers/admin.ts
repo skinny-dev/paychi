@@ -21,7 +21,7 @@ async function panel(ctx: BotContext) {
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
     .text('🛍 Products', 'adm:prods').row()
     .text('💱 FX rates', 'adm:rates').row()
-    .text('🏦 Payment Gateway', 'gw:home').row()
+    .text('🏦 Payment Gateway', 'gw:home').text('💸 Cash-outs', 'wl:payouts').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
 }

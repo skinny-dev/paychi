@@ -510,3 +510,70 @@ describe('requests from the website', () => {
     expect(o).toMatchObject({ status: 'submitted', itemAmountMinor: 10000, planName: 'Max 5x · monthly' });
   });
 });
+
+describe('Paychi Wallet in the bot', () => {
+  it('tops up by card-to-card, pays an order from the wallet at the payment step, and cashes out', async () => {
+    const h = await harness();
+    const { paychi, calls, text, press, lastText } = h;
+    await text(100, '/start');
+    await press(100, 'lang:en');
+    const user = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const operator = (await paychi.users.findByPlatform('telegram', '900'))!;
+
+    // An order priced at 10 USD = 10,000,000 IRR (1,000,000 toman); the wallet is empty, so it offers a top-up.
+    const o = await paychi.orders.createCustom(user.id, { details: 'https://example.com/x' });
+    await paychi.orders.setQuote(o.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+    calls.length = 0;
+    await press(100, `ord:pay:${o.ref}`);
+    const kb = () => JSON.stringify([...calls].reverse().find(c => c.payload?.reply_markup)?.payload.reply_markup);
+    expect(kb()).toContain(`wl:for:${o.ref}`);
+
+    await press(100, `wl:for:${o.ref}`);
+    expect(kb()).toContain(`wl:amt:10000000:${o.ref}`);
+    await press(100, `wl:amt:10000000:${o.ref}`);
+    expect(lastText()).toContain('Top up 1,000,000 Toman');
+    await press(100, `wl:m:card_irr:10000000:${o.ref}`);
+    expect(lastText()).toContain('6104-3377-1111-2222');
+    const open = (await paychi.wallet.openTopUp(user.id))!;
+
+    // The bank SMS arrives: the wallet fills and the customer hears about it.
+    await paychi.gateway.recordDeposit({ source: 'operator', amountMinor: open.payment.amountMinor, cardId: 'mellat1' });
+    const { processDeposits } = await import('../src/handlers/gateway.ts');
+    calls.length = 0;
+    await processDeposits(paychi, h.bot.api, null);
+    expect(calls.some(c => c.payload?.chat_id === '100' && String(c.payload.text).includes('added to your wallet'))).toBe(true);
+
+    calls.length = 0;
+    await press(100, `ord:pay:${o.ref}`);
+    expect(kb()).toContain(`ord:pm:${o.ref}:wallet`);
+    await press(100, `ord:pm:${o.ref}:wallet`);
+    expect(lastText()).toContain('Paid from your wallet');
+    expect((await paychi.orders.get(o.ref)).status).toBe('paid');
+
+    // Cash out what's left (top-up slot leftover is too small), after another top-up.
+    await paychi.wallet.startTopUp(user.id, { amountMinor: 10_000_000, methodId: 'card_irr' });
+    const t2 = (await paychi.wallet.openTopUp(user.id))!;
+    await paychi.gateway.recordDeposit({ source: 'operator', amountMinor: t2.payment.amountMinor, cardId: 'mellat1' });
+    await processDeposits(paychi, h.bot.api, null);
+    await press(100, 'wl:out');
+    await text(100, '500,000');
+    expect(lastText()).toContain('16-digit card');
+    await text(100, '6037 9911 2233 4455');
+    await text(100, 'Ali Rezaei');
+    expect(lastText()).toContain('Cash out');
+    calls.length = 0;
+    await press(100, 'wl:outok');
+    expect(calls.some(c => c.payload?.chat_id === '900' && String(c.payload.text).includes('Cash-out CO-'))).toBe(true);
+    const [payout] = await paychi.wallet.payouts(user.id);
+    expect(payout).toMatchObject({ status: 'pending', amountMinor: 5_000_000, destination: '6037991122334455' });
+
+    await press(900, `wl:ps:${payout!.ref}`);
+    calls.length = 0;
+    await text(900, 'card:mellat1 TRK99');
+    expect(calls.some(c => c.payload?.chat_id === '100' && String(c.payload.text).includes('sent'))).toBe(true);
+    expect((await paychi.wallet.payout(payout!.ref)).status).toBe('sent');
+
+    await text(100, '/wallet');
+    expect(lastText()).toContain('Paychi Wallet');
+  });
+});

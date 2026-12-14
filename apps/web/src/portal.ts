@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { convertMinor, PaychiError, TERMINAL, type RateLookup, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
+import { convertMinor, findPaymentMethod, PaychiError, TERMINAL, type Payout, type TopUp, type WalletTxn, type RateLookup, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
 import { body, HttpError, limiter, str } from './http.ts';
 
 /**
@@ -40,7 +40,7 @@ function cookies(req: IncomingMessage): Record<string, string> {
 
 export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
   const limit = limiter();
-  const methodOf = (id: string | null) => paychi.config.paymentMethods.find(m => m.id === id) ?? null;
+  const methodOf = (id: string | null) => findPaymentMethod(paychi.config, id);
 
   const secure = (req: IncomingMessage) =>
     !!opts.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https';
@@ -125,10 +125,45 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       messages: messages.map(m => ({ id: m.id, from: m.sender, text: m.text, at: m.createdAt })),
       payment,
       options: [
-        ...options.filter(x => x.available).map(x => ({ id: x.method.id, label: x.method.label, type: x.method.type, amountMinor: x.payAmountMinor, currency: x.method.currency, available: true })),
+        ...options.filter(x => x.available).map(x => ({ id: x.method.id, label: x.method.label, type: x.method.type, amountMinor: x.payAmountMinor, currency: x.method.currency, available: true, balanceMinor: x.balanceMinor ?? null })),
         ...paychi.config.paymentMethods.filter(m => !m.enabled && m.comingSoon).map(m => ({ id: m.id, label: m.label, type: m.type, amountMinor: null, currency: m.currency, available: false })),
       ],
+      // Pay from wallet: shown even when the balance is short, with what's missing, so the customer can top up.
+      wallet: (() => {
+        const w = options.find(x => x.method.type === 'wallet');
+        return w && w.payAmountMinor !== undefined ? {
+          id: w.method.id, currency: w.method.currency, amountMinor: w.payAmountMinor, balanceMinor: w.balanceMinor ?? 0,
+          enough: w.available, shortMinor: Math.max(0, w.payAmountMinor - (w.balanceMinor ?? 0)),
+        } : null;
+      })(),
       telegramUrl: `https://t.me/${opts.botUsername}?start=${o.ref}`,
+      demo: paychi.gateway.demoForEveryone,
+    };
+  }
+
+  // ---------- wallet ----------
+
+  const txnOut = (t: WalletTxn) => ({ ref: t.ref, kind: t.kind, product: t.product, currency: t.currency, amountMinor: t.amountMinor, demo: t.demoMinor !== 0, note: t.kind === 'spend' || t.kind === 'refund' ? t.note : null, at: t.createdAt });
+  const payoutOut = (p: Payout) => ({ ref: p.ref, status: p.status, currency: p.currency, amountMinor: p.amountMinor, destination: p.destination.replace(/^(.{4}).*(.{4})$/, '$1 •••• $2'), holder: p.holder, note: p.status === 'rejected' ? p.note : null, at: p.createdAt, doneAt: p.doneAt });
+  const topUpOut = (t: TopUp | null) => t && ({
+    ref: t.payment.ref, status: t.payment.status, method: { id: t.method.id, type: t.method.type, label: t.method.label },
+    amountMinor: t.payment.amountMinor, currency: t.payment.currency, deadline: t.payment.expiresAt, demoOnly: t.demoOnly,
+    card: t.card && !t.demoOnly ? { number: t.card.number, holder: t.card.holder, bank: t.card.bank } : null,
+  });
+
+  async function walletView(userId: number) {
+    const w = paychi.wallet;
+    const [balances, txns, open, payouts, methods] = await Promise.all([
+      w.balances(userId), w.history(userId, 30), w.openTopUp(userId), w.payouts(userId, 10), w.topUpMethods(userId),
+    ]);
+    return {
+      enabled: w.enabled,
+      balances,
+      txns: txns.map(txnOut),
+      topUp: topUpOut(open),
+      payouts: payouts.map(payoutOut),
+      methods: methods.map(m => ({ id: m.method.id, type: m.method.type, label: m.method.label, available: m.available, soon: !m.available, demoOnly: m.demoOnly })),
+      limits: { minTopUp: paychi.config.wallet.minTopUp, maxTopUp: paychi.config.wallet.maxTopUp, minPayout: paychi.config.wallet.minPayout },
       demo: paychi.gateway.demoForEveryone,
     };
   }
@@ -270,6 +305,42 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       const rates = await paychi.rates.lookup();
       const list = (await paychi.orders.listForUser(user.id, 21, offset, statuses)).map(o => orderOut(o, rates));
       return json(200, { orders: list.slice(0, 20), more: list.length > 20 }), true;
+    }
+
+    if (p === '/wallet' && !post) return json(200, await walletView(user.id)), true;
+    if (p === '/wallet/topup' && post) {
+      limit(`mytop:${user.id}`, 10);
+      const b = await body(req);
+      const amount = Number(b.amountMinor);
+      if (!Number.isSafeInteger(amount)) throw new HttpError(400, 'invalid_input');
+      await paychi.wallet.startTopUp(user.id, { amountMinor: amount, methodId: str(b.method, 40) });
+      return json(201, await walletView(user.id)), true;
+    }
+    const wt = p.match(/^\/wallet\/topup\/(PY-[A-Za-z0-9]{4,10})\/(cancel|demo-pay)$/);
+    if (wt && post) {
+      const ref = wt[1]!.toUpperCase();
+      if (wt[2] === 'cancel') await paychi.wallet.cancelTopUp(user.id, ref);
+      else {
+        // Demo installs only (PAYCHI_PAYMENTS_DEMO=all): demo money, never paid out.
+        if (!paychi.gateway.demoForEveryone) throw new HttpError(403, 'demo_off');
+        await paychi.wallet.demoPayTopUp(user.id, ref);
+      }
+      return json(200, await walletView(user.id)), true;
+    }
+    if (p === '/wallet/payout' && post) {
+      limit(`mypayout:${user.id}`, 5);
+      const b = await body(req);
+      const amount = Number(b.amountMinor);
+      if (!Number.isSafeInteger(amount)) throw new HttpError(400, 'invalid_input');
+      const payout = await paychi.wallet.requestPayout(user.id, { amountMinor: amount, destination: str(b.destination, 40), holder: str(b.holder, 80) });
+      await paychi.outbox.add('wallet_payout', { payoutId: payout.id, userId: user.id, event: 'requested' });
+      return json(201, await walletView(user.id)), true;
+    }
+    const wp = p.match(/^\/wallet\/payout\/(CO-[A-Za-z0-9]{4,10})\/cancel$/);
+    if (wp && post) {
+      const payout = await paychi.wallet.cancelPayout(user.id, wp[1]!.toUpperCase());
+      await paychi.outbox.add('wallet_payout', { payoutId: payout.id, userId: user.id, event: 'cancelled' });
+      return json(200, await walletView(user.id)), true;
     }
 
     const m = p.match(/^\/orders\/(PC-[A-Za-z0-9]{4,10})(\/[a-z]+)?$/);

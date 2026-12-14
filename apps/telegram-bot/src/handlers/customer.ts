@@ -435,9 +435,14 @@ customer.callbackQuery(/^ord:v:(PC-\w+)$/, async ctx => { await ctx.answerCallba
 customer.callbackQuery(/^ord:pay:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const ref = ctx.match[1]!;
-  const options = (await ctx.paychi.orders.paymentOptions(ref, ctx.user.id)).filter(o => o.available);
-  if (!options.length) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
+  const all = await ctx.paychi.orders.paymentOptions(ref, ctx.user.id);
+  const options = all.filter(o => o.available);
+  // Paychi Wallet first: pay at once when the balance covers it, otherwise top up what's missing.
+  const w = all.find(o => o.method.type === 'wallet' && o.payAmountMinor !== undefined);
+  if (!options.length && !w) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
   const kb = new InlineKeyboard();
+  if (w?.available) kb.text(`${w.method.label[ctx.lang]} · ${formatMoney(w.payAmountMinor!, w.method.currency, ctx.lang)}`, `ord:pm:${ref}:${w.method.id}`).row();
+  else if (w) kb.text(t(ctx.lang, 'wallet_short', { amount: formatMoney(w.payAmountMinor! - (w.balanceMinor ?? 0), w.method.currency, ctx.lang) }), `wl:for:${ref}`).row();
   // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
   for (const m of ctx.paychi.config.paymentMethods) {
     const o = options.find(x => x.method.id === m.id);
@@ -458,7 +463,13 @@ customer.callbackQuery('ord:soon', ctx => ctx.answerCallbackQuery({ text: t(ctx.
 
 customer.callbackQuery(/^ord:pm:(PC-\w+):([a-z0-9_]+)$/, async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.paychi.orders.choosePaymentMethod(ctx.match[1]!, ctx.user.id, ctx.match[2]!);
+  const order = await ctx.paychi.orders.choosePaymentMethod(ctx.match[1]!, ctx.user.id, ctx.match[2]!);
+  if (order.status === 'paid' && order.payCurrency) {
+    // Paid from the wallet: done in one tap.
+    const b = await ctx.paychi.wallet.balance(ctx.user.id, order.payCurrency);
+    return show(ctx, t(ctx.lang, 'wallet_paid', { ref: order.ref, balance: formatMoney(b.balanceMinor, order.payCurrency, ctx.lang) }),
+      new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).text(t(ctx.lang, 'btn_wallet'), 'm:wallet'));
+  }
   await viewOrder(ctx, ctx.match[1]!);
 });
 

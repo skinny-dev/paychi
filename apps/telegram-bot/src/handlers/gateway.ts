@@ -4,6 +4,7 @@ import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { show } from '../util.ts';
 import { alertOperators } from '../notify.ts';
+import { notifyWalletDeposit } from './wallet.ts';
 
 // Payment Gateway screens for operators (English, like the rest of the panel).
 export const gateway = new Composer<BotContext>();
@@ -83,10 +84,12 @@ export function describeOutcome(o: DepositOutcome): { text: string; kb: InlineKe
   const kb = new InlineKeyboard();
   if (o.kind === 'matched') {
     if (o.order) kb.text(`Open ${o.order.ref}`, `adm:o:${o.order.ref}`);
+    if (o.payment.purpose === 'wallet_topup') return { text: `👛 ${rial(o.txn.amountMinor)} matched to wallet top-up ${o.payment.ref} (customer #${o.payment.userId}); their wallet is filled.`, kb };
     return { text: `✅ ${rial(o.txn.amountMinor)} matched to ${o.order ? `<b>${o.order.ref}</b> (now paid)` : o.payment.ref}.`, kb };
   }
   if (o.kind === 'orphaned') {
     if (o.order) kb.text(`Open ${o.order.ref}`, `adm:o:${o.order.ref}`);
+    if (o.walletRef) return { text: `👛 ${rial(o.txn.amountMinor)} arrived for ${o.payment.ref} but order ${o.order?.ref ?? '?'} is ${o.order?.status ?? 'gone'}: put in the customer's wallet (${o.walletRef}).`, kb };
     return { text: `⚠️ ${rial(o.txn.amountMinor)} arrived for ${o.payment.ref} but order ${o.order?.ref ?? '?'} is ${o.order?.status ?? 'gone'}. Refund or reuse it.`, kb };
   }
   kb.text('Review', `gw:t:${o.txn.id}`);
@@ -99,6 +102,7 @@ export async function processDeposits(paychi: Paychi, api: Api, operatorChatId?:
   for (const o of await paychi.gateway.processNew()) {
     const { text, kb } = describeOutcome(o);
     await alertOperators(paychi, api, text, kb, operatorChatId);
+    await notifyWalletDeposit(paychi, api, o).catch(err => console.error('wallet notify failed', err));
   }
 }
 
@@ -116,6 +120,7 @@ async function recordFromText(ctx: BotContext, input: string) {
   for (const o of outcomes) {
     const { text, kb } = describeOutcome(o);
     await ctx.reply(text, { parse_mode: 'HTML', reply_markup: kb });
+    await notifyWalletDeposit(ctx.paychi, ctx.api, o).catch(err => console.error('wallet notify failed', err));
   }
   if (!mine) await ctx.reply(`Recorded as deposit #${txn.id}.`);
 }
@@ -157,6 +162,7 @@ staff.on('message', async (ctx, next) => {
     try {
       const outcome = await ctx.paychi.gateway.assign(step.txnId, text, ctx.user.id);
       ctx.session.step = undefined;
+      await notifyWalletDeposit(ctx.paychi, ctx.api, outcome).catch(err => console.error('wallet notify failed', err));
       const { text: msg, kb } = describeOutcome(outcome);
       return ctx.reply(msg, { parse_mode: 'HTML', reply_markup: kb });
     } catch (err) {
