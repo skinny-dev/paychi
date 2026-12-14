@@ -44,6 +44,9 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
 
   const secure = (req: IncomingMessage) =>
     !!opts.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() === 'https';
+  // Account logins only travel encrypted: over https (behind our proxy) or from this machine.
+  const credentialsOk = (req: IncomingMessage) =>
+    !!paychi.secrets && (secure(req) || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? ''));
 
   function sessionCookie(req: IncomingMessage, value: string | null) {
     const attrs = ['Path=/', 'HttpOnly', 'SameSite=Lax', ...(secure(req) ? ['Secure'] : []),
@@ -137,7 +140,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
     const ua = String(req.headers['user-agent'] ?? '').slice(0, 200) || null;
 
     if (p === '/config' && !post) {
-      return json(200, { bot: opts.botUsername, codes: paychi.portal.codeChannels, google: !!googleReady, widget: !!(opts.widget && opts.botToken), siteUrl: opts.siteUrl ?? '/', credentials: !!paychi.secrets }), true;
+      return json(200, { bot: opts.botUsername, codes: paychi.portal.codeChannels, google: !!googleReady, widget: !!(opts.widget && opts.botToken), siteUrl: opts.siteUrl ?? '/', credentials: credentialsOk(req) }), true;
     }
 
     // ---------- login ----------
@@ -290,6 +293,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       }
       if (action === '/credentials' && post) {
         // Write-only: encrypted for operators, never sent back to the browser.
+        if (!credentialsOk(req)) throw new HttpError(403, 'https_required');
         limit(`mycred:${user.id}`, 10);
         const text = str((await body(req)).text, 4000);
         if (!text) throw new HttpError(400, 'empty');
