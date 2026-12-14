@@ -1,6 +1,7 @@
 import { InlineKeyboard, type Api } from 'grammy';
 import { formatMoney, STATUS_LABELS_EN, type FileLoader, type Order, type OrderEvent, type Paychi } from '@paychi/core';
 import { escapeHtml, t } from './i18n.ts';
+import { payMethodsKeyboard } from './views.ts';
 
 /**
  * Turns core order events into Telegram messages: customers hear about
@@ -56,7 +57,10 @@ async function notifyCustomer(paychi: Paychi, api: Api, { order: o, from, to, ac
       o.quoteNote ? escapeHtml(o.quoteNote) : '',
     ].filter(Boolean).join('\n');
     text = t(lang, from === 'submitted' ? 'n_quoted' : 'n_requoted', { ref: o.ref, lines });
-    kb = new InlineKeyboard().text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row().text(t(lang, 'btn_view_order'), `ord:v:${o.ref}`);
+    // Straight to payment: the ways to pay, each with its toman amount, under the price.
+    const methods = await payMethodsKeyboard(paychi, o, lang).catch(() => null);
+    if (methods) text += '\n\n' + t(lang, 'pay_choose', { ref: o.ref });
+    kb = (methods ?? new InlineKeyboard().text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row()).text(t(lang, 'btn_view_order'), `ord:v:${o.ref}`);
   } else if (to === 'awaiting_payment' && from === 'payment_submitted') {
     text = t(lang, 'n_payment_problem', { ref: o.ref, note: escapeHtml(note ?? '') });
     kb = new InlineKeyboard().text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`);

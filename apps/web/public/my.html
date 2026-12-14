@@ -107,6 +107,7 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
 .track .c{color:var(--ink)}.track .c::before{background:linear-gradient(90deg,var(--blue),var(--lime))}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0}
 .bigprice{font-size:26px;font-weight:900;margin:-4px 0 14px}.bigprice small{display:block;font-size:14px;font-weight:600;color:var(--muted)}
+.sep{height:1.5px;background:var(--line);margin:18px 0}
 .kv dt{color:var(--muted)}.kv dd{margin:0;text-align:end;font-weight:600}
 .kv .tot{font-weight:800;font-size:18px;border-top:1.5px dashed var(--line);padding-top:10px}
 .kv .tot+dd{border-top:1.5px dashed var(--line);padding-top:10px;font-size:18px;font-weight:800}
@@ -659,6 +660,8 @@ function renderOrder() {
   const cur = o.item?.currency;
   const track = step === undefined ? "" : `<div class="track">${T[lang].tr.map((s, i) => `<div class="${i < step ? "d" : i === step ? "c" : ""}">${s}</div>`).join("")}</div>`;
   const pr = prices(o);
+  // A quote: the price and, right under it, how to pay. No separate Pay step.
+  const priceFirst = o.status === "quoted" || (o.status === "awaiting_payment" && d.showMethods);
   const tomanRow = o.irr && o.item && o.item.currency !== "IRR" ? `<dt class="tot">${t("in_toman")}</dt><dd>${o.irr.exact ? "" : "≈ "}${toman(o.irr.minor)}</dd>` : "";
   const priceRows = o.item ? `${pr.sub ? `<div class="bigprice">${pr.main}<small>${pr.sub}</small></div>` : ""}<dl class="kv">
       <dt>${t("item")}</dt><dd>${money(o.item.amountMinor, cur)}</dd>
@@ -674,12 +677,12 @@ function renderOrder() {
     ${track}
     <div class="grid">
       <div class="stack" style="gap:16px">
-        <section class="card">${paySection(d) || `<div class="muted small">${esc(T[lang].st[o.status])}</div>`}</section>
+        <section class="card">${priceFirst && priceRows ? `<h2>${t("price")}</h2>${priceRows}<div class="sep"></div>` : ""}${paySection(d) || `<div class="muted small">${esc(T[lang].st[o.status])}</div>`}</section>
         <section class="card"><h2>${t("msgs")}</h2><div class="chat" id="chat">${msgs}</div>
           <form class="send" id="send"><textarea id="msgtext" rows="1" maxlength="2000" placeholder="${t("msg_ph")}"></textarea><button class="btn primary" type="submit">${t("send")}</button></form></section>
       </div>
       <div class="stack" style="gap:16px">
-        ${priceRows ? `<section class="card"><h2>${t("price")}</h2>${priceRows}</section>` : ""}
+        ${priceRows && !priceFirst ? `<section class="card"><h2>${t("price")}</h2>${priceRows}</section>` : ""}
         <section class="card"><h2>${t("details")}</h2><dl class="kv small">
           ${o.planName ? `<dt>${t("plan")}</dt><dd>${esc(o.planName)}</dd>` : ""}
           ${o.link ? `<dt>${t("link")}</dt><dd class="ltr" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(o.link.replace(/^https?:\/\//, ""))}</a></dd>` : ""}

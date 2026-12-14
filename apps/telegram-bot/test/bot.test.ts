@@ -116,6 +116,9 @@ describe('telegram flow', () => {
     await press(900, `adm:qok:${order!.ref}`);
     const quoteMsg = calls.find(c => c.method === 'sendMessage' && c.payload.chat_id === '100');
     expect(quoteMsg?.payload.text).toContain('27.00 USD');
+    // Payment comes right after the price: the ways to pay are on the quote message itself.
+    const payButtons = JSON.stringify(quoteMsg?.payload.reply_markup);
+    expect(payButtons).toContain(`ord:pm:${order!.ref}:card_irr`);
 
     // Customer pays.
     await press(100, `ord:pay:${order!.ref}`);
@@ -285,11 +288,13 @@ describe('telegram flow', () => {
     expect(p.lastText()).toContain('✅ <b>Duo · monthly</b>');
     await p.press(101, 'req:plan:1');
     await p.press(101, 'req:login:no');
+    expect(JSON.stringify(p.calls.at(-1)?.payload?.reply_markup)).toContain('Submit and pay');
     await p.press(101, 'req:submit');
     const c2 = (await p.paychi.users.findByPlatform('telegram', '101'))!;
     const [second] = await p.paychi.orders.listForUser(c2.id);
     expect(second).toMatchObject({ status: 'quoted', planName: 'Duo · monthly', totalMinor: 1710 });
     expect(p.calls.some(c => c.payload?.text?.includes('ready to pay'))).toBe(true);
+    expect(p.calls.some(c => c.payload?.text?.includes('ready to pay') && JSON.stringify(c.payload.reply_markup).includes(`ord:pm:${second!.ref}:`))).toBe(true);
   });
 
   it('lets staff teach, list and remove a plan price; the site stays out of the catalog', async () => {
