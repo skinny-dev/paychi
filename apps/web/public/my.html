@@ -299,7 +299,8 @@ function money(minor, cur) {
 const num = (n, max = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: max }).format(n);
 const toman = rials => `${num(rials / 10, 1)} ${lang === "fa" ? "تومان" : "Toman"}`;
 const rial = rials => `${num(rials)} ${lang === "fa" ? "ریال" : "IRR"}`;
-let curPref = (() => { try { return localStorage.getItem("paychi-cur") === "orig" ? "orig" : "toman"; } catch { return "toman"; } })();
+// Shared with the website ('toman' | 'usd' | 'orig'); the portal shows toman or the original currency, so 'usd' reads as original.
+let curPref = (() => { try { return ["orig", "usd"].includes(localStorage.getItem("paychi-cur")) ? "orig" : "toman"; } catch { return "toman"; } })();
 /** The order's price two ways: toman (exact once a payment is chosen, else ≈ today's rate) and the original currency. */
 function prices(o) {
   const orig = o.totalMinor != null && o.item ? money(o.totalMinor, o.item.currency) : "";
