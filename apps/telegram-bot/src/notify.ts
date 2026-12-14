@@ -80,6 +80,14 @@ async function notifyCustomer(paychi: Paychi, api: Api, { order: o, from, to, ac
 }
 
 async function notifyOperators(paychi: Paychi, api: Api, { order: o, to, actor }: OrderEvent, operatorChatId?: string | null, extra = '') {
+  // Paid without an operator (gateway match, demo button, web): operators need to know, and a test must be unmistakable.
+  if (to === 'paid' && actor.type !== 'operator') {
+    const demo = await paychi.gateway.isDemoPaid(o.id);
+    const head = demo ? '🧪 <b>TEST payment, no money received</b>' : '💰 <b>Paid</b> (gateway confirmed)';
+    await alertOperators(paychi, api, `${head} · <b>${o.ref}</b> · ${escapeHtml(o.title)}${demo ? '\nDo not fulfil it with real money.' : ''}`,
+      new InlineKeyboard().text('Open', `adm:o:${o.ref}`), operatorChatId);
+    return;
+  }
   const interesting = to === 'submitted' || to === 'payment_submitted' || (to === 'cancelled' && actor.type === 'user');
   if (!interesting) return;
   const text = `${STATUS_LABELS_EN[to]} <b>${o.ref}</b> · ${escapeHtml(o.title)}${extra}`;
