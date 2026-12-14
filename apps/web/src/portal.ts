@@ -126,7 +126,8 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       payment,
       options: [
         ...options.filter(x => x.available).map(x => ({ id: x.method.id, label: x.method.label, type: x.method.type, amountMinor: x.payAmountMinor, currency: x.method.currency, available: true, balanceMinor: x.balanceMinor ?? null })),
-        ...paychi.config.paymentMethods.filter(m => !m.enabled && m.comingSoon).map(m => ({ id: m.id, label: m.label, type: m.type, amountMinor: null, currency: m.currency, available: false })),
+        // Coming soon, unless demo mode already offers it above.
+        ...paychi.config.paymentMethods.filter(m => !m.enabled && m.comingSoon && !options.some(x => x.available && x.method.id === m.id)).map(m => ({ id: m.id, label: m.label, type: m.type, amountMinor: null, currency: m.currency, available: false })),
       ],
       // Pay from wallet: shown even when the balance is short, with what's missing, so the customer can top up.
       wallet: (() => {
