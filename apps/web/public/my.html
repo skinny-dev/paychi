@@ -83,7 +83,7 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
 .row:hover{border-color:var(--accent);transform:translateY(-1px)}
 .row .t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .m{grid-column:1;color:var(--muted);font-size:14px;display:flex;gap:10px;flex-wrap:wrap}
-.row .amt{font-weight:800;text-align:end}
+.row .amt{font-weight:800;text-align:end}.row .amt small{display:block;font-weight:500;font-size:12.5px;color:var(--muted)}
 .pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--chip);color:var(--accent)}
 .pill i{width:7px;height:7px;border-radius:50%;background:currentColor}
 .pill.act{background:var(--lime);color:var(--ink0)}
@@ -106,6 +106,8 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
 .track .d{color:var(--muted)}.track .d::before{background:var(--blue)}
 .track .c{color:var(--ink)}.track .c::before{background:linear-gradient(90deg,var(--blue),var(--lime))}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0}
+.bigprice{font-size:26px;font-weight:900;margin:-4px 0 14px}.bigprice small{display:block;font-size:14px;font-weight:600;color:var(--muted)}
+.sep{height:1.5px;background:var(--line);margin:18px 0}
 .kv dt{color:var(--muted)}.kv dd{margin:0;text-align:end;font-weight:600}
 .kv .tot{font-weight:800;font-size:18px;border-top:1.5px dashed var(--line);padding-top:10px}
 .kv .tot+dd{border-top:1.5px dashed var(--line);padding-top:10px;font-size:18px;font-weight:800}
@@ -167,6 +169,7 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
       <span class="tag" data-t="panel"></span>
     </a>
     <span class="sp"></span>
+    <button class="iconbtn" id="cur" type="button"></button>
     <button class="iconbtn" id="lang" type="button" aria-label="Language"></button>
     <button class="iconbtn" id="theme" type="button" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
     <div class="menu hide" id="usermenu">
@@ -208,6 +211,7 @@ const T = {
     pay_title: "پرداخت کارت به کارت", pay_amount: "مبلغ دقیق", pay_card: "شماره کارت", pay_holder: "به نام", pay_bank: "بانک", pay_deadline: "مهلت پرداخت",
     pay_exact: "<b>دقیقاً همین مبلغ</b> را واریز کنید (حتی یک ریال کمتر یا بیشتر نه). پرداخت شما خودکار شناسایی می‌شود و نیازی به ارسال رسید نیست.",
     pay_nocard: "شماره کارت را پشتیبانی در تلگرام برایتان می‌فرستد.", pay_left: "{m} دقیقه مانده", pay_over: "مهلت تمام شد. روش پرداخت را دوباره انتخاب کنید تا مبلغ تازه بگیرید.",
+    cur_toman: "تومان", cur_orig: "ارز اصلی", cur_switch: "نمایش قیمت به تومان یا ارز اصلی", orig_price: "قیمت به ارز اصلی", in_toman: "به تومان", rate_note: "با نرخ امروز، تقریبی. مبلغ دقیق هنگام انتخاب روش پرداخت قفل می‌شود.", exact_rial: "مبلغ دقیق به ریال (برای اپ بانک)",
     change_method: "تغییر روش پرداخت", demo_pay: "پرداخت آزمایشی (بدون پول)", receipt_tg: "ارسال رسید در تلگرام",
     checking: "پرداخت شما در حال بررسی است. معمولاً چند دقیقه طول می‌کشد.", processing: "پرداخت تأیید شد و سفارش در حال انجام است.",
     delivered: "تحویل", files_tg: "فایل‌های تحویل در تلگرام برایتان فرستاده شده است.", reason: "دلیل",
@@ -250,6 +254,7 @@ const T = {
     pay_title: "Card to card", pay_amount: "Exact amount", pay_card: "Card number", pay_holder: "Name on card", pay_bank: "Bank", pay_deadline: "Pay by",
     pay_exact: "Transfer <b>exactly this amount</b> (not one rial more or less). Your payment is matched automatically; no receipt needed.",
     pay_nocard: "Support will send you the card number on Telegram.", pay_left: "{m} min left", pay_over: "Time's up. Choose the payment method again to get a fresh amount.",
+    cur_toman: "Toman", cur_orig: "Original", cur_switch: "Show prices in toman or the original currency", orig_price: "Original price", in_toman: "In toman", rate_note: "At today's rate, approximate. The exact amount is locked when you choose how to pay.", exact_rial: "Exact amount in rial (for bank apps)",
     change_method: "Change payment method", demo_pay: "Demo payment (no money)", receipt_tg: "Send a receipt in Telegram",
     checking: "We're checking your payment. This usually takes a few minutes.", processing: "Payment confirmed: we're working on your order.",
     delivered: "Delivery", files_tg: "Delivery files were sent to you on Telegram.", reason: "Reason",
@@ -285,10 +290,25 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const loc = () => (lang === "fa" ? "fa-IR" : "en-US");
 function money(minor, cur) {
   if (minor == null || !cur) return "";
+  if (cur === "IRR") return toman(minor);
   const e = EXP[cur] ?? 2;
   const n = new Intl.NumberFormat(loc(), { minimumFractionDigits: e, maximumFractionDigits: e }).format(minor / 10 ** e);
   const name = lang === "fa" ? ({ IRR: "ریال", USD: "دلار", EUR: "یورو", USDT: "تتر" }[cur] ?? cur) : cur;
   return `<span class="ltr">${n}</span> ${name}`.replace('class="ltr"', lang === "fa" ? "" : 'class="ltr"');
+}
+// Rial amounts are shown in toman (1 toman = 10 rial); bank transfers also show the exact rial figure.
+const num = (n, max = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: max }).format(n);
+const toman = rials => `${num(rials / 10, 1)} ${lang === "fa" ? "تومان" : "Toman"}`;
+const rial = rials => `${num(rials)} ${lang === "fa" ? "ریال" : "IRR"}`;
+// Shared with the website ('toman' | 'usd' | 'orig'); the portal shows toman or the original currency, so 'usd' reads as original.
+let curPref = (() => { try { return ["orig", "usd"].includes(localStorage.getItem("paychi-cur")) ? "orig" : "toman"; } catch { return "toman"; } })();
+/** The order's price two ways: toman (exact once a payment is chosen, else ≈ today's rate) and the original currency. */
+function prices(o) {
+  const orig = o.totalMinor != null && o.item ? money(o.totalMinor, o.item.currency) : "";
+  const tm = o.irr ? (o.irr.exact ? "" : "≈ ") + toman(o.irr.minor) : "";
+  if (!tm) return { main: orig, sub: "" };
+  if (!orig || o.item.currency === "IRR") return { main: tm, sub: "" };
+  return curPref === "orig" ? { main: orig, sub: tm } : { main: tm, sub: orig };
 }
 const date = (d, time = true) => d ? new Intl.DateTimeFormat(lang === "fa" ? "fa-IR-u-ca-persian" : "en-GB", { timeZone: "Asia/Tehran", year: "numeric", month: "short", day: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(d)) : "";
 const label = l => (l && (l[lang] ?? l.en)) || "";
@@ -325,9 +345,12 @@ function applyLang() {
   document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
   document.title = lang === "fa" ? "پنل پی‌چی · Paychi" : "Paychi · Client panel";
   $("#lang").textContent = lang === "fa" ? "EN" : "فا";
+  $("#cur").textContent = curPref === "orig" ? t("cur_orig") : t("cur_toman");
+  $("#cur").title = $("#cur").ariaLabel = t("cur_switch");
   document.querySelectorAll("[data-t]").forEach(el => (el.textContent = t(el.dataset.t)));
 }
 $("#lang").onclick = () => { lang = lang === "fa" ? "en" : "fa"; try { localStorage.setItem("paychi-lang", lang); } catch {} applyLang(); route(); };
+$("#cur").onclick = () => { curPref = curPref === "orig" ? "toman" : "orig"; try { localStorage.setItem("paychi-cur", curPref); } catch {} applyLang(); if (me) route(); };
 $("#theme").onclick = () => {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const cur = document.documentElement.dataset.theme || (dark ? "dark" : "light");
@@ -519,7 +542,7 @@ async function loadOrders(reset) {
   list.innerHTML = orders.map(o => `<a class="row" href="#/o/${esc(o.ref)}">
       <div class="t">${esc(o.title)}</div><div>${pill(o.status)}</div>
       <div class="m"><span class="en">${esc(o.ref)}</span><span>${date(o.createdAt, false)}</span></div>
-      <div class="amt">${o.pay ? money(o.pay.amountMinor, o.pay.currency) : o.totalMinor != null && o.item ? money(o.totalMinor, o.item.currency) : ""}</div>
+      <div class="amt">${(p => `${p.main}${p.sub ? `<small>${p.sub}</small>` : ""}`)(prices(o))}</div>
     </a>`).join("") + (r.more ? `<button class="btn line" id="more" type="button">${t("more")}</button>` : "");
   const more = $("#more");
   if (more) more.onclick = () => loadOrders(false).catch(fail);
@@ -560,7 +583,8 @@ function paySection(d) {
     const cardNo = p.card ? p.card.number.replace(/(\d{4})(?=\d)/g, "$1 ") : "";
     return `<div class="payhero">
       <div class="lbl">${esc(label(p.method.label))}</div>
-      <div class="line"><div><div class="lbl">${t("pay_amount")}</div><div class="big">${money(p.amountMinor, p.currency)}</div></div>${copyBtn(digits)}</div>
+      <div class="line"><div><div class="lbl">${t("pay_amount")}</div><div class="big">${money(p.amountMinor, p.currency)}</div></div>${copyBtn(p.currency === "IRR" ? String(p.amountMinor / 10) : digits)}</div>
+      ${p.currency === "IRR" ? `<div class="line"><div><div class="lbl">${t("exact_rial")}</div><div style="font-weight:800;font-size:18px">${rial(p.amountMinor)}</div></div>${copyBtn(digits)}</div>` : ""}
       ${p.card ? `<div class="line"><div style="flex:1"><div class="lbl">${t("pay_card")}</div><div class="cardno en">${esc(cardNo)}</div></div>${copyBtn(p.card.number)}</div>
       <div class="line"><div><div class="lbl">${t("pay_holder")}</div><div>${esc(p.card.holder)}</div></div><div style="text-align:end"><div class="lbl">${t("pay_bank")}</div><div>${esc(label(p.card.bank))}</div></div></div>`
         : `<div class="note">${t("pay_nocard")}</div>`}
@@ -585,12 +609,16 @@ function renderOrder() {
   const step = TRACK[o.status];
   const cur = o.item?.currency;
   const track = step === undefined ? "" : `<div class="track">${T[lang].tr.map((s, i) => `<div class="${i < step ? "d" : i === step ? "c" : ""}">${s}</div>`).join("")}</div>`;
-  const priceRows = o.item ? `<dl class="kv">
+  const pr = prices(o);
+  // A quote: the price and, right under it, how to pay. No separate Pay step.
+  const priceFirst = o.status === "quoted" || (o.status === "awaiting_payment" && d.showMethods);
+  const tomanRow = o.irr && o.item && o.item.currency !== "IRR" ? `<dt class="tot">${t("in_toman")}</dt><dd>${o.irr.exact ? "" : "≈ "}${toman(o.irr.minor)}</dd>` : "";
+  const priceRows = o.item ? `${pr.sub ? `<div class="bigprice">${pr.main}<small>${pr.sub}</small></div>` : ""}<dl class="kv">
       <dt>${t("item")}</dt><dd>${money(o.item.amountMinor, cur)}</dd>
       ${o.feeMinor != null ? `<dt>${t("fee")}</dt><dd>${money(o.feeMinor, cur)}</dd>` : ""}
       ${o.totalMinor != null ? `<dt class="tot">${t("total")}</dt><dd>${money(o.totalMinor, cur)}</dd>` : ""}
-      ${o.pay ? `<dt>${t("to_pay")}</dt><dd>${money(o.pay.amountMinor, o.pay.currency)}</dd>` : ""}
-    </dl>${o.quoteNote ? `<p class="small muted" style="white-space:pre-wrap">${esc(o.quoteNote)}</p>` : ""}` : "";
+      ${tomanRow}
+    </dl>${o.irr && !o.irr.exact && tomanRow ? `<p class="small muted">${t("rate_note")}</p>` : ""}${o.quoteNote ? `<p class="small muted" style="white-space:pre-wrap">${esc(o.quoteNote)}</p>` : ""}` : "";
   const msgs = d.messages.length
     ? d.messages.map(m => `<div class="msg ${m.from === "customer" ? "me" : "op"}">${esc(m.text)}<small>${m.from === "customer" ? t("you") : t("team")} · ${date(m.at)}</small></div>`).join("")
     : `<p class="muted small">${t("msgs_empty")}</p>`;
@@ -599,18 +627,18 @@ function renderOrder() {
     ${track}
     <div class="grid">
       <div class="stack" style="gap:16px">
-        <section class="card">${paySection(d) || `<div class="muted small">${esc(T[lang].st[o.status])}</div>`}</section>
+        <section class="card">${priceFirst && priceRows ? `<h2>${t("price")}</h2>${priceRows}<div class="sep"></div>` : ""}${paySection(d) || `<div class="muted small">${esc(T[lang].st[o.status])}</div>`}</section>
         <section class="card"><h2>${t("msgs")}</h2><div class="chat" id="chat">${msgs}</div>
           <form class="send" id="send"><textarea id="msgtext" rows="1" maxlength="2000" placeholder="${t("msg_ph")}"></textarea><button class="btn primary" type="submit">${t("send")}</button></form></section>
       </div>
       <div class="stack" style="gap:16px">
-        ${priceRows ? `<section class="card"><h2>${t("price")}</h2>${priceRows}</section>` : ""}
+        ${priceRows && !priceFirst ? `<section class="card"><h2>${t("price")}</h2>${priceRows}</section>` : ""}
         <section class="card"><h2>${t("details")}</h2><dl class="kv small">
           ${o.planName ? `<dt>${t("plan")}</dt><dd>${esc(o.planName)}</dd>` : ""}
           ${o.link ? `<dt>${t("link")}</dt><dd class="ltr" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(o.link.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
           <dt>${t("created")}</dt><dd>${date(o.createdAt)}</dd><dt>${t("updated")}</dt><dd>${date(o.updatedAt)}</dd></dl>
           <div class="secret box" style="margin-top:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            <div>${o.hasCredentials ? t("login_sent") : cfg.credentials ? t("cred_help") : t("login_add")}</div></div>
+            <div>${o.hasCredentials ? t("login_sent") : cfg.credentials ? t("cred_help") : t("login_add")}${!cfg.credentials && o.open ? ` <a href="${esc(d.telegramUrl)}" target="_blank" rel="noopener">${t("add_in_bot")}</a>` : ""}</div></div>
           ${cfg.credentials && o.open ? `<details class="cred"><summary>${o.hasCredentials ? t("cred_replace") : t("cred_title")}</summary>
             <form id="credform" class="stack" style="margin-top:10px"><textarea class="field" id="credtext" rows="3" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="${t("cred_ph")}" required></textarea>
             <button class="btn primary sm" type="submit">${t("cred_send")}</button></form></details>` : ""}

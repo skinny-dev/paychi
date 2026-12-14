@@ -169,6 +169,29 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
     return { reply: r.reply.slice(0, 400), options: r.options.slice(0, 4).map(o => o.slice(0, 40)), result };
   }
 
+
+  // Rial rates for showing prices in toman, plus the standard fee as a share of the price.
+  let ratesCache: { at: number; v: unknown } | null = null;
+  async function rates() {
+    if (ratesCache && Date.now() - ratesCache.at < 60_000) return ratesCache.v;
+    const list = await paychi.rates.list();
+    const irr: Record<string, number> = {};
+    let updatedAt: Date | null = null;
+    for (const r of list) {
+      if (r.quote !== 'IRR') continue;
+      irr[r.base] = r.rate;
+      if (!updatedAt || r.updatedAt > updatedAt) updatedAt = r.updatedAt;
+    }
+    let feePercent: number | null = null;
+    try {
+      const q = await paychi.orders.preview(100_00, paychi.config.baseCurrency);
+      feePercent = Math.round((q.feeMinor / q.itemAmountMinor) * 10000) / 100;
+    } catch { /* no rate yet */ }
+    const v = { irr, feePercent, updatedAt };
+    ratesCache = { at: Date.now(), v };
+    return v;
+  }
+
   async function preview(amountMinor: number | null, currency: string) {
     if (!amountMinor || !/^[A-Za-z]{3,4}$/.test(currency)) throw new HttpError(400, 'bad_amount');
     try {
@@ -293,6 +316,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         return json(200, await clarify(str(b.text, 1000), history, b.lang === 'fa' ? 'fa' : 'en'));
       }
       if (p === '/api/popular' && req.method === 'GET') return json(200, { items: await popular() });
+      if (p === '/api/rates' && req.method === 'GET') return json(200, await rates());
       if (p === '/api/understand' && req.method === 'POST') {
         limit(`understand:${ip}`, 30);
         return json(200, await understand(str((await body(req)).text)));

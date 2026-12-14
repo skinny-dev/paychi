@@ -39,6 +39,8 @@ export function toMinor(major: number, currency: string): number {
 }
 
 export function formatMoney(minor: number, currency: string, locale = 'en'): string {
+  // People in Iran think in toman (1 toman = 10 rials), so rial amounts are shown in toman.
+  if (currency === 'IRR') return formatToman(minor, locale);
   const exp = currencyExponent(currency);
   const n = new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', {
     minimumFractionDigits: exp,
@@ -58,4 +60,16 @@ export function convertMinor(minor: number, from: string, to: string, rate: numb
 export function roundUp(minor: number, step: number): number {
   if (!step || step <= 1) return minor;
   return Math.ceil(minor / step) * step;
+}
+
+/** "6,578,000 Toman" / «۶٬۵۷۸٬۰۰۰ تومان» for an amount in rials. */
+export function formatToman(rials: number, locale = 'en'): string {
+  const n = new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 1 }).format(rials / 10);
+  return locale === 'fa' ? `${n} تومان` : `${n} Toman`;
+}
+
+/** "65,780,000 IRR" / «۶۵٬۷۸۰٬۰۰۰ ریال»: the exact rial figure, for bank transfers. */
+export function formatRial(rials: number, locale = 'en'): string {
+  const n = new Intl.NumberFormat(locale === 'fa' ? 'fa-IR' : 'en-US', { maximumFractionDigits: 0 }).format(rials);
+  return locale === 'fa' ? `${n} ریال` : `${n} IRR`;
 }

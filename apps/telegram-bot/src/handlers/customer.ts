@@ -1,9 +1,9 @@
 import { Composer, InlineKeyboard, Keyboard } from 'grammy';
 import { extractUrls, formatMoney, hostOf, isTopUp, planScore, planWordsIn, fromText, isInvoiceLink, normalizePersianPrice, normalizeRef, parseAmount, PaychiError } from '@paychi/core';
-import type { PlanOffer } from '@paychi/core';
+import type { Order, PlanOffer } from '@paychi/core';
 import type { BotContext, Draft } from '../context.ts';
 import { escapeHtml, t } from '../i18n.ts';
-import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, paymentInstructions } from '../views.ts';
+import { homeButton, languageKeyboard, mainMenu, orderKeyboard, orderText, payMethodsKeyboard, paymentInstructions } from '../views.ts';
 import { errorKey, fileFromMessage, show } from '../util.ts';
 import { alertOperators, operatorTargets } from '../notify.ts';
 
@@ -108,8 +108,8 @@ async function showTopUp(ctx: BotContext, site: string | null) {
   }
   const kb = new InlineKeyboard();
   for (const [i, usd] of TOP_UP_USD.entries()) {
-    const priced = await priceWithFee(ctx, usd * 100, 'USD');
-    const total = priced ? ` → ${formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang)}` : '';
+    const { short } = await planLine(ctx, '', '', usd * 100, 'USD');
+    const total = ` → ${short}`;
     kb.text(`$${usd}${total}`, `req:top:${usd}`);
     if (i % 2) kb.row();
   }
@@ -135,6 +135,24 @@ async function priceWithFee(ctx: BotContext, amountMinor: number, currency: stri
   // The rial estimate: from a method customers can use, else from card-to-card before a card is set up.
   const method = q.methods.find(m => m.available) ?? q.methods.find(m => m.reason === 'no_card');
   return { q, method };
+}
+
+/**
+ * One plan line, toman first with the site's own price beside it:
+ * "✅ Pro · monthly: 6,578,000 Toman / original 20.00 USD + fee 2.80 USD".
+ * Falls back to the foreign total when there is no rate. `short` is for buttons.
+ */
+async function planLine(ctx: BotContext, mark: string, name: string, amountMinor: number, currency: string, categoryId?: string | null) {
+  const priced = await priceWithFee(ctx, amountMinor, currency, categoryId);
+  const price = formatMoney(amountMinor, currency, ctx.lang);
+  const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : price;
+  const fee = priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?';
+  const local = priced?.method?.payAmountMinor !== undefined && currency !== priced.method.method.currency
+    ? formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang) : null;
+  const line = local
+    ? t(ctx.lang, 'plan_line_local', { mark, name: escapeHtml(name), local, price, fee })
+    : t(ctx.lang, 'plan_line', { mark, name: escapeHtml(name), price, fee, total, pay: '' });
+  return { line, short: local ?? total, price };
 }
 
 /** "1.00 USD" / "free", and the offer's length in the customer's language. */
@@ -163,19 +181,13 @@ async function showPlans(ctx: BotContext, url: string, planWords: string[] = [])
   const lines: string[] = [];
   const kb = new InlineKeyboard();
   for (const [i, p] of plans.entries()) {
-    const priced = await priceWithFee(ctx, p.amountMinor, p.currency);
-    const price = formatMoney(p.amountMinor, p.currency, ctx.lang);
-    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : '?';
-    const pay = priced?.method?.payAmountMinor !== undefined
-      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
+    const mark = p.verified ? '✅' : '≈';
+    const { line, short } = await planLine(ctx, mark, p.name, p.amountMinor, p.currency);
     const picked = best > 0 && planScore(p.name, planWords) === best;
-    lines.push((picked ? '👉 ' : '') + t(ctx.lang, 'plan_line', {
-      mark: p.verified ? '✅' : '≈', name: escapeHtml(p.name), price,
-      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
-    }));
+    lines.push((picked ? '👉 ' : '') + line);
     if (p.wasMinor) lines.push(t(ctx.lang, 'plan_was', { price: formatMoney(p.wasMinor, p.currency, ctx.lang) }));
     if (p.offer) lines.push(t(ctx.lang, 'plan_offer', offerText(ctx, p.offer)));
-    kb.text(`${picked ? '👉 ' : ''}${p.verified ? '✅' : '≈'} ${p.name} · ${price}`.slice(0, 60), `req:plan:${i}`).row();
+    kb.text(`${picked ? '👉 ' : ''}${mark} ${p.name} · ${short}`.slice(0, 60), `req:plan:${i}`).row();
   }
   if (plans.some(p => p.offer)) lines.push('', t(ctx.lang, 'plans_offer_note'));
   kb.text(t(ctx.lang, 'btn_plan_other'), 'req:other').row().text(t(ctx.lang, 'btn_cancel'), 'm:home');
@@ -289,7 +301,9 @@ async function showSummary(ctx: BotContext) {
     }
   }
   lines.push(t(ctx.lang, 'sum_login', { value: t(ctx.lang, d.credentials ? 'yes' : 'no') }));
-  const kb = new InlineKeyboard().text(t(ctx.lang, 'btn_submit'), 'req:submit').row()
+  // A confirmed plan price is quoted on the spot, so the next screen is the payment.
+  const instant = !!d.planName && !!d.plans?.some(p => p.verified && p.name === d.planName && p.amountMinor === d.amountMinor);
+  const kb = new InlineKeyboard().text(t(ctx.lang, instant ? 'btn_submit_pay' : 'btn_submit'), 'req:submit').row()
     .text(t(ctx.lang, 'btn_restart'), d.productId ? `cat:p:${d.productId}` : 'req:new').text(t(ctx.lang, 'btn_cancel'), 'm:home');
   await show(ctx, t(ctx.lang, 'req_summary', { summary: lines.join('\n') }), kb);
 }
@@ -310,7 +324,7 @@ customer.callbackQuery('req:submit', async ctx => {
       });
   for (const f of d.productId ? d.files : []) await ctx.paychi.orders.addFile(order.ref, ctx.user.id, f);
   if (order.status === 'quoted') {
-    await show(ctx, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang), orderKeyboard(order, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
+    await showPayStep(ctx, order, t(ctx.lang, 'req_submitted_quoted', { ref: order.ref }) + '\n\n' + orderText(ctx.paychi, order, ctx.lang));
   } else {
     await show(ctx, t(ctx.lang, 'req_submitted', { ref: order.ref }),
       new InlineKeyboard().text(t(ctx.lang, 'btn_view_order'), `ord:v:${order.ref}`).row().text(t(ctx.lang, 'btn_home'), 'm:home'));
@@ -370,16 +384,9 @@ customer.callbackQuery(/^cat:p:(\d+)$/, async ctx => {
   const lines: string[] = [];
   for (const v of variants) {
     const label = ctx.lang === 'fa' ? v.labelFa : v.labelEn;
-    const priced = await priceWithFee(ctx, v.amountMinor!, v.currency!, p.categoryId);
-    const price = formatMoney(v.amountMinor!, v.currency!, ctx.lang);
-    const total = priced ? formatMoney(priced.q.totalMinor, priced.q.itemCurrency, ctx.lang) : price;
-    const pay = priced?.method?.payAmountMinor !== undefined
-      ? ` ≈ ${formatMoney(priced.method.payAmountMinor, priced.method.method.currency, ctx.lang)}` : '';
-    lines.push(t(ctx.lang, 'plan_line', {
-      mark: v.verified ? '✅' : '≈', name: escapeHtml(label), price,
-      fee: priced ? formatMoney(priced.q.feeMinor, priced.q.itemCurrency, ctx.lang) : '?', total, pay,
-    }));
-    kb.text(`${label} · ${total}`.slice(0, 60), `cat:o:${p.id}:${v.id}`).row();
+    const { line, short } = await planLine(ctx, v.verified ? '✅' : '≈', label, v.amountMinor!, v.currency!, p.categoryId);
+    lines.push(line);
+    kb.text(`${label} · ${short}`.slice(0, 60), `cat:o:${p.id}:${v.id}`).row();
   }
   kb.text(t(ctx.lang, 'btn_plan_other'), `cat:o:${p.id}:0`).row();
   kb.text(t(ctx.lang, 'btn_home'), 'm:home');
@@ -412,11 +419,22 @@ async function listOrders(ctx: BotContext) {
   await show(ctx, t(ctx.lang, 'orders_title'), kb);
 }
 
+/** A priced order with the payment methods right under the price, plus the usual order buttons. */
+async function showPayStep(ctx: BotContext, o: Order, text: string) {
+  const kb = await payMethodsKeyboard(ctx.paychi, o, ctx.lang);
+  if (!kb) return show(ctx, text + '\n\n' + t(ctx.lang, 'pay_none'), orderKeyboard(o, ctx.lang));
+  const rest = orderKeyboard(o, ctx.lang).inline_keyboard.filter(row => !row.some(b => 'callback_data' in b && b.callback_data === `ord:pay:${o.ref}`));
+  for (const row of rest) kb.row(...row);
+  await show(ctx, text + '\n\n' + t(ctx.lang, 'pay_choose', { ref: o.ref }), kb);
+}
+
 async function viewOrder(ctx: BotContext, ref: string) {
   try {
     const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
     let text = orderText(ctx.paychi, o, ctx.lang);
     if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff));
+    // Priced and not paid yet: the ways to pay come right after the price.
+    if (o.status === 'quoted') return showPayStep(ctx, o, text);
     await show(ctx, text, orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
   } catch (err) {
     if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
@@ -430,15 +448,9 @@ customer.callbackQuery(/^ord:v:(PC-\w+)$/, async ctx => { await ctx.answerCallba
 customer.callbackQuery(/^ord:pay:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   const ref = ctx.match[1]!;
-  const options = (await ctx.paychi.orders.paymentOptions(ref, ctx.user.id)).filter(o => o.available);
-  if (!options.length) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
-  const kb = new InlineKeyboard();
-  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
-  for (const m of ctx.paychi.config.paymentMethods) {
-    const o = options.find(x => x.method.id === m.id);
-    if (o) kb.text(`${m.label[ctx.lang]} · ${formatMoney(o.payAmountMinor!, m.currency, ctx.lang)}`, `ord:pm:${ref}:${m.id}`).row();
-    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[ctx.lang]} · ${t(ctx.lang, 'pay_soon')}`, 'ord:soon').row();
-  }
+  const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
+  const kb = await payMethodsKeyboard(ctx.paychi, o, ctx.lang);
+  if (!kb) return show(ctx, t(ctx.lang, 'pay_none'), new InlineKeyboard().text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`));
   kb.text(t(ctx.lang, 'btn_back'), `ord:v:${ref}`);
   await show(ctx, t(ctx.lang, 'pay_choose', { ref }), kb);
 });

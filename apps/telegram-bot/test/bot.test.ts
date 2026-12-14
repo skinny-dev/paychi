@@ -111,17 +111,20 @@ describe('telegram flow', () => {
     await press(900, `adm:quote:${order!.ref}`);
     await text(900, '25 USD fee 2\nIncludes VAT');
     expect(lastText()).toContain('Quote preview');
-    expect(lastText()).toContain('27,000,000 IRR');
+    expect(lastText()).toContain('2,700,000 Toman');
     calls.length = 0;
     await press(900, `adm:qok:${order!.ref}`);
     const quoteMsg = calls.find(c => c.method === 'sendMessage' && c.payload.chat_id === '100');
     expect(quoteMsg?.payload.text).toContain('27.00 USD');
+    // Payment comes right after the price: the ways to pay are on the quote message itself.
+    const payButtons = JSON.stringify(quoteMsg?.payload.reply_markup);
+    expect(payButtons).toContain(`ord:pm:${order!.ref}:card_irr`);
 
     // Customer pays.
     await press(100, `ord:pay:${order!.ref}`);
     await press(100, `ord:pm:${order!.ref}:card_irr`);
     // 27,000,000 IRR plus the gateway's unique tail, on the configured card.
-    expect(lastText()).toMatch(/27,0\d\d,000 IRR/);
+    expect(lastText()).toMatch(/2,70\d,\d00 Toman \(27,0\d\d,000 IRR\)/);
     expect(lastText()).toContain('6104-3377-1111-2222');
     await press(100, `ord:rcpt:${order!.ref}`);
     await text(100, 'tracking 123456');
@@ -263,9 +266,9 @@ describe('telegram flow', () => {
       await p.press(userId, 'req:next');
     };
     await order(100);
-    // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR at the test rate.
+    // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR = 1,140,000 Toman at the test rate, with the original price below.
     expect(p.lastText()).toContain('Plans on tunes.example');
-    expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: 10\.00 USD \+ fee 1\.40 USD = 11\.40 USD ≈ 11,400,000 IRR/);
+    expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: <b>1,140,000 Toman<\/b>\n +<i>original price 10\.00 USD \+ fee 1\.40 USD<\/i>/);
     await p.press(100, 'req:plan:0');
     await p.press(100, 'req:login:no');
     expect(p.lastText()).toContain('Plan: Individual · monthly');
@@ -285,11 +288,13 @@ describe('telegram flow', () => {
     expect(p.lastText()).toContain('✅ <b>Duo · monthly</b>');
     await p.press(101, 'req:plan:1');
     await p.press(101, 'req:login:no');
+    expect(JSON.stringify(p.calls.at(-1)?.payload?.reply_markup)).toContain('Submit and pay');
     await p.press(101, 'req:submit');
     const c2 = (await p.paychi.users.findByPlatform('telegram', '101'))!;
     const [second] = await p.paychi.orders.listForUser(c2.id);
     expect(second).toMatchObject({ status: 'quoted', planName: 'Duo · monthly', totalMinor: 1710 });
     expect(p.calls.some(c => c.payload?.text?.includes('ready to pay'))).toBe(true);
+    expect(p.calls.some(c => c.payload?.text?.includes('ready to pay') && JSON.stringify(c.payload.reply_markup).includes(`ord:pm:${second!.ref}:`))).toBe(true);
   });
 
   it('lets staff teach, list and remove a plan price; the site stays out of the catalog', async () => {
@@ -369,7 +374,7 @@ describe('telegram flow', () => {
     };
     await p.text(100, 'https://tunes.example/');
     await p.press(100, 'req:next');
-    expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: 6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
+    expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: [^\n]*\n[^\n]*6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
     expect(p.lastText()).toContain('was 120.00 USD');
     await p.press(100, 'm:home');
 
@@ -495,7 +500,8 @@ describe('requests from the website', () => {
     expect(menu.flat().some(b => b.callback_data === 'cat:home')).toBe(false); // no separate "Popular services" button
     await p.press(100, menu[0]![1]!.callback_data!);
     // Claude Max 5x: 100 USD + 14% = 114 USD.
-    expect(p.lastText()).toContain('≈ <b>Max 5x · monthly</b>: 100.00 USD + fee 14.00 USD = 114.00 USD');
+    expect(p.lastText()).toContain('≈ <b>Max 5x · monthly</b>: <b>11,400,000 Toman</b>');
+    expect(p.lastText()).toContain('original price 100.00 USD + fee 14.00 USD');
     const kb = p.calls.filter(c => c.payload?.reply_markup?.inline_keyboard).at(-1)!.payload.reply_markup.inline_keyboard as { text: string; callback_data: string }[][];
     const max = kb.flat().find(b => b.text.startsWith('Max 5x'))!;
     await p.press(100, max.callback_data);

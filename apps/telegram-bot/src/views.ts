@@ -1,5 +1,5 @@
 import { InlineKeyboard } from 'grammy';
-import { formatMoney, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
+import { formatMoney, formatRial, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
@@ -82,11 +82,30 @@ export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, 
   const noCard = lang === 'fa' ? '(شماره کارت را پشتیبانی همین‌جا می‌فرستد)' : '(support will send the card number here)';
   const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : noCard;
   const text = m.instructions[lang]
-    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
+    // Bank apps ask for rials, so a rial transfer shows both: "6,578,100 Toman (65,781,000 IRR)".
+    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang)
+      + (o.payCurrency === 'IRR' ? ` (${formatRial(o.payAmountMinor, lang)})` : ''))
     .replace('{ref}', o.ref)
     .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-')
     .replace('{card}', cardNo)
     .replace('{holder}', open?.card?.holder ?? '-')
     .replace('{bank}', open?.card?.bank[lang] ?? '-');
   return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + (demo ? '\n\n' + t(lang, 'pay_demo_note') : '');
+}
+
+/**
+ * The payment step: one button per way to pay, with the toman amount, so a priced order goes
+ * straight to payment. Null when nothing can take the payment yet.
+ */
+export async function payMethodsKeyboard(paychi: Paychi, o: Order, lang: Lang): Promise<InlineKeyboard | null> {
+  const options = (await paychi.orders.paymentOptions(o.ref, o.userId)).filter(x => x.available);
+  if (!options.length) return null;
+  const kb = new InlineKeyboard();
+  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
+  for (const m of paychi.config.paymentMethods) {
+    const x = options.find(y => y.method.id === m.id);
+    if (x) kb.text(`${m.label[lang]} · ${formatMoney(x.payAmountMinor!, m.currency, lang)}`, `ord:pm:${o.ref}:${m.id}`).row();
+    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[lang]} · ${t(lang, 'pay_soon')}`, 'ord:soon').row();
+  }
+  return kb;
 }

@@ -135,6 +135,17 @@ describe('client portal', () => {
     expect(JSON.stringify(d)).not.toContain('hunter2');
     expect(JSON.stringify(await a.json(`/api/my/orders/${o.ref}`))).not.toContain('hunter2');
     expect(await paychi.orders.revealCredentials(o.ref, operator.id)).toBe('user@x.com / hunter2');
+    // Not over plain http from another machine: only https behind the proxy (or this machine, as in this test).
+    // A request from another machine (here: from 127.0.0.2) over plain http.
+    const fromElsewhere = (path: string, method = 'GET', data?: unknown) => new Promise<{ status: number; body: string }>((ok, bad) => {
+      const cookie = [...a.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+      const rq = request(base + path, { method, localAddress: '127.0.0.2', headers: { 'x-paychi': '1', cookie, 'content-type': 'application/json' } }, res => {
+        let body = ''; res.on('data', c => (body += c)); res.on('end', () => ok({ status: res.statusCode!, body }));
+      });
+      rq.on('error', bad); rq.end(data === undefined ? undefined : JSON.stringify(data));
+    });
+    expect(JSON.parse((await fromElsewhere('/api/my/config')).body).credentials).toBe(false);
+    expect((await fromElsewhere(`/api/my/orders/${o.ref}/credentials`, 'POST', { text: 'x' })).status).toBe(403);
 
     expect((await other.go(`/api/my/orders/${o.ref}`)).status).toBe(404);
     expect((await other.go(`/api/my/orders/${o.ref}/cancel`, {})).status).toBe(404);
