@@ -59,6 +59,7 @@ describe('card-to-card gateway', () => {
     const [outcome, ...rest] = await paychi.gateway.processNew();
     expect(rest).toHaveLength(0);
     expect(outcome).toMatchObject({ kind: 'matched', payment: { status: 'verified' }, order: { ref: a.ref, status: 'paid' } });
+    expect(await paychi.gateway.isDemoPaid(a.id)).toBe(false);
     expect((await paychi.orders.get(b.ref)).status).toBe('awaiting_payment');
 
     const balances = await paychi.gateway.balances();
@@ -182,6 +183,7 @@ describe('card-to-card gateway', () => {
     expect(await s.paychi.gateway.demoPay(o.ref, s.customer.id)).toMatchObject({ status: 'paid' });
     expect(await s.paychi.gateway.balances()).toEqual([]);
     expect((await s.paychi.gateway.paymentsForOrder(o.id))[0]).toMatchObject({ status: 'verified', verifiedBy: 'demo' });
+    expect(await s.paychi.gateway.isDemoPaid(o.id)).toBe(true);
   });
 
   it('records conversion to USDT and the transfer to the broker', async () => {

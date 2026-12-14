@@ -43,9 +43,11 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   const o = await ctx.paychi.orders.get(ref);
   const user = await ctx.paychi.users.get(o.userId);
   const files = await ctx.paychi.orders.attachments(o.id);
+  const demoPaid = await ctx.paychi.gateway.isDemoPaid(o.id);
   const m = (n: number | null, c: string | null) => (n !== null && c ? formatMoney(n, c) : '-');
   const lines = [
     `<b>${o.ref}</b> · ${o.kind} · ${STATUS_LABELS_EN[o.status]}`,
+    demoPaid ? '🧪 <b>TEST PAYMENT: no money was received for this order.</b>' : '',
     `Customer: <a href="tg://user?id=${user.platformUserId}">${escapeHtml(user.displayName || 'open chat')}</a> ${user.username ? '@' + escapeHtml(user.username) : ''} (tg ${user.platformUserId}, ${user.language})`,
     user.phone ? `Phone: <code>${escapeHtml(user.phone)}</code>` : 'Phone: not shared',
     `Created: ${formatDate(o.createdAt, 'en')}`,
@@ -71,7 +73,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   if (o.link) kb.text('📋 Site plans', `adm:plans:${o.ref}`);
   kb.row();
   if (o.status === 'payment_submitted') kb.text('✅ Payment OK', `adm:paid:${o.ref}`).text('⚠️ Payment problem', `adm:pp:${o.ref}`).row();
-  if (o.status === 'paid') kb.text('📦 Complete', `adm:done:${o.ref}`).row();
+  if (o.status === 'paid') kb.text(demoPaid ? '📦 Complete (test payment)' : '📦 Complete', demoPaid ? `adm:donetest:${o.ref}` : `adm:done:${o.ref}`).row();
   if (files.length) kb.text(`📎 Files (${files.length})`, `adm:files:${o.ref}`);
   if (o.hasCredentials && !TERMINAL.includes(o.status)) kb.text('🔐 Show login', `adm:cred:${o.ref}`);
   kb.row();
@@ -257,6 +259,14 @@ staff.callbackQuery(/^adm:paid:(PC-\w+)$/, async ctx => {
   await ctx.answerCallbackQuery();
   await ctx.paychi.orders.verifyPayment(ctx.match[1]!, ctx.user.id);
   await adminOrderView(ctx, ctx.match[1]!);
+});
+
+// A test-paid order: make the operator say yes before delivering anything.
+staff.callbackQuery(/^adm:donetest:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const ref = ctx.match[1]!;
+  await show(ctx, `<b>${ref}</b>\n🧪 This order was paid with a <b>TEST payment</b>. No money was received.\nComplete it anyway?`,
+    new InlineKeyboard().text('Yes, complete it', `adm:done:${ref}`).row().text('✖️ Cancel', `adm:o:${ref}`));
 });
 
 for (const [cb, step, prompt] of [

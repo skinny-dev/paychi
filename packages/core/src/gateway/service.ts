@@ -147,6 +147,12 @@ export class GatewayService {
     return toPayment(rows[0]);
   }
 
+  /** The order was paid with a demo (test) payment: no money was received. */
+  async isDemoPaid(orderId: number): Promise<boolean> {
+    const { rows } = await this.db.query(`SELECT 1 FROM payments WHERE order_id = $1 AND status = 'verified' AND verified_by = 'demo' LIMIT 1`, [orderId]);
+    return rows.length > 0;
+  }
+
   async paymentsForOrder(orderId: number): Promise<Payment[]> {
     const { rows } = await this.db.query('SELECT * FROM payments WHERE order_id = $1 ORDER BY id DESC', [orderId]);
     return rows.map(toPayment);
