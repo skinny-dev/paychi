@@ -1,0 +1,53 @@
+# Builds the Waychi Android app (the card-to-card SMS forwarder) and keeps the APK as a download.
+# Actions → "Waychi Android" → latest run → Artifacts → waychi-apk.
+# Release signing (stable updates): add repository secrets WAYCHI_KEYSTORE_B64, WAYCHI_KEYSTORE_PASSWORD,
+# WAYCHI_KEY_ALIAS, WAYCHI_KEY_PASSWORD. Without them a debug-signed APK is built.
+name: Waychi Android
+
+on:
+  push:
+    paths:
+      - 'android/waychi/**'
+      - '.github/workflows/waychi-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android/waychi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.WAYCHI_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/waychi.jks"
+            echo "WAYCHI_KEYSTORE=$RUNNER_TEMP/waychi.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        env:
+          WAYCHI_KEYSTORE_PASSWORD: ${{ secrets.WAYCHI_KEYSTORE_PASSWORD }}
+          WAYCHI_KEY_ALIAS: ${{ secrets.WAYCHI_KEY_ALIAS }}
+          WAYCHI_KEY_PASSWORD: ${{ secrets.WAYCHI_KEY_PASSWORD }}
+        run: |
+          if [ -n "$WAYCHI_KEYSTORE" ]; then gradle --no-daemon assembleRelease; else gradle --no-daemon assembleDebug; fi
+          mkdir -p dist && cp app/build/outputs/apk/*/*.apk dist/
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waychi-apk
+          path: android/waychi/dist/*.apk
+          retention-days: 30

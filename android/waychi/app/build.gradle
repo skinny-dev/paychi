@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.waychi.sms'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.waychi.sms'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    // Release signing comes from CI secrets (never from git: the repository is public).
+    def ks = System.getenv('WAYCHI_KEYSTORE')
+    signingConfigs {
+        if (ks) {
+            release {
+                storeFile file(ks)
+                storePassword System.getenv('WAYCHI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('WAYCHI_KEY_ALIAS')
+                keyPassword System.getenv('WAYCHI_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks) signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
