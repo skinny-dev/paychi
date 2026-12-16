@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>پنل پی‌چی · Paychi</title>
+<script>try{const l=localStorage.getItem("paychi-lang")==="en"?"en":"fa";document.documentElement.lang=l;document.documentElement.dir=l==="fa"?"rtl":"ltr";const t=localStorage.getItem("paychi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230500FF'/%3E%3Crect x='14' y='28' width='72' height='50' rx='12' fill='%23fff'/%3E%3Crect x='14' y='42' width='72' height='7' fill='%230500FF'/%3E%3Cpath d='M41 62h18c0 6-4 9-9 9s-9-3-9-9Z' fill='%23C8FF00'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;
+--blue:#0500FF;--soft:#CCCBFF;--lime:#C8FF00;--ink0:#0D0B33;--night:#07061A;
+--bg:light-dark(#F5F5FF,#07061A);--ink:light-dark(#0D0B33,#EEEEFF);--muted:light-dark(#5D5B85,#9E9CC4);--faint:light-dark(#8583AA,#706E99);
+--panel:light-dark(#FFFFFF,#100E28);--panel2:light-dark(#EEEEFC,#17153A);--line:light-dark(#DEDDF5,#23214A);
+--accent:light-dark(#0500FF,#8C88FF);--chip:light-dark(#E6E5FF,#1E1B52);
+--ok:light-dark(#0A7D4F,#38D99A);--warn:light-dark(#9A5B00,#FFC14D);--bad:light-dark(#B3261E,#FF8A80);
+--font:var(--font-fa,Tahoma,sans-serif);--r:20px}
+:root[lang=en]{--font:var(--font-en,system-ui,sans-serif)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--font);min-height:100vh;-webkit-font-smoothing:antialiased;
+background-image:radial-gradient(70% 45% at 50% -10%,color-mix(in srgb,var(--blue) 16%,transparent),transparent 70%)}
+a{color:var(--accent)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px;border-radius:8px}
+.ltr{direction:ltr;unicode-bidi:isolate}
+.en{font-family:var(--font-en,system-ui,sans-serif);direction:ltr;unicode-bidi:isolate;display:inline-block}
+h1{overflow-wrap:anywhere}
+.brand .tag{white-space:nowrap}@media(max-width:480px){.brand .tag{display:none}.iconbtn{padding:0 10px}}
+.wrap{max-width:980px;margin:0 auto;padding:0 clamp(14px,4vw,28px)}
+header.top{display:flex;align-items:center;gap:12px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+.brand .wm{height:26px;width:auto;display:block}
+.brand .tag{font-size:13px;font-weight:700;color:var(--muted);border:1.5px solid var(--line);border-radius:999px;padding:1px 10px}
+.sp{flex:1}
+.iconbtn{border:1.5px solid var(--line);background:var(--panel);border-radius:999px;height:38px;min-width:38px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:14px;color:var(--ink)}
+.iconbtn:hover{border-color:var(--accent)}
+.menu{position:relative}
+.menu .pop{position:absolute;inset-inline-end:0;top:46px;background:var(--panel);border:1.5px solid var(--line);border-radius:16px;padding:8px;min-width:230px;box-shadow:0 20px 50px -20px rgba(5,0,80,.45);z-index:10;display:none}
+.menu.open .pop{display:block}
+.pop .who{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.pop .who b{display:block}.pop .who small{color:var(--muted)}
+.pop button{display:block;width:100%;text-align:start;background:none;border:0;padding:9px 10px;border-radius:10px;font-size:15px}
+.pop button:hover{background:var(--panel2)}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:var(--r);padding:clamp(18px,3vw,26px)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:12px 18px;font-weight:700;font-size:16px;text-decoration:none;transition:transform .12s,filter .15s}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--blue);color:#fff}.btn.primary:hover{filter:brightness(1.15)}
+.btn.lime{background:var(--lime);color:var(--ink0)}
+.btn.ghost{background:var(--panel2);color:var(--ink)}
+.btn.line{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.danger{background:transparent;border:1.5px solid color-mix(in srgb,var(--bad) 50%,transparent);color:var(--bad)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.sm{padding:8px 12px;font-size:14px;border-radius:11px}
+.muted{color:var(--muted)}.small{font-size:14px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.2;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+:root[lang=fa] h1{letter-spacing:0}
+h2{font-size:19px;margin:0 0 12px;font-weight:800}
+/* login */
+.login{min-height:calc(100vh - 80px);display:grid;place-items:center;padding:20px 0 60px}
+.login .card{width:min(460px,100%);text-align:center;padding:clamp(26px,5vw,40px)}
+.mascot{width:96px;height:96px;margin:0 auto 10px;display:block}
+.mascot .body{fill:var(--blue)}
+.code{font-size:44px;font-weight:900;letter-spacing:.18em;color:var(--accent);margin:4px 0 2px;direction:ltr;font-family:var(--font-en,system-ui)}
+.steps{text-align:start;margin:18px 0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:10px;margin:8px 0;color:var(--muted);font-size:15px}
+.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--chip);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:13px}
+.spin{width:16px;height:16px;border-radius:50%;border:2.5px solid currentColor;border-inline-end-color:transparent;animation:r .8s linear infinite;display:inline-block}
+@keyframes r{to{transform:rotate(360deg)}}
+.stack{display:grid;gap:10px}
+.err{color:var(--bad);font-size:14px;min-height:20px}
+/* list */
+.hello{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:14px 0 18px}
+.tabs{display:inline-flex;background:var(--panel2);border-radius:14px;padding:4px;gap:2px}
+.tabs button{border:0;background:none;padding:8px 14px;border-radius:11px;font-weight:700;font-size:14px;color:var(--muted)}
+.tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 0 var(--line)}
+.tabs .n{font-size:12px;background:var(--chip);color:var(--accent);border-radius:999px;padding:0 7px;margin-inline-start:6px}
+.list{display:grid;gap:10px;margin-top:14px}
+.row{display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:center;padding:16px 18px;text-decoration:none;color:var(--ink);border-radius:18px;background:var(--panel);border:1.5px solid var(--line);transition:border-color .15s,transform .15s}
+.row:hover{border-color:var(--accent);transform:translateY(-1px)}
+.row .t{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .m{grid-column:1;color:var(--muted);font-size:14px;display:flex;gap:10px;flex-wrap:wrap}
+.row .amt{font-weight:800;text-align:end}.row .amt small{display:block;font-weight:500;font-size:12.5px;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--chip);color:var(--accent)}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.act{background:var(--lime);color:var(--ink0)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.pill.off{background:var(--panel2);color:var(--muted)}
+.empty{text-align:center;padding:40px 20px}
+.empty .mascot{width:80px;height:80px;opacity:.9}
+/* detail */
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;font-weight:700;font-size:14px;margin:8px 0 10px}
+.back:hover{color:var(--ink)}
+:root[dir=rtl] .flip{transform:scaleX(-1)}
+.dhead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px}
+.dhead .ref{font-weight:700;color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.track{display:flex;gap:4px;margin:4px 0 18px}
+.track div{flex:1;text-align:center;font-size:12px;color:var(--faint);font-weight:700}
+.track div::before{content:"";display:block;height:6px;border-radius:99px;background:var(--panel2);margin-bottom:6px}
+.track .d{color:var(--muted)}.track .d::before{background:var(--blue)}
+.track .c{color:var(--ink)}.track .c::before{background:linear-gradient(90deg,var(--blue),var(--lime))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0}
+.bigprice{font-size:26px;font-weight:900;margin:-4px 0 14px}.bigprice small{display:block;font-size:14px;font-weight:600;color:var(--muted)}
+.sep{height:1.5px;background:var(--line);margin:18px 0}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:end;font-weight:600}
+.kv .tot{font-weight:800;font-size:18px;border-top:1.5px dashed var(--line);padding-top:10px}
+.kv .tot+dd{border-top:1.5px dashed var(--line);padding-top:10px;font-size:18px;font-weight:800}
+.box{border-radius:16px;background:var(--panel2);padding:14px 16px}
+.payhero{background:var(--ink0);color:#fff;border-radius:var(--r);padding:clamp(18px,3vw,24px);position:relative;overflow:hidden}
+.payhero::after{content:"";position:absolute;inset-inline-end:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--blue) 70%,transparent),transparent 70%)}
+.payhero>*{position:relative;z-index:1}
+.payhero .lbl{font-size:13px;color:#B9B8E8;margin-bottom:2px}
+.payhero .big{font-size:clamp(24px,4.4vw,32px);font-weight:900;letter-spacing:.02em}
+.payhero .cardno{font-size:clamp(20px,4vw,26px);font-weight:800;letter-spacing:.08em;direction:ltr;text-align:start}
+:root[dir=rtl] .payhero .cardno{text-align:end}
+.payhero .line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.payhero .line:last-of-type{border-bottom:0}
+.copy{flex:none;border:0;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:13px;padding:7px 11px}
+.copy:hover{background:rgba(255,255,255,.2)}.copy.done{background:var(--lime);color:var(--ink0)}
+.note{font-size:14px;color:#D6D5F5;margin-top:10px}
+.note b{color:var(--lime)}
+.methods{display:grid;gap:8px}
+.method{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:start;border:1.5px solid var(--line);background:var(--panel);border-radius:14px;padding:14px 16px;font-weight:700}
+.method:hover:not([disabled]){border-color:var(--accent)}
+.method[disabled]{opacity:.6;cursor:not-allowed}
+.method small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+.method .a{color:var(--accent);white-space:nowrap}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding:2px}
+.msg{max-width:86%;padding:9px 13px;border-radius:16px;font-size:15px;white-space:pre-wrap;word-break:break-word}
+.msg small{display:block;font-size:11.5px;opacity:.7;margin-top:2px}
+.msg.me{align-self:flex-end;background:var(--blue);color:#fff;border-end-end-radius:6px}
+.msg.op{align-self:flex-start;background:var(--panel2);border-end-start-radius:6px}
+.send{display:flex;gap:8px;margin-top:12px}
+.send textarea{flex:1;resize:none;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:10px 12px;min-height:46px;max-height:140px}
+.send textarea:focus{outline:none;border-color:var(--accent)}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tl li:last-child{border-bottom:0}
+.tl span:last-child{color:var(--muted)}
+.secret{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.secret svg{flex:none;margin-top:2px}
+.toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:var(--ink0);color:#fff;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none;z-index:50}
+.toast.on{opacity:1;transform:none}
+.foot{color:var(--faint);font-size:13px;text-align:center;padding:30px 0 40px}
+.skeleton{height:74px;border-radius:18px;background:linear-gradient(90deg,var(--panel),var(--panel2),var(--panel));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.hide{display:none!important}
+.field{width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px;font-size:17px}
+.field:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
+.code-in{font-family:var(--font-en,system-ui);text-align:center;font-size:26px;font-weight:800;letter-spacing:.4em}
+.or{display:flex;align-items:center;gap:10px;color:var(--faint);font-size:13px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:700;padding:0;text-decoration:underline}
+.namebox{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.namebox input{flex:1;min-width:180px;padding:9px 12px;font-size:16px}
+.cred{margin-top:12px}.cred summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:14px}
+.cred textarea{font-size:15px;resize:vertical}
+/* wallet */
+.wchip{text-decoration:none;white-space:nowrap}.wchip b{font-weight:800}@media(max-width:560px){.wchip b{display:none}}
+.wstrip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:14px 18px;text-decoration:none;color:var(--ink)}
+.wstrip .ico{width:40px;height:40px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;flex:none}
+.wstrip .bal{font-size:20px;font-weight:900}
+.whero .big{font-size:clamp(30px,6vw,42px)}
+.prods{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.prods span{font-size:12.5px;font-weight:700;border-radius:999px;padding:2px 10px;background:rgba(255,255,255,.1);color:#fff;font-family:var(--font-en,system-ui)}
+.prods span i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:6px;vertical-align:1px}
+.amts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.amts button{border:1.5px solid var(--line);background:var(--panel);border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px}
+.amts button.on,.amts button:hover{border-color:var(--accent);color:var(--accent)}
+.wtx{list-style:none;margin:0;padding:0}
+.wtx li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.wtx li:last-child{border-bottom:0}
+.wtx .in{color:var(--ok);font-weight:800}.wtx .out{font-weight:800}
+.wtx small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+.method.wallet{border-color:color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 6%,var(--panel))}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#/" aria-label="Paychi">
+      <svg class="wm" viewBox="112 -6 282 104" role="img" aria-label="Paychi"><g transform="translate(120 72.00) scale(0.08998)"><path fill="currentColor" d="M342 10Q295.25 10.0 255.25 -6.75Q215.25 -23.5 188.875 -53.25Q162.5 -83.0 156.5 -121.5V-360.0Q162.5 -398.5 189.0 -430.125Q215.5 -461.75 255.42391304347825 -480.375Q295.3478260869565 -499.0 342 -499Q413 -499 467.0 -466.25Q521.0 -433.5 551.5 -375.875Q582.0 -318.25 582.0 -244.25Q582.0 -170.5 551.5 -113.25Q521 -56 467.0 -23.0Q413 10 342 10ZM50.5 207.5V-489.0H225V-366.3464125560538L196.25 -247.5L221.25 -128.5V207.5ZM309.4254807692308 -145.0Q338.03125 -145.0 359.765625 -157.875Q381.5 -170.75 393.75 -193.3013698630137Q406.0 -215.8527397260274 406.0 -244.77739726027397Q406 -274 393.75 -296.125Q381.5 -318.25 359.9490291262136 -331.125Q338.3980582524272 -344.0 310.4490291262136 -344.0Q282.5 -344.0 260.8804347826087 -331.364010989011Q239.26086956521738 -318.72802197802196 227.1304347826087 -296.38461538461536Q215.0 -274.04120879120876 215.0 -244.5989010989011Q215.0 -215.75 226.75 -193.25Q238.5 -170.75 260.125 -157.875Q281.75 -145.0 309.4254807692308 -145.0ZM837.5 10.0Q769.5 10.0 716.625 -23.0Q663.75 -56.0 633.625 -113.25Q603.5 -170.5 603.5 -244.25Q603.5 -318.25 633.625 -375.875Q663.75 -433.5 716.625 -466.25Q769.5 -499.0 837.5 -499.0Q883.5 -499.0 921.5 -482.25Q959.5 -465.5 984.125 -435.75Q1008.75 -406.0 1014.0 -367.5V-121.5Q1008.75 -83.0 984.25 -53.25Q959.75 -23.5 921.625 -6.75Q883.5 10.0 837.5 10.0ZM875 -145Q918 -145 944.25 -172.875Q970.5 -200.75 970.5 -244.5Q970.5 -274.0 958.75 -296.125Q947.0 -318.25 925.5 -331.125Q904 -344 875.75 -344.0Q847.75 -344.0 826.25 -331.125Q804.75 -318.25 792.125 -295.75Q779.5 -273.25 779.5 -244.5Q779.5 -215.75 791.75 -193.25Q804.0 -170.75 825.875 -157.875Q847.75 -145.0 875 -145ZM964.25 0.0V-131.25L989.25 -250.5L964.25 -368.75V-489.0H1135V0ZM1363.25 1.25 1166.5 -489.0H1352.75L1473.25 -85.75H1400.0L1521 -489H1706.75L1506.25 1.25ZM1247.25 207.5 1391.75 -111.5 1506.25 1.25 1421.75 207.5ZM1979.5 11.5Q1901.75 11.5 1839.375 -21.5Q1777.0 -54.5 1741.0 -112.625Q1705.0 -170.75 1705.0 -243.75Q1705.0 -317.75 1741.375 -375.75Q1777.75 -433.75 1840.5 -467.125Q1903.25 -500.5 1981.75 -500.5Q2039.25 -500.5 2086.25 -481.625Q2133.25 -462.75 2171.75 -425.0L2061.5 -314.5Q2046.5 -329.75 2027.125 -337.375Q2007.75 -345.0 1981.75 -345.0Q1953.5 -345.0 1931.0 -332.5Q1908.5 -320.0 1895.125 -297.75Q1881.75 -275.5 1881.75 -245.25Q1881.75 -215.25 1895.125 -192.5Q1908.5 -169.75 1931.375 -156.875Q1954.25 -144.0 1981.75 -144.0Q2010 -144 2030.125 -153.125Q2050.25 -162.25 2065.25 -179.0L2175.5 -68.5Q2134.75 -28.5 2087.375 -8.5Q2040.0 11.5 1979.5 11.5ZM2535.5 0.0V-276.25Q2535.5 -310.0 2515.5 -329.375Q2495.5 -348.75 2464.8112244897957 -348.75Q2443.9362244897957 -348.75 2427.593112244898 -340.0Q2411.25 -331.25 2402.125 -314.875Q2393.0 -298.5 2393.0 -276.25L2325.25 -307.75Q2325.25 -366.5 2349.625 -409.375Q2374.0 -452.25 2417.2239847715737 -475.625Q2460.4479695431473 -499.0 2517.3489847715737 -499.0Q2575.75 -499.0 2619.25 -475.375Q2662.75 -451.75 2686.375 -410.75Q2710.0 -369.75 2710 -316V0ZM2218.5 0.0V-729.0H2393V0ZM2781.5 0.0V-489.0H2956V0Z"/></g><circle cx="378.08" cy="11.55" r="13.05" fill="#C8FF00"/></svg>
+      <span class="tag" data-t="panel"></span>
+    </a>
+    <span class="sp"></span>
+    <a class="iconbtn wchip hide" id="wchip" href="#/wallet" aria-label="Wallet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3" fill="currentColor"/></svg><b id="wbal"></b></a>
+    <button class="iconbtn" id="cur" type="button"></button>
+    <button class="iconbtn" id="lang" type="button" aria-label="Language"></button>
+    <button class="iconbtn" id="theme" type="button" aria-label="Theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg></button>
+    <div class="menu hide" id="usermenu">
+      <button class="iconbtn" id="userbtn" type="button" aria-haspopup="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="uname"></span></button>
+      <div class="pop" role="menu">
+        <div class="who"><b id="uname2"></b><small class="ltr" id="uhandle"></small></div>
+        <button type="button" data-act="logout" data-t="logout"></button>
+        <button type="button" data-act="logoutall" data-t="logout_all"></button>
+      </div>
+    </div>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <div class="foot"><span data-t="foot"></span></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<template id="mascot"><svg class="mascot" viewBox="0 0 100 100" aria-hidden="true"><g transform="translate(7.5 9) scale(.85)"><mask id="mm"><rect x="-20" y="-20" width="140" height="140" fill="#fff"/><rect x="-20" y="32" width="140" height="9" fill="#000"/><rect x="29" y="50" width="6" height="13" rx="3" fill="#000"/><path d="M62 56.5a5 5 0 0 1 10 0" fill="none" stroke="#000" stroke-width="4.6" stroke-linecap="round"/></mask><rect class="body" mask="url(#mm)" x="5" y="19" width="90" height="63" rx="14"/><path d="M39.5 62h21a1.5 1.5 0 0 1 1.5 1.6C61.3 69.5 56.3 74 50 74s-11.3-4.5-12-10.4a1.5 1.5 0 0 1 1.5-1.6Z" fill="#C8FF00"/></g></svg></template>
+
+<script>
+"use strict";
+const T = {
+  fa: {
+    panel: "پنل مشتری", foot: "پی‌چی · پرداخت‌های خارجی شما را انجام می‌دهیم. دسترسی به موقعیت شما و سرویس بستگی دارد.",
+    login_title: "ورود به پنل پی‌چی", login_sub: "سفارش‌هایتان را ثبت کنید، پرداخت کنید، پیگیری کنید و با پشتیبانی در تماس باشید. ورود و ثبت‌نام یکی است.",
+    login_btn: "ورود با تلگرام", login_wait: "در تلگرام تأیید کنید", login_code: "کد ورود",
+    login_s1: "دکمه «باز کردن تلگرام» را بزنید.", login_s2: "در ربات پی‌چی مطمئن شوید همین کد را می‌بینید.", login_s3: "«بله، وارد شوم» را بزنید. این صفحه خودش وارد می‌شود.",
+    open_tg: "باز کردن تلگرام", restart: "شروع دوباره", waiting: "منتظر تأیید در تلگرام…",
+    denied: "ورود در تلگرام رد شد.", expired: "این درخواست ورود منقضی شد. دوباره شروع کنید.", link_bad: "این لینک ورود منقضی شده یا قبلاً استفاده شده است. از ربات یک لینک تازه بگیرید (/panel).",
+    or_widget: "یا با ویجت تلگرام:", tip_bot: "با تلگرام وارد شوید تا سفارش‌هایی که در ربات پی‌چی ثبت کرده‌اید هم اینجا باشند.",
+    hello: "سلام {name}", hello_sub: "سفارش‌هایتان اینجاست.", new_req: "درخواست تازه", in_bot: "در ربات",
+    tab_open: "در جریان", tab_all: "همه", tab_done: "بسته‌شده",
+    empty_open: "سفارش فعالی ندارید.", empty_all: "هنوز سفارشی ثبت نکرده‌اید.", empty_done: "سفارش بسته‌شده‌ای ندارید.", empty_cta: "لینک، فاکتور یا نام سرویس را در سایت یا ربات بفرستید تا قیمتش را ببینید.",
+    more: "بیشتر", back: "همه سفارش‌ها", refresh: "به‌روزرسانی",
+    st: { submitted: "در حال بررسی", quoted: "قیمت آماده است", awaiting_payment: "در انتظار پرداخت", payment_submitted: "بررسی پرداخت", paid: "در حال انجام", completed: "انجام شد", rejected: "امکان‌پذیر نیست", cancelled: "لغو شده" },
+    tr: ["ثبت", "قیمت", "پرداخت", "انجام", "تحویل"],
+    price: "قیمت", item: "مبلغ سرویس", fee: "کارمزد پی‌چی", total: "جمع", to_pay: "قابل پرداخت",
+    price_wait: "در حال بررسی قیمت هستیم. به‌محض آماده شدن، اینجا و در تلگرام خبرتان می‌کنیم. قبل از تأیید قیمت چیزی پرداخت نمی‌کنید.",
+    choose_method: "روش پرداخت را انتخاب کنید", soon: "به‌زودی", via_gateway: "از طریق درگاه پرداخت پی‌چی",
+    pay_title: "پرداخت کارت به کارت", pay_amount: "مبلغ دقیق", pay_card: "شماره کارت", pay_holder: "به نام", pay_bank: "بانک", pay_deadline: "مهلت پرداخت",
+    pay_exact: "<b>دقیقاً همین مبلغ</b> را واریز کنید (حتی یک ریال کمتر یا بیشتر نه). پرداخت شما خودکار شناسایی می‌شود و نیازی به ارسال رسید نیست.",
+    pay_nocard: "شماره کارت را پشتیبانی در تلگرام برایتان می‌فرستد.", pay_left: "{m} دقیقه مانده", pay_over: "مهلت تمام شد. روش پرداخت را دوباره انتخاب کنید تا مبلغ تازه بگیرید.",
+    cur_toman: "تومان", cur_orig: "ارز اصلی", cur_switch: "نمایش قیمت به تومان یا ارز اصلی", orig_price: "قیمت به ارز اصلی", in_toman: "به تومان", rate_note: "با نرخ امروز، تقریبی. مبلغ دقیق هنگام انتخاب روش پرداخت قفل می‌شود.", exact_rial: "مبلغ دقیق به ریال (برای اپ بانک)",
+    ipg_pay: "پرداخت آنلاین در درگاه بانک", ipg_note: "به صفحه امن شاپرک می‌روید و بعد از پرداخت، سفارش خودکار تأیید می‌شود.", ipg_sandbox: "درگاه آزمایشی است: پول واقعی جابه‌جا نمی‌شود.", ipg_going: "در حال انتقال به درگاه بانک…",
+    change_method: "تغییر روش پرداخت", demo_pay: "پرداخت آزمایشی (بدون پول)", receipt_tg: "ارسال رسید در تلگرام",
+    checking: "پرداخت شما در حال بررسی است. معمولاً چند دقیقه طول می‌کشد.", processing: "پرداخت تأیید شد و سفارش در حال انجام است.",
+    delivered: "تحویل", files_tg: "فایل‌های تحویل در تلگرام برایتان فرستاده شده است.", reason: "دلیل",
+    copy: "کپی", copied: "کپی شد",
+    details: "جزئیات", link: "لینک", plan: "پلن", created: "ثبت", updated: "آخرین تغییر",
+    login_sent: "اطلاعات ورود فرستاده شده و رمزنگاری‌شده نگه داشته می‌شود. به دلیل امنیت هیچ‌وقت اینجا نمایش داده نمی‌شود و بعد از بسته شدن سفارش پاک می‌شود.",
+    login_add: "اگر سفارش به اطلاعات ورود حساب نیاز دارد، آن را فقط در ربات تلگرام بفرستید.", add_in_bot: "افزودن در ربات",
+    msgs: "پیام‌ها", msgs_empty: "سؤالی دارید؟ همین‌جا بنویسید. پاسخ اینجا و در تلگرام می‌رسد.", msg_ph: "پیام شما…", send: "ارسال", you: "شما", team: "پی‌چی",
+    history: "تاریخچه", cancel: "لغو سفارش", cancel_sure: "مطمئنید؟ لغو شود", cancelled_ok: "سفارش لغو شد.",
+    logout: "خروج", logout_all: "خروج از همه دستگاه‌ها", err: "مشکلی پیش آمد. دوباره تلاش کنید.", err_net: "اتصال برقرار نشد.", not_found: "این سفارش پیدا نشد.", rate: "کمی صبر کنید و دوباره تلاش کنید.",
+    or: "یا", with_phone: "شماره موبایل", with_email: "ایمیل", phone_ph: "۰۹۱۲ ۳۴۵ ۶۷۸۹", email_ph: "you@example.com",
+    send_code: "ارسال کد", code_sent_phone: "کد ۵ رقمی به {a} پیامک شد.", code_sent_email: "کد ۵ رقمی به {a} ایمیل شد.", code_ph: "کد ۵ رقمی",
+    verify: "ورود", change: "تغییر", resend: "ارسال دوباره", resend_in: "ارسال دوباره تا {s} ثانیه",
+    google_btn: "ورود با گوگل", tg_btn: "ورود با تلگرام", google_err: "ورود با گوگل انجام نشد. دوباره تلاش کنید.",
+    bad_code: "کد درست نیست.", code_expired: "کد منقضی شد. یک کد تازه بگیرید.", too_soon: "{s} ثانیه دیگر دوباره امتحان کنید.", too_many: "تعداد درخواست کد زیاد بود. کمی بعد دوباره امتحان کنید.",
+    send_failed: "ارسال کد انجام نشد. کمی بعد دوباره امتحان کنید.", unavailable_login: "این روش ورود هنوز فعال نیست.", invalid_input: "ورودی درست نیست. دوباره بررسی کنید.",
+    finish_req: "برای ادامه درخواستتان وارد شوید یا حساب بسازید. ورود و ثبت‌نام یکی است.", claiming: "درخواست شما در حال ثبت است…", claimed: "درخواست شما ثبت شد.", req_gone: "این درخواست منقضی شده یا متعلق به حساب دیگری است.",
+    name_q: "چه صدایتان کنیم؟", name_ph: "نام شما", save: "ذخیره",
+    cred_title: "اطلاعات ورود حساب", cred_ph: "مثلاً ایمیل و رمز عبور حساب سرویس", cred_send: "ارسال امن", cred_replace: "جایگزینی اطلاعات ورود", cred_ok: "اطلاعات ورود امن ذخیره شد.",
+    cred_help: "فقط اگر انجام سفارش واقعاً به آن نیاز دارد. رمزنگاری می‌شود، فقط اپراتورهای ما آن را می‌بینند، دوباره نمایش داده نمی‌شود و بعد از بسته شدن سفارش پاک می‌شود.",
+    unavailable: "این روش پرداخت الان در دسترس نیست.", not_allowed: "این کار در وضعیت فعلی سفارش ممکن نیست.",
+    w_title: "کیف پول پی‌چی", w_sub: "یک بار شارژ کنید و در همه سرویس‌های پی‌چی پرداخت کنید: سایت، ربات تلگرام و اپلیکیشن.", w_balance: "موجودی", w_open: "کیف پول",
+    w_demo: "از این مبلغ {a} پول آزمایشی است: فقط برای سفارش آزمایشی، قابل برداشت نیست.", w_held: "در انتظار واریز به حساب شما: {a}",
+    w_top: "شارژ کیف پول", w_amount: "مبلغ (تومان)", w_amount_ph: "مثلاً ۱٬۰۰۰٬۰۰۰", w_limits: "از {min} تا {max}", w_choose: "روش پرداخت",
+    w_top_title: "شارژ {ref}", w_top_exact: "<b>دقیقاً همین مبلغ</b> را واریز کنید. با رسیدن آن، کیف پول خودکار شارژ می‌شود.", w_top_demo: "این روش پرداخت در حالت آزمایشی است: «پرداخت آزمایشی» پول آزمایشی اضافه می‌کند. پول واقعی جابه‌جا نمی‌شود.",
+    w_top_cancel: "لغو این شارژ", w_top_done: "کیف پول شارژ شد.", w_waiting: "منتظر رسیدن واریز…",
+    w_out: "برداشت (نقد کردن)", w_out_sub: "موجودی را به کارت یا شبای خودتان واریز می‌کنیم، معمولاً همان روز کاری. قابل برداشت: {a}", w_out_none: "فعلاً مبلغی برای برداشت ندارید (حداقل {min}؛ پول آزمایشی قابل برداشت نیست).",
+    w_dest: "شماره کارت یا شبا", w_dest_ph: "6037… یا IR…", w_holder: "نام صاحب حساب", w_out_btn: "درخواست برداشت", w_out_ok: "درخواست برداشت ثبت شد.",
+    w_payouts: "برداشت‌ها", po: { pending: "در انتظار واریز", sent: "واریز شد", rejected: "انجام نشد", cancelled: "لغو شد" }, w_po_cancel: "لغو", w_po_cancelled: "برداشت لغو شد و مبلغ به کیف پول برگشت.",
+    w_hist: "تراکنش‌ها", w_hist_empty: "هنوز تراکنشی ندارید.",
+    wk: { topup: "شارژ", spend: "پرداخت", refund: "بازگشت وجه", payout: "برداشت", payout_return: "برگشت برداشت", demo_reset: "حذف پول آزمایشی" },
+    w_pay: "پرداخت از کیف پول", w_pay_bal: "موجودی: {a}", w_pay_short: "موجودی {a} است؛ {b} کم دارید", w_topup_for: "شارژ {a}", w_back_order: "بازگشت به سفارش {ref}", w_paid: "از کیف پول پرداخت شد.",
+    w_shared: "مشترک در همه محصولات پی‌چی", insufficient_balance: "موجودی کیف پول کافی نیست.", demo_off: "پرداخت آزمایشی خاموش است.",
+  },
+  en: {
+    panel: "Client panel", foot: "Paychi · we pay foreign services for you. Availability depends on your location and the service.",
+    login_title: "Log in to Paychi", login_sub: "Place orders, pay, track them and talk to support. Signing in and signing up are the same.",
+    login_btn: "Log in with Telegram", login_wait: "Confirm in Telegram", login_code: "Login code",
+    login_s1: "Tap “Open Telegram”.", login_s2: "In the Paychi bot, check that you see this same code.", login_s3: "Tap “Yes, log me in”. This page logs in by itself.",
+    open_tg: "Open Telegram", restart: "Start over", waiting: "Waiting for you in Telegram…",
+    denied: "The login was refused in Telegram.", expired: "This login request expired. Start again.", link_bad: "This login link has expired or was already used. Get a fresh one from the bot (/panel).",
+    or_widget: "Or with Telegram's widget:", tip_bot: "Use Telegram to see the orders you placed in the Paychi bot here too.",
+    hello: "Hi {name}", hello_sub: "Here are your orders.", new_req: "New request", in_bot: "In the bot",
+    tab_open: "Active", tab_all: "All", tab_done: "Closed",
+    empty_open: "No active orders.", empty_all: "You haven't placed an order yet.", empty_done: "No closed orders.", empty_cta: "Send a link, an invoice or a service name on the website or in the bot to see its price.",
+    more: "Load more", back: "All orders", refresh: "Refresh",
+    st: { submitted: "Under review", quoted: "Quote ready", awaiting_payment: "Awaiting payment", payment_submitted: "Checking payment", paid: "Processing", completed: "Completed", rejected: "Not possible", cancelled: "Cancelled" },
+    tr: ["Placed", "Quote", "Payment", "Processing", "Done"],
+    price: "Price", item: "Service price", fee: "Paychi fee", total: "Total", to_pay: "To pay",
+    price_wait: "We're checking the price. You'll hear here and on Telegram as soon as it's ready. You pay nothing before you accept it.",
+    choose_method: "Choose how to pay", soon: "Soon", via_gateway: "Through Paychi Gateway",
+    pay_title: "Card to card", pay_amount: "Exact amount", pay_card: "Card number", pay_holder: "Name on card", pay_bank: "Bank", pay_deadline: "Pay by",
+    pay_exact: "Transfer <b>exactly this amount</b> (not one rial more or less). Your payment is matched automatically; no receipt needed.",
+    pay_nocard: "Support will send you the card number on Telegram.", pay_left: "{m} min left", pay_over: "Time's up. Choose the payment method again to get a fresh amount.",
+    cur_toman: "Toman", cur_orig: "Original", cur_switch: "Show prices in toman or the original currency", orig_price: "Original price", in_toman: "In toman", rate_note: "At today's rate, approximate. The exact amount is locked when you choose how to pay.", exact_rial: "Exact amount in rial (for bank apps)",
+    ipg_pay: "Pay online on the bank page", ipg_note: "You go to the secure Shaparak page; the order is confirmed automatically after you pay.", ipg_sandbox: "Test gateway: no real money moves.", ipg_going: "Taking you to the bank page…",
+    change_method: "Change payment method", demo_pay: "Demo payment (no money)", receipt_tg: "Send a receipt in Telegram",
+    checking: "We're checking your payment. This usually takes a few minutes.", processing: "Payment confirmed: we're working on your order.",
+    delivered: "Delivery", files_tg: "Delivery files were sent to you on Telegram.", reason: "Reason",
+    copy: "Copy", copied: "Copied",
+    details: "Details", link: "Link", plan: "Plan", created: "Placed", updated: "Last change",
+    login_sent: "Login details were sent and are kept encrypted. For your safety they are never shown here, and they are deleted when the order closes.",
+    login_add: "If this order needs your account login, send it only in the Telegram bot.", add_in_bot: "Add in the bot",
+    msgs: "Messages", msgs_empty: "Questions? Write here. Replies arrive here and on Telegram.", msg_ph: "Your message…", send: "Send", you: "You", team: "Paychi",
+    history: "History", cancel: "Cancel order", cancel_sure: "Sure? Cancel it", cancelled_ok: "Order cancelled.",
+    logout: "Log out", logout_all: "Log out on all devices", err: "Something went wrong. Please try again.", err_net: "Couldn't connect.", not_found: "This order wasn't found.", rate: "Please wait a moment and try again.",
+    or: "or", with_phone: "Mobile number", with_email: "Email", phone_ph: "+98 912 345 6789", email_ph: "you@example.com",
+    send_code: "Send code", code_sent_phone: "We texted a 5-digit code to {a}.", code_sent_email: "We emailed a 5-digit code to {a}.", code_ph: "5-digit code",
+    verify: "Sign in", change: "Change", resend: "Resend", resend_in: "Resend in {s}s",
+    google_btn: "Continue with Google", tg_btn: "Continue with Telegram", google_err: "Google sign-in didn't work. Please try again.",
+    bad_code: "That code isn't right.", code_expired: "The code expired. Get a new one.", too_soon: "Try again in {s} seconds.", too_many: "Too many code requests. Try again a bit later.",
+    send_failed: "We couldn't send the code. Try again a bit later.", unavailable_login: "This way of signing in isn't on yet.", invalid_input: "That doesn't look right. Please check it.",
+    finish_req: "Sign in or create your account to finish your request. Signing in and signing up are the same.", claiming: "Saving your request…", claimed: "Your request is saved.", req_gone: "This request has expired or belongs to another account.",
+    name_q: "What should we call you?", name_ph: "Your name", save: "Save",
+    cred_title: "Account login details", cred_ph: "e.g. the service account's email and password", cred_send: "Send securely", cred_replace: "Replace login details", cred_ok: "Login details saved securely.",
+    cred_help: "Only if the order really needs it. It's encrypted, only our operators can read it, it's never shown again, and it's deleted when the order closes.",
+    unavailable: "This payment method isn't available right now.", not_allowed: "That's not possible in the order's current state.",
+    w_title: "Paychi Wallet", w_sub: "Top up once and pay across every Paychi service: the website, the Telegram bot and the app.", w_balance: "Balance", w_open: "Wallet",
+    w_demo: "{a} of this is test money: test orders only, it can't be cashed out.", w_held: "Waiting to be paid out to you: {a}",
+    w_top: "Top up", w_amount: "Amount (toman)", w_amount_ph: "e.g. 1,000,000", w_limits: "{min} to {max}", w_choose: "How to pay",
+    w_top_title: "Top-up {ref}", w_top_exact: "Transfer <b>exactly this amount</b>. Your wallet fills automatically when it arrives.", w_top_demo: "This way to pay is in test mode: “Demo payment” adds test money. No real money moves.",
+    w_top_cancel: "Cancel this top-up", w_top_done: "Wallet topped up.", w_waiting: "Waiting for your transfer…",
+    w_out: "Cash out", w_out_sub: "We send your balance to your own card or IBAN, usually the same working day. Available: {a}", w_out_none: "Nothing to cash out yet (at least {min}; test money can't be cashed out).",
+    w_dest: "Card number or IBAN (sheba)", w_dest_ph: "6037… or IR…", w_holder: "Account holder's name", w_out_btn: "Request cash-out", w_out_ok: "Cash-out requested.",
+    w_payouts: "Cash-outs", po: { pending: "Waiting to be sent", sent: "Sent", rejected: "Not sent", cancelled: "Cancelled" }, w_po_cancel: "Cancel", w_po_cancelled: "Cash-out cancelled; the money is back in your wallet.",
+    w_hist: "Activity", w_hist_empty: "No activity yet.",
+    wk: { topup: "Top-up", spend: "Paid", refund: "Refund", payout: "Cash-out", payout_return: "Cash-out returned", demo_reset: "Test money removed" },
+    w_pay: "Pay from wallet", w_pay_bal: "Balance: {a}", w_pay_short: "Balance {a}; {b} short", w_topup_for: "Top up {a}", w_back_order: "Back to order {ref}", w_paid: "Paid from your wallet.",
+    w_shared: "Shared by every Paychi product", insufficient_balance: "Your wallet balance isn't enough.", demo_off: "Demo payments are off.",
+  },
+};
+const EXP = { USD: 2, EUR: 2, GBP: 2, TRY: 2, AED: 2, RUB: 2, CNY: 2, USDT: 2, USDC: 2, IRR: 0, IRT: 0, JPY: 0 };
+const $ = (s, el = document) => el.querySelector(s);
+const app = $("#app");
+let lang = document.documentElement.lang === "en" ? "en" : "fa";
+let cfg = { bot: "paychi_bot", codes: [], google: false, widget: false, siteUrl: "/", credentials: false };
+let pendingRequest = null;
+let me = null, timer = null, loginPoll = null;
+const t = (k, p = {}) => String(T[lang][k] ?? T.en[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => p[x] ?? "");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const loc = () => (lang === "fa" ? "fa-IR" : "en-US");
+function money(minor, cur) {
+  if (minor == null || !cur) return "";
+  if (cur === "IRR") return toman(minor);
+  const e = EXP[cur] ?? 2;
+  const n = new Intl.NumberFormat(loc(), { minimumFractionDigits: e, maximumFractionDigits: e }).format(minor / 10 ** e);
+  const name = lang === "fa" ? ({ IRR: "ریال", USD: "دلار", EUR: "یورو", USDT: "تتر" }[cur] ?? cur) : cur;
+  return `<span class="ltr">${n}</span> ${name}`.replace('class="ltr"', lang === "fa" ? "" : 'class="ltr"');
+}
+// Rial amounts are shown in toman (1 toman = 10 rial); bank transfers also show the exact rial figure.
+const num = (n, max = 0) => new Intl.NumberFormat(loc(), { maximumFractionDigits: max }).format(n);
+const toman = rials => `${num(rials / 10, 1)} ${lang === "fa" ? "تومان" : "Toman"}`;
+const rial = rials => `${num(rials)} ${lang === "fa" ? "ریال" : "IRR"}`;
+// Shared with the website ('toman' | 'usd' | 'orig'); the portal shows toman or the original currency, so 'usd' reads as original.
+let curPref = (() => { try { return ["orig", "usd"].includes(localStorage.getItem("paychi-cur")) ? "orig" : "toman"; } catch { return "toman"; } })();
+/** The order's price two ways: toman (exact once a payment is chosen, else ≈ today's rate) and the original currency. */
+function prices(o) {
+  const orig = o.totalMinor != null && o.item ? money(o.totalMinor, o.item.currency) : "";
+  const tm = o.irr ? (o.irr.exact ? "" : "≈ ") + toman(o.irr.minor) : "";
+  if (!tm) return { main: orig, sub: "" };
+  if (!orig || o.item.currency === "IRR") return { main: tm, sub: "" };
+  return curPref === "orig" ? { main: orig, sub: tm } : { main: tm, sub: orig };
+}
+const date = (d, time = true) => d ? new Intl.DateTimeFormat(lang === "fa" ? "fa-IR-u-ca-persian" : "en-GB", { timeZone: "Asia/Tehran", year: "numeric", month: "short", day: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(new Date(d)) : "";
+const label = l => (l && (l[lang] ?? l.en)) || "";
+const statusClass = s => ({ quoted: "act", awaiting_payment: "act", completed: "ok", rejected: "bad", cancelled: "off" }[s] ?? "");
+const pill = s => `<span class="pill ${statusClass(s)}"><i></i>${esc(T[lang].st[s] ?? s)}</span>`;
+const mascot = () => $("#mascot").innerHTML;
+
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("on"), 2200);
+}
+
+async function api(path, data) {
+  let r;
+  try {
+    r = await fetch("/api/my" + path, data === undefined ? { credentials: "same-origin" } : {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-paychi": "1" }, body: JSON.stringify(data),
+    });
+  } catch { throw Object.assign(new Error("net"), { code: "net" }); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/login/telegram") { me = null; showLogin(); throw Object.assign(new Error("login"), { code: "login_required", silent: true }); }
+  if (!r.ok) throw Object.assign(new Error(j.error || "err"), { code: j.error || "err", status: r.status, retryIn: j.retryIn });
+  return j;
+}
+function errText(e) {
+  if (e.code === "too_soon") return t("too_soon", { s: new Intl.NumberFormat(loc()).format(e.retryIn || 60) });
+  return ({ bad_code: t("bad_code"), code_expired: t("code_expired"), too_many: t("too_many"), send_failed: t("send_failed"), invalid_input: t("invalid_input"), net: t("err_net"), not_found: t("not_found"), rate_limited: t("rate"), method_unavailable: t("unavailable"), invalid_transition: t("not_allowed"), payment_window_expired: t("pay_over"), insufficient_balance: t("insufficient_balance"), demo_off: t("demo_off") })[e.code] ?? t("err");
+}
+const fail = e => { if (!e.silent) toast(errText(e)); };
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+  document.title = lang === "fa" ? "پنل پی‌چی · Paychi" : "Paychi · Client panel";
+  $("#lang").textContent = lang === "fa" ? "EN" : "فا";
+  $("#cur").textContent = curPref === "orig" ? t("cur_orig") : t("cur_toman");
+  $("#cur").title = $("#cur").ariaLabel = t("cur_switch");
+  document.querySelectorAll("[data-t]").forEach(el => (el.textContent = t(el.dataset.t)));
+}
+$("#lang").onclick = () => { lang = lang === "fa" ? "en" : "fa"; try { localStorage.setItem("paychi-lang", lang); } catch {} applyLang(); route(); };
+$("#cur").onclick = () => { curPref = curPref === "orig" ? "toman" : "orig"; try { localStorage.setItem("paychi-cur", curPref); } catch {} applyLang(); if (me) route(); };
+$("#theme").onclick = () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cur = document.documentElement.dataset.theme || (dark ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("paychi-theme", next); } catch {}
+};
+$("#userbtn").onclick = e => { e.stopPropagation(); $("#usermenu").classList.toggle("open"); };
+document.addEventListener("click", () => $("#usermenu").classList.remove("open"));
+$("#usermenu .pop").addEventListener("click", async e => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (!act) return;
+  await api("/logout", { all: act === "logoutall" }).catch(() => {});
+  me = null; location.hash = "#/"; showLogin();
+});
+
+function setUser(u) {
+  me = u;
+  $("#usermenu").classList.toggle("hide", !u);
+  if (!u) { $("#wchip").classList.add("hide"); return; }
+  const name = u.name || (u.username ? "@" + u.username : "");
+  $("#uname").textContent = name.split(" ")[0];
+  $("#uname2").textContent = name;
+  $("#uhandle").textContent = u.username ? "@" + u.username : "";
+}
+
+// ---------- login ----------
+function stopPolling() { clearTimeout(loginPoll); loginPoll = null; }
+function showLogin(msg = "") {
+  stopPolling(); clearInterval(timer); setUser(null);
+  const codes = cfg.codes || [];
+  let channel = codes[0] || null;
+  app.innerHTML = `<section class="login"><div class="card">
+    ${mascot()}
+    <h1>${t("login_title")}</h1>
+    <p class="muted">${pendingRequest ? t("finish_req") : t("login_sub")}</p>
+    <div class="err" id="lerr" role="alert">${esc(msg)}</div>
+    <div class="stack" id="lbox">
+      ${codes.length > 1 ? `<div class="tabs" style="justify-self:center">${codes.map(c => `<button type="button" data-ch="${c}" class="${c === channel ? "on" : ""}">${t("with_" + c)}</button>`).join("")}</div>` : ""}
+      ${codes.length ? `<form class="stack" id="codeform">
+        <input class="field" id="addr" required autocomplete="${channel === "email" ? "email" : "tel"}">
+        <button class="btn primary" type="submit">${t("send_code")}</button></form>` : ""}
+      ${codes.length ? `<div class="or"><span>${t("or")}</span></div>` : ""}
+      ${cfg.google ? `<a class="btn line" id="gbtn" href="/api/my/google/start${pendingRequest ? "?request=" + encodeURIComponent(pendingRequest) : ""}">${gIcon()} ${t("google_btn")}</a>` : ""}
+      <button class="btn ${codes.length || cfg.google ? "line" : "primary"}" id="tgstart" type="button">${tgIcon()} ${t("tg_btn")}</button>
+    </div>
+    ${cfg.widget ? `<p class="muted small" style="margin:18px 0 6px">${t("or_widget")}</p><div id="tgw"></div>` : ""}
+    <p class="muted small" style="margin-top:18px">${t("tip_bot")}</p>
+  </div></section>`;
+  $("#tgstart").onclick = startLogin;
+  const setChannel = c => {
+    channel = c;
+    app.querySelectorAll("[data-ch]").forEach(b => b.classList.toggle("on", b.dataset.ch === c));
+    const i = $("#addr"); if (!i) return;
+    i.type = c === "email" ? "email" : "tel"; i.inputMode = c === "email" ? "email" : "tel"; i.dir = "ltr";
+    i.placeholder = t(c + "_ph"); i.setAttribute("aria-label", t("with_" + c)); i.autocomplete = c === "email" ? "email" : "tel"; i.value = "";
+  };
+  app.querySelectorAll("[data-ch]").forEach(b => (b.onclick = () => setChannel(b.dataset.ch)));
+  if (channel) setChannel(channel);
+  const form = $("#codeform");
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const address = $("#addr").value.trim(), btn = form.querySelector("button");
+    btn.disabled = true; $("#lerr").textContent = "";
+    try { const r = await api("/login/code", { channel, address }); codeStep(channel, address, r.resendIn); }
+    catch (err) { $("#lerr").textContent = errText(err); btn.disabled = false; }
+  };
+  if (cfg.widget) mountWidget();
+}
+
+function codeStep(channel, address, resendIn) {
+  const box = $("#lbox");
+  box.innerHTML = `<p class="small" style="margin:0">${t("code_sent_" + channel, { a: `<b class="ltr">${esc(address)}</b>` })} <button type="button" class="linkbtn" id="chg">${t("change")}</button></p>
+    <form class="stack" id="vform"><input class="field code-in" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="5" dir="ltr" placeholder="${t("code_ph")}" aria-label="${t("code_ph")}" required>
+    <button class="btn primary" type="submit">${t("verify")}</button></form>
+    <button class="btn line sm" type="button" id="resend" disabled></button>`;
+  $("#chg").onclick = () => showLogin();
+  const code = $("#code"); code.focus();
+  const rb = $("#resend");
+  let left = resendIn;
+  const tick = () => {
+    rb.disabled = left > 0;
+    rb.textContent = left > 0 ? t("resend_in", { s: new Intl.NumberFormat(loc()).format(left) }) : t("resend");
+    if (left-- > 0) codeStep.h = setTimeout(tick, 1000);
+  };
+  clearTimeout(codeStep.h); tick();
+  rb.onclick = async () => {
+    rb.disabled = true;
+    try { const r = await api("/login/code", { channel, address }); left = r.resendIn; tick(); }
+    catch (err) { $("#lerr").textContent = errText(err); left = err.retryIn || 30; tick(); }
+  };
+  const submit = async () => {
+    const btn = $("#vform button"); btn.disabled = true; $("#lerr").textContent = "";
+    try { const r = await api("/login/verify", { channel, address, code: code.value }); clearTimeout(codeStep.h); setUser(r.me); afterLogin(); }
+    catch (err) { $("#lerr").textContent = errText(err); btn.disabled = false; code.select(); }
+  };
+  $("#vform").onsubmit = e => { e.preventDefault(); submit(); };
+  code.addEventListener("input", () => { code.value = code.value.replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0).replace(/\D/g, ""); if (code.value.length === 5) submit(); });
+}
+const gIcon = () => `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+
+/** After signing in: turn a request from the front page into an order, else go where the address says. */
+async function afterLogin() {
+  if (pendingRequest) {
+    const token = pendingRequest;
+    pendingRequest = null; try { sessionStorage.removeItem("paychi-request"); } catch {}
+    app.innerHTML = `<div class="card empty">${mascot()}<h2>${t("claiming")}</h2></div>`;
+    try { const r = await api("/requests/claim", { token }); toast(t("claimed")); location.hash = `#/o/${r.ref}`; return; }
+    catch (e) { if (!e.silent) toast(e.code === "not_found" || e.code === "forbidden" ? t("req_gone") : errText(e)); }
+  }
+  route();
+}
+const tgIcon = () => `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.6.2 1.4 1.4Z"/></svg>`;
+
+async function startLogin() {
+  const btn = $("#tgstart"); btn.disabled = true;
+  let r;
+  try { r = await api("/login", {}); } catch (e) { btn.disabled = false; $("#lerr").textContent = errText(e); return; }
+  const card = $(".login .card");
+  card.innerHTML = `${mascot()}
+    <h1>${t("login_wait")}</h1>
+    <div class="muted small">${t("login_code")}</div>
+    <div class="code">${esc(r.code)}</div>
+    <ol class="steps"><li>${t("login_s1")}</li><li>${t("login_s2")}</li><li>${t("login_s3")}</li></ol>
+    <div class="stack">
+      <a class="btn primary" href="${esc(r.telegramUrl)}" target="_blank" rel="noopener">${tgIcon()} ${t("open_tg")}</a>
+      <div class="muted small" id="lstate"><span class="spin"></span> ${t("waiting")}</div>
+      <button class="btn line sm" id="lagain" type="button">${t("restart")}</button>
+    </div>`;
+  $("#lagain").onclick = () => showLogin();
+  const poll = async () => {
+    try {
+      const s = await api("/login/poll", { pollSecret: r.pollSecret });
+      if (s.status === "approved") { setUser(s.me); stopPolling(); return afterLogin(); }
+      if (s.status === "denied" || s.status === "expired") return showLogin(t(s.status));
+    } catch (e) { if (e.code === "rate_limited") { loginPoll = setTimeout(poll, 6000); return; } }
+    loginPoll = setTimeout(poll, document.hidden ? 4000 : 2000);
+  };
+  loginPoll = setTimeout(poll, 2000);
+}
+
+function mountWidget() {
+  window.onTelegramAuth = async user => {
+    try { const r = await api("/login/telegram", user); setUser(r.me); afterLogin(); }
+    catch (e) { $("#lerr").textContent = errText(e); }
+  };
+  const s = document.createElement("script");
+  s.async = true; s.src = "https://telegram.org/js/telegram-widget.js?22";
+  s.dataset.telegramLogin = cfg.bot; s.dataset.size = "large"; s.dataset.radius = "12"; s.dataset.onauth = "onTelegramAuth(user)"; s.dataset.requestAccess = "write";
+  s.dataset.lang = lang;
+  $("#tgw").appendChild(s);
+}
+
+// ---------- orders ----------
+let filter = "open", offset = 0, orders = [], counts = { open: 0, all: 0 };
+async function showList() {
+  clearInterval(timer);
+  app.innerHTML = `<div class="hello"><div><h1>${esc(t("hello", { name: (me?.name || "").split(" ")[0] || "" }))}</h1><div class="muted">${t("hello_sub")}</div></div><span class="sp"></span>
+    <a class="btn primary" href="${esc(cfg.siteUrl)}">${t("new_req")}</a><a class="btn ghost" href="https://t.me/${esc(cfg.bot)}" target="_blank" rel="noopener">${tgIcon()} ${t("in_bot")}</a></div>
+    <a class="card wstrip" href="#/wallet" id="wstrip"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.3" fill="currentColor"/></svg></span>
+      <div style="flex:1"><div class="muted small">${t("w_title")} · ${t("w_shared")}</div><div class="bal" id="wsbal">…</div></div><span class="btn primary sm">${t("w_top")}</span></a>
+    <div class="tabs" role="tablist">${["open", "all", "done"].map(f => `<button type="button" role="tab" data-f="${f}" class="${f === filter ? "on" : ""}">${t("tab_" + f)}${f !== "done" ? `<span class="n" data-c="${f}"></span>` : ""}</button>`).join("")}</div>
+    <div class="list" id="list"><div class="skeleton"></div><div class="skeleton"></div></div>`;
+  app.querySelectorAll("[data-f]").forEach(b => (b.onclick = () => { filter = b.dataset.f; showList(); }));
+  try {
+    const [m] = await Promise.all([api("/me"), loadOrders(true), refreshWalletChip()]);
+    setUser(m.me); counts = m.counts;
+    app.querySelectorAll("[data-c]").forEach(el => (el.textContent = counts[el.dataset.c] ? new Intl.NumberFormat(loc()).format(counts[el.dataset.c]) : ""));
+    $("h1").textContent = t("hello", { name: (m.me.name || "").split(" ")[0] || "" });
+    if (!m.me.name) askName();
+  } catch (e) { fail(e); }
+  timer = setInterval(() => { if (!document.hidden) loadOrders(true).catch(() => {}); }, 30000);
+}
+function askName() {
+  const box = document.createElement("form");
+  box.className = "card namebox"; box.innerHTML = `<b>${t("name_q")}</b><input class="field" id="nm" maxlength="60" placeholder="${t("name_ph")}" required><button class="btn primary sm" type="submit">${t("save")}</button>`;
+  $(".hello").after(box);
+  box.onsubmit = async e => { e.preventDefault(); try { const r = await api("/me", { name: $("#nm").value }); setUser(r.me); box.remove(); $("h1").textContent = t("hello", { name: r.me.name.split(" ")[0] }); } catch (err) { fail(err); } };
+}
+async function loadOrders(reset) {
+  if (reset) { offset = 0; orders = []; }
+  const r = await api(`/orders?filter=${filter}&offset=${offset}`);
+  orders = orders.concat(r.orders); offset += r.orders.length;
+  const list = $("#list");
+  if (!list) return;
+  if (!orders.length) {
+    list.innerHTML = `<div class="card empty">${mascot()}<h2>${t("empty_" + filter)}</h2><p class="muted">${t("empty_cta")}</p>
+      <a class="btn primary" href="${esc(cfg.siteUrl)}">${t("new_req")}</a></div>`;
+    return;
+  }
+  list.innerHTML = orders.map(o => `<a class="row" href="#/o/${esc(o.ref)}">
+      <div class="t">${esc(o.title)}</div><div>${pill(o.status)}</div>
+      <div class="m"><span class="en">${esc(o.ref)}</span><span>${date(o.createdAt, false)}</span></div>
+      <div class="amt">${(p => `${p.main}${p.sub ? `<small>${p.sub}</small>` : ""}`)(prices(o))}</div>
+    </a>`).join("") + (r.more ? `<button class="btn line" id="more" type="button">${t("more")}</button>` : "");
+  const more = $("#more");
+  if (more) more.onclick = () => loadOrders(false).catch(fail);
+}
+
+// ---------- one order ----------
+const TRACK = { submitted: 0, quoted: 1, awaiting_payment: 2, payment_submitted: 2, paid: 3, completed: 4 };
+let current = null;
+async function showOrder(ref) {
+  clearInterval(timer);
+  app.innerHTML = `<a class="back" href="#/"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${t("back")}</a><div class="skeleton" style="height:240px"></div>`;
+  try { current = await api(`/orders/${encodeURIComponent(ref)}`); }
+  catch (e) {
+    if (e.silent) return;
+    app.innerHTML = `<a class="back" href="#/">${t("back")}</a><div class="card empty">${mascot()}<h2>${errText(e)}</h2></div>`; return;
+  }
+  renderOrder();
+  timer = setInterval(async () => {
+    if (document.hidden || document.activeElement?.tagName === "TEXTAREA" && $("#msgtext")?.value) return;
+    try { const d = await api(`/orders/${encodeURIComponent(ref)}`); if (JSON.stringify(d) !== JSON.stringify(current)) { current = d; renderOrder(); } } catch {}
+  }, 15000);
+}
+
+function copyBtn(value) { return `<button class="copy" type="button" data-copy="${esc(value)}">${t("copy")}</button>`; }
+
+function paySection(d) {
+  const o = d.order, p = d.payment;
+  if (o.status === "submitted") return `<div class="box small">${t("price_wait")}</div>`;
+  if (o.status === "quoted" || (o.status === "awaiting_payment" && d.showMethods)) {
+    const others = d.options.filter(m => m.type !== "wallet");
+    if (!others.length && !d.wallet) return "";
+    const w = d.wallet;
+    const wbtn = !w ? "" : w.enough
+      ? `<button class="method wallet" type="button" data-pay="${esc(w.id)}"><span>${t("w_pay")}<small>${t("w_pay_bal", { a: money(w.balanceMinor, w.currency) })}</small></span><span class="a">${money(w.amountMinor, w.currency)}</span></button>`
+      : `<a class="method wallet" style="text-decoration:none;color:inherit" href="#/wallet/${w.shortMinor}/${esc(o.ref)}"><span>${t("w_pay")}<small>${t("w_pay_short", { a: money(w.balanceMinor, w.currency), b: money(w.shortMinor, w.currency) })}</small></span><span class="a">${t("w_topup_for", { a: money(w.shortMinor, w.currency) })}</span></a>`;
+    return `<h2>${t("choose_method")}</h2><div class="methods">${wbtn}${others.map(m => `<button class="method" type="button" data-pay="${esc(m.id)}" ${m.available ? "" : "disabled"}>
+        <span>${esc(label(m.label))}${m.type === "card_to_card" ? `<small>${t("via_gateway")}</small>` : ""}</span>
+        <span class="a">${m.available ? money(m.amountMinor, m.currency) : `<span class="pill off">${t("soon")}</span>`}</span></button>`).join("")}</div>`;
+  }
+  if (o.status === "awaiting_payment" && p) {
+    const left = p.deadline ? Math.ceil((new Date(p.deadline) - Date.now()) / 60000) : null;
+    const digits = String(p.amountMinor);
+    const cardNo = p.card ? p.card.number.replace(/(\d{4})(?=\d)/g, "$1 ") : "";
+    return `<div class="payhero">
+      <div class="lbl">${esc(label(p.method.label))}</div>
+      <div class="line"><div><div class="lbl">${t("pay_amount")}</div><div class="big">${money(p.amountMinor, p.currency)}</div></div>${copyBtn(p.currency === "IRR" ? String(p.amountMinor / 10) : digits)}</div>
+      ${p.currency === "IRR" ? `<div class="line"><div><div class="lbl">${t("exact_rial")}</div><div style="font-weight:800;font-size:18px">${rial(p.amountMinor)}</div></div>${copyBtn(digits)}</div>` : ""}
+      ${p.card ? `<div class="line"><div style="flex:1"><div class="lbl">${t("pay_card")}</div><div class="cardno en">${esc(cardNo)}</div></div>${copyBtn(p.card.number)}</div>
+      <div class="line"><div><div class="lbl">${t("pay_holder")}</div><div>${esc(p.card.holder)}</div></div><div style="text-align:end"><div class="lbl">${t("pay_bank")}</div><div>${esc(label(p.card.bank))}</div></div></div>`
+        : p.online ? `<button class="btn lime" type="button" id="ipgpay" style="width:100%;margin-top:6px">${t("ipg_pay")}</button><div class="note">${t("ipg_note")}</div>${p.sandbox ? `<div class="note">${t("ipg_sandbox")}</div>` : ""}`
+        : `<div class="note">${t("pay_nocard")}</div>`}
+      ${left !== null ? `<div class="note">${left > 0 ? `${t("pay_deadline")}: ${date(p.deadline)} · ${t("pay_left", { m: new Intl.NumberFormat(loc()).format(left) })}` : t("pay_over")}</div>` : ""}
+      ${p.exact ? `<div class="note">${t("pay_exact")}</div>` : ""}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn line sm" type="button" id="chg">${t("change_method")}</button>
+      ${d.demo ? `<button class="btn lime sm" type="button" id="demopay">${t("demo_pay")}</button>` : ""}
+      ${p.exact || p.online ? "" : `<a class="btn line sm" href="${esc(d.telegramUrl)}" target="_blank" rel="noopener">${t("receipt_tg")}</a>`}
+    </div>`;
+  }
+  if (o.status === "payment_submitted") return `<div class="box small">${t("checking")}</div>`;
+  if (o.status === "paid") return `<div class="box small">${t("processing")}</div>`;
+  if (o.status === "completed") return `<h2>${t("delivered")}</h2>${o.deliveryNote ? `<div class="box" style="white-space:pre-wrap">${esc(o.deliveryNote)}</div>` : ""}<p class="muted small">${t("files_tg")}</p>`;
+  if (o.status === "rejected" && o.rejectReason) return `<h2>${t("reason")}</h2><div class="box" style="white-space:pre-wrap">${esc(o.rejectReason)}</div>`;
+  return "";
+}
+
+function renderOrder() {
+  const d = current, o = d.order;
+  const step = TRACK[o.status];
+  const cur = o.item?.currency;
+  const track = step === undefined ? "" : `<div class="track">${T[lang].tr.map((s, i) => `<div class="${i < step ? "d" : i === step ? "c" : ""}">${s}</div>`).join("")}</div>`;
+  const pr = prices(o);
+  // A quote: the price and, right under it, how to pay. No separate Pay step.
+  const priceFirst = o.status === "quoted" || (o.status === "awaiting_payment" && d.showMethods);
+  const tomanRow = o.irr && o.item && o.item.currency !== "IRR" ? `<dt class="tot">${t("in_toman")}</dt><dd>${o.irr.exact ? "" : "≈ "}${toman(o.irr.minor)}</dd>` : "";
+  const priceRows = o.item ? `${pr.sub ? `<div class="bigprice">${pr.main}<small>${pr.sub}</small></div>` : ""}<dl class="kv">
+      <dt>${t("item")}</dt><dd>${money(o.item.amountMinor, cur)}</dd>
+      ${o.feeMinor != null ? `<dt>${t("fee")}</dt><dd>${money(o.feeMinor, cur)}</dd>` : ""}
+      ${o.totalMinor != null ? `<dt class="tot">${t("total")}</dt><dd>${money(o.totalMinor, cur)}</dd>` : ""}
+      ${tomanRow}
+    </dl>${o.irr && !o.irr.exact && tomanRow ? `<p class="small muted">${t("rate_note")}</p>` : ""}${o.quoteNote ? `<p class="small muted" style="white-space:pre-wrap">${esc(o.quoteNote)}</p>` : ""}` : "";
+  const msgs = d.messages.length
+    ? d.messages.map(m => `<div class="msg ${m.from === "customer" ? "me" : "op"}">${esc(m.text)}<small>${m.from === "customer" ? t("you") : t("team")} · ${date(m.at)}</small></div>`).join("")
+    : `<p class="muted small">${t("msgs_empty")}</p>`;
+  app.innerHTML = `<a class="back" href="#/"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${t("back")}</a>
+    <div class="dhead"><div style="flex:1"><h1>${esc(o.title)}</h1><div class="ref"><span class="en">${esc(o.ref)}</span></div></div>${pill(o.status)}</div>
+    ${track}
+    <div class="grid">
+      <div class="stack" style="gap:16px">
+        <section class="card">${priceFirst && priceRows ? `<h2>${t("price")}</h2>${priceRows}<div class="sep"></div>` : ""}${paySection(d) || `<div class="muted small">${esc(T[lang].st[o.status])}</div>`}</section>
+        <section class="card"><h2>${t("msgs")}</h2><div class="chat" id="chat">${msgs}</div>
+          <form class="send" id="send"><textarea id="msgtext" rows="1" maxlength="2000" placeholder="${t("msg_ph")}"></textarea><button class="btn primary" type="submit">${t("send")}</button></form></section>
+      </div>
+      <div class="stack" style="gap:16px">
+        ${priceRows && !priceFirst ? `<section class="card"><h2>${t("price")}</h2>${priceRows}</section>` : ""}
+        <section class="card"><h2>${t("details")}</h2><dl class="kv small">
+          ${o.planName ? `<dt>${t("plan")}</dt><dd>${esc(o.planName)}</dd>` : ""}
+          ${o.link ? `<dt>${t("link")}</dt><dd class="ltr" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${esc(o.link.replace(/^https?:\/\//, ""))}</a></dd>` : ""}
+          <dt>${t("created")}</dt><dd>${date(o.createdAt)}</dd><dt>${t("updated")}</dt><dd>${date(o.updatedAt)}</dd></dl>
+          <div class="secret box" style="margin-top:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <div>${o.hasCredentials ? t("login_sent") : cfg.credentials ? t("cred_help") : t("login_add")}${!cfg.credentials && o.open ? ` <a href="${esc(d.telegramUrl)}" target="_blank" rel="noopener">${t("add_in_bot")}</a>` : ""}</div></div>
+          ${cfg.credentials && o.open ? `<details class="cred"><summary>${o.hasCredentials ? t("cred_replace") : t("cred_title")}</summary>
+            <form id="credform" class="stack" style="margin-top:10px"><textarea class="field" id="credtext" rows="3" maxlength="4000" autocomplete="off" spellcheck="false" placeholder="${t("cred_ph")}" required></textarea>
+            <button class="btn primary sm" type="submit">${t("cred_send")}</button></form></details>` : ""}
+        </section>
+        <section class="card"><h2>${t("history")}</h2><ul class="tl">${d.timeline.map(e => `<li><span>${esc(T[lang].st[e.status] ?? e.status)}</span><span>${date(e.at)}</span></li>`).join("")}</ul>
+          ${o.canCancel ? `<div style="margin-top:14px"><button class="btn danger sm" type="button" id="cx">${t("cancel")}</button></div>` : ""}</section>
+      </div>
+    </div>`;
+  const chat = $("#chat"); chat.scrollTop = chat.scrollHeight;
+  app.querySelectorAll("[data-copy]").forEach(b => (b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); } catch { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); }
+    b.textContent = t("copied"); b.classList.add("done"); setTimeout(() => { b.textContent = t("copy"); b.classList.remove("done"); }, 1600);
+  }));
+  app.querySelectorAll("[data-pay]").forEach(b => (b.onclick = async () => {
+    app.querySelectorAll("[data-pay]").forEach(x => (x.disabled = true));
+    try { current = await api(`/orders/${o.ref}/pay`, { method: b.dataset.pay }); if (current.order.status === "paid") { toast(t("w_paid")); refreshWalletChip(); } renderOrder(); if (current.payment?.online) $("#ipgpay")?.click(); }
+    catch (e) { fail(e); renderOrder(); }
+  }));
+  const ipg = $("#ipgpay");
+  if (ipg) ipg.onclick = async () => { ipg.disabled = true; ipg.textContent = t("ipg_going"); try { location.href = (await api(`/orders/${o.ref}/pay-online`, {})).redirectUrl; } catch (e) { fail(e); ipg.disabled = false; ipg.textContent = t("ipg_pay"); } };
+  const dp = $("#demopay");
+  if (dp) dp.onclick = async () => { dp.disabled = true; try { current = await api(`/orders/${o.ref}/demo-pay`, {}); renderOrder(); } catch (e) { fail(e); dp.disabled = false; } };
+  const chg = $("#chg"); if (chg) chg.onclick = () => { current = { ...current, showMethods: true }; renderOrder(); };
+  const cx = $("#cx");
+  if (cx) cx.onclick = async () => {
+    if (!cx.dataset.sure) { cx.dataset.sure = "1"; cx.textContent = t("cancel_sure"); return; }
+    cx.disabled = true;
+    try { current = await api(`/orders/${o.ref}/cancel`, {}); toast(t("cancelled_ok")); renderOrder(); } catch (e) { fail(e); cx.disabled = false; }
+  };
+  const cf = $("#credform");
+  if (cf) cf.onsubmit = async e => {
+    e.preventDefault();
+    const btn = cf.querySelector("button"); btn.disabled = true;
+    const text = $("#credtext").value;
+    $("#credtext").value = "";
+    try { current = await api(`/orders/${o.ref}/credentials`, { text }); toast(t("cred_ok")); renderOrder(); } catch (err) { fail(err); btn.disabled = false; }
+  };
+  const ta = $("#msgtext");
+  ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; });
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#send").requestSubmit(); });
+  $("#send").onsubmit = async e => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (!text) return;
+    const btn = $("#send button"); btn.disabled = true;
+    try { current = await api(`/orders/${o.ref}/messages`, { text }); renderOrder(); } catch (err) { fail(err); btn.disabled = false; }
+  };
+}
+
+// ---------- wallet ----------
+let wallet = null, walletFor = null, walletNeed = null, topAmount = null;
+const PRESETS = [5000000, 10000000, 20000000, 50000000];
+const PRODUCTS = [["Paychi", "#C8FF00"], ["Cashchi", "#00E096"], ["Waychi", "#FF7A2F"], ["Subchi", "#B18CFF"], ["Hesabchi", "#FFC93C"], ["Shopchi", "#FF5FA2"]];
+const mainBal = w => w?.balances?.[0] ?? { currency: "IRR", balanceMinor: 0, demoMinor: 0, heldMinor: 0, payoutAvailableMinor: 0 };
+async function refreshWalletChip(w) {
+  try {
+    w = w || await api("/wallet");
+    if (!w.enabled) return;
+    const b = mainBal(w);
+    $("#wbal").innerHTML = money(b.balanceMinor, b.currency);
+    $("#wchip").classList.remove("hide");
+    const s = $("#wsbal"); if (s) s.innerHTML = money(b.balanceMinor, b.currency);
+  } catch {}
+}
+const toRials = v => { const n = Number(String(v).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x0660).replace(/[,٬\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n) * 10 : null; };
+
+async function showWallet(need, forRef) {
+  clearInterval(timer);
+  walletNeed = need; walletFor = forRef;
+  if (need) topAmount = Math.max(need, 0);
+  app.innerHTML = `<a class="back" href="${forRef ? `#/o/${esc(forRef)}` : "#/"}"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${forRef ? t("w_back_order", { ref: forRef }) : t("back")}</a><div class="skeleton" style="height:240px"></div>`;
+  try { wallet = await api("/wallet"); } catch (e) { if (!e.silent) app.innerHTML = `<div class="card empty">${mascot()}<h2>${errText(e)}</h2></div>`; return; }
+  renderWallet();
+  timer = setInterval(async () => {
+    if (document.hidden || document.activeElement?.tagName === "INPUT") return;
+    try { const w = await api("/wallet"); if (JSON.stringify(w) !== JSON.stringify(wallet)) { const before = mainBal(wallet).balanceMinor; wallet = w; if (mainBal(w).balanceMinor > before) toast(t("w_top_done")); renderWallet(); } } catch {}
+  }, 10000);
+}
+
+function topUpSection(w) {
+  const tu = w.topUp;
+  if (tu) {
+    const left = tu.deadline ? Math.ceil((new Date(tu.deadline) - Date.now()) / 60000) : null;
+    const cardNo = tu.card ? tu.card.number.replace(/(\d{4})(?=\d)/g, "$1 ") : "";
+    return `<div class="payhero">
+      <div class="lbl">${esc(t("w_top_title", { ref: tu.ref }))} · ${esc(label(tu.method.label))}</div>
+      <div class="line"><div><div class="lbl">${t("pay_amount")}</div><div class="big">${money(tu.amountMinor, tu.currency)}</div></div>${copyBtn(String(tu.amountMinor / 10))}</div>
+      <div class="line"><div><div class="lbl">${t("exact_rial")}</div><div style="font-weight:800;font-size:18px">${rial(tu.amountMinor)}</div></div>${copyBtn(String(tu.amountMinor))}</div>
+      ${tu.card ? `<div class="line"><div style="flex:1"><div class="lbl">${t("pay_card")}</div><div class="cardno en">${esc(cardNo)}</div></div>${copyBtn(tu.card.number)}</div>
+        <div class="line"><div><div class="lbl">${t("pay_holder")}</div><div>${esc(tu.card.holder)}</div></div><div style="text-align:end"><div class="lbl">${t("pay_bank")}</div><div>${esc(label(tu.card.bank))}</div></div></div>
+        <div class="note">${t("w_top_exact")}</div>` : tu.payUrl ? `<a class="btn lime" href="${esc(tu.payUrl)}" style="width:100%;margin-top:6px;text-align:center">${t("ipg_pay")}</a><div class="note">${t("ipg_note")}</div>` : `<div class="note">${t("w_top_demo")}</div>`}
+      ${left !== null ? `<div class="note">${left > 0 ? `${t("pay_deadline")}: ${date(tu.deadline)} · ${t("pay_left", { m: new Intl.NumberFormat(loc()).format(left) })}` : t("pay_over")}</div>` : ""}
+      ${tu.card ? `<div class="note"><span class="spin" style="width:12px;height:12px;vertical-align:-1px"></span> ${t("w_waiting")}</div>` : ""}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      ${w.demo ? `<button class="btn lime sm" type="button" id="wdemo">${t("demo_pay")}</button>` : ""}
+      <button class="btn line sm" type="button" id="wcx">${t("w_top_cancel")}</button>
+    </div>`;
+  }
+  const L = w.limits;
+  const presets = [...new Set([...(walletNeed ? [Math.min(L.maxTopUp, Math.max(L.minTopUp, Math.ceil(walletNeed / 10000) * 10000))] : []), ...PRESETS])].filter(a => a >= L.minTopUp && a <= L.maxTopUp);
+  if (topAmount == null) topAmount = presets[0] ?? L.minTopUp;
+  return `<form id="wtop" class="stack">
+    <div class="amts">${presets.map(a => `<button type="button" data-amt="${a}" class="${a === topAmount ? "on" : ""}">${toman(a)}</button>`).join("")}</div>
+    <label class="small muted" for="wamt">${t("w_amount")} · ${t("w_limits", { min: toman(L.minTopUp), max: toman(L.maxTopUp) })}</label>
+    <input class="field en" id="wamt" inputmode="numeric" autocomplete="off" placeholder="${t("w_amount_ph")}" value="${topAmount ? num(topAmount / 10) : ""}">
+    <div class="small muted" style="margin-top:4px">${t("w_choose")} · ${t("via_gateway")}</div>
+    <div class="methods">${w.methods.map(m => `<button class="method" type="submit" data-m="${esc(m.id)}" ${m.available ? "" : "disabled"}><span>${esc(label(m.label))}</span><span class="a">${m.available ? (m.demoOnly ? `<span class="pill act">DEMO</span>` : "") : `<span class="pill off">${t("soon")}</span>`}</span></button>`).join("")}</div>
+  </form>`;
+}
+
+function payoutSection(w) {
+  const b = mainBal(w), L = w.limits;
+  const list = w.payouts.length ? `<h2 style="margin-top:18px">${t("w_payouts")}</h2><ul class="wtx">${w.payouts.map(p => `<li><span>${money(p.amountMinor, p.currency)} → <span class="en">${esc(p.destination)}</span></span>
+      <span>${p.status === "pending" ? `<button class="btn line sm" type="button" data-pocx="${esc(p.ref)}">${t("w_po_cancel")}</button>` : `<span class="pill ${p.status === "sent" ? "ok" : p.status === "rejected" ? "bad" : "off"}"><i></i>${esc(T[lang].po[p.status] ?? p.status)}</span>`}</span>
+      <small><span class="en">${esc(p.ref)}</span> · ${esc(p.holder)} · ${date(p.at)}${p.status === "pending" ? ` · ${esc(T[lang].po.pending)}` : ""}${p.note ? ` · ${esc(p.note)}` : ""}</small></li>`).join("")}</ul>` : "";
+  if (b.payoutAvailableMinor < L.minPayout) return `<p class="muted small">${t("w_out_none", { min: toman(L.minPayout) })}</p>${list}`;
+  return `<p class="muted small">${t("w_out_sub", { a: money(b.payoutAvailableMinor, b.currency) })}</p>
+    <form id="wout" class="stack">
+      <input class="field en" id="oamt" inputmode="numeric" autocomplete="off" placeholder="${t("w_amount")}" required>
+      <input class="field en" id="odest" autocomplete="off" spellcheck="false" placeholder="${t("w_dest_ph")}" aria-label="${t("w_dest")}" required>
+      <input class="field" id="oholder" autocomplete="name" placeholder="${t("w_holder")}" required>
+      <button class="btn primary" type="submit">${t("w_out_btn")}</button>
+    </form>${list}`;
+}
+
+function renderWallet() {
+  const w = wallet, b = mainBal(w);
+  const tx = w.txns.length ? `<ul class="wtx">${w.txns.map(x => `<li><span>${esc(T[lang].wk[x.kind] ?? x.kind)}${x.demo ? " 🧪" : ""}${x.note ? ` · <span class="en">${esc(x.note)}</span>` : ""}</span>
+      <span class="${x.amountMinor > 0 ? "in" : "out"} ltr">${x.amountMinor > 0 ? "+" : "−"}${money(Math.abs(x.amountMinor), x.currency)}</span>
+      <small><span class="en">${esc(x.ref)}</span> · ${date(x.at)}</small></li>`).join("")}</ul>` : `<p class="muted small">${t("w_hist_empty")}</p>`;
+  app.innerHTML = `<a class="back" href="${walletFor ? `#/o/${esc(walletFor)}` : "#/"}"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${walletFor ? t("w_back_order", { ref: walletFor }) : t("back")}</a>
+    <div class="grid">
+      <div class="stack" style="gap:16px">
+        <section class="payhero whero">
+          <div class="lbl">${t("w_title")} · ${t("w_balance")}</div>
+          <div class="big">${money(b.balanceMinor, b.currency)}</div>
+          ${b.demoMinor ? `<div class="note">🧪 ${t("w_demo", { a: money(b.demoMinor, b.currency) })}</div>` : ""}
+          ${b.heldMinor ? `<div class="note">⏳ ${t("w_held", { a: money(b.heldMinor, b.currency) })}</div>` : ""}
+          <div class="note">${t("w_sub")}</div>
+          <div class="prods">${PRODUCTS.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
+          ${walletFor && w.balances.length && !w.topUp ? `<div style="margin-top:14px"><a class="btn lime sm" href="#/o/${esc(walletFor)}">${t("w_back_order", { ref: walletFor })}</a></div>` : ""}
+        </section>
+        <section class="card"><h2>${t("w_top")}</h2>${topUpSection(w)}</section>
+      </div>
+      <div class="stack" style="gap:16px">
+        <section class="card"><h2>${t("w_out")}</h2>${payoutSection(w)}</section>
+        <section class="card"><h2>${t("w_hist")}</h2>${tx}</section>
+      </div>
+    </div>`;
+  refreshWalletChip(w);
+  app.querySelectorAll("[data-copy]").forEach(bt => (bt.onclick = async () => {
+    try { await navigator.clipboard.writeText(bt.dataset.copy); } catch {}
+    bt.textContent = t("copied"); bt.classList.add("done"); setTimeout(() => { bt.textContent = t("copy"); bt.classList.remove("done"); }, 1600);
+  }));
+  app.querySelectorAll("[data-amt]").forEach(bt => (bt.onclick = () => { topAmount = Number(bt.dataset.amt); renderWallet(); }));
+  const amt = $("#wamt");
+  if (amt) amt.oninput = () => { topAmount = toRials(amt.value); app.querySelectorAll("[data-amt]").forEach(x => x.classList.toggle("on", Number(x.dataset.amt) === topAmount)); };
+  const form = $("#wtop");
+  if (form) form.onsubmit = async e => {
+    e.preventDefault();
+    const m = e.submitter?.dataset.m; if (!m) return;
+    const amountMinor = toRials($("#wamt").value);
+    if (!amountMinor) return toast(t("invalid_input"));
+    form.querySelectorAll("button").forEach(x => (x.disabled = true));
+    try { wallet = await api("/wallet/topup", { amountMinor, method: m }); if (wallet.topUp?.payUrl) { toast(t("ipg_going")); location.href = wallet.topUp.payUrl; return; } renderWallet(); } catch (err) { fail(err); renderWallet(); }
+  };
+  const demo = $("#wdemo");
+  if (demo) demo.onclick = async () => { demo.disabled = true; try { wallet = await api(`/wallet/topup/${w.topUp.ref}/demo-pay`, {}); toast(t("w_top_done")); topAmount = null; renderWallet(); } catch (e) { fail(e); demo.disabled = false; } };
+  const wcx = $("#wcx");
+  if (wcx) wcx.onclick = async () => { wcx.disabled = true; try { wallet = await api(`/wallet/topup/${w.topUp.ref}/cancel`, {}); renderWallet(); } catch (e) { fail(e); wcx.disabled = false; } };
+  const out = $("#wout");
+  if (out) out.onsubmit = async e => {
+    e.preventDefault();
+    const amountMinor = toRials($("#oamt").value);
+    if (!amountMinor) return toast(t("invalid_input"));
+    const btn = out.querySelector("button"); btn.disabled = true;
+    try { wallet = await api("/wallet/payout", { amountMinor, destination: $("#odest").value, holder: $("#oholder").value }); toast(t("w_out_ok")); renderWallet(); }
+    catch (err) { fail(err); btn.disabled = false; }
+  };
+  app.querySelectorAll("[data-pocx]").forEach(bt => (bt.onclick = async () => {
+    bt.disabled = true;
+    try { wallet = await api(`/wallet/payout/${bt.dataset.pocx}/cancel`, {}); toast(t("w_po_cancelled")); renderWallet(); } catch (e) { fail(e); bt.disabled = false; }
+  }));
+}
+
+// ---------- routing ----------
+async function route() {
+  stopPolling();
+  if (!me) return checkSession();
+  const m = location.hash.match(/^#\/o\/(PC-[A-Za-z0-9]{4,10})$/);
+  if (m) return showOrder(m[1].toUpperCase());
+  // #/wallet, or #/wallet/<rials needed>/<order ref> from an order's payment step.
+  const w = location.hash.match(/^#\/wallet(?:\/(\d{1,12})\/(PC-[A-Za-z0-9]{4,10}))?$/);
+  if (w) return showWallet(w[1] ? Number(w[1]) : null, w[2] ? w[2].toUpperCase() : null);
+  return showList();
+}
+async function checkSession() {
+  try { const r = await api("/me"); setUser(r.me); afterLogin(); } catch (e) { if (!e.silent) showLogin(errText(e)); }
+}
+window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#login=")) route(); });
+
+(async function start() {
+  applyLang();
+  try { cfg = { ...cfg, ...(await (await fetch("/api/my/config")).json()) }; } catch {}
+  // A request from the front page (?request=<token>): kept until the visitor has signed in.
+  const q = new URLSearchParams(location.search).get("request");
+  try { pendingRequest = /^[A-Za-z0-9_-]{16,40}$/.test(q || "") ? q : sessionStorage.getItem("paychi-request"); if (pendingRequest) sessionStorage.setItem("paychi-request", pendingRequest); } catch { pendingRequest = q; }
+  if (q) history.replaceState(null, "", location.pathname + location.hash);
+  if (location.hash === "#error=google") { history.replaceState(null, "", location.pathname + "#/"); return showLogin(t("google_err")); }
+  // One-time link from the bot: #login=<token>. Taken out of the address bar right away.
+  const link = location.hash.match(/^#login=([A-Za-z0-9_-]{20,64})$/);
+  if (link) {
+    history.replaceState(null, "", location.pathname + location.search + "#/");
+    try { const r = await api("/login/link", { token: link[1] }); setUser(r.me); return afterLogin(); }
+    catch (e) { if (e.code === "link_expired") return showLogin(t("link_bad")); }
+  }
+  route();
+})();
+</script>
+</body>
+</html>

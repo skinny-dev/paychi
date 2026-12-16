@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard } from 'grammy';
-import { formatMoney, hostOf, normalizeCurrency, normalizePlanName, parseAmount, STATUS_LABELS_EN, TERMINAL, type Order } from '@paychi/core';
+import { formatMoney, hostOf, PaychiError, normalizeCurrency, normalizePlanName, parseAmount, STATUS_LABELS_EN, TERMINAL, type Brand, type Order } from '@paychi/core';
 import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { sendStoredFile, show } from '../util.ts';
@@ -21,6 +21,7 @@ async function panel(ctx: BotContext) {
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
     .text('🛍 Products', 'adm:prods').row()
     .text('💱 FX rates', 'adm:rates').row()
+    .text('🏦 Payment Gateway', 'gw:home').text('💸 Cash-outs', 'wl:payouts').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
 }
@@ -42,9 +43,11 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   const o = await ctx.paychi.orders.get(ref);
   const user = await ctx.paychi.users.get(o.userId);
   const files = await ctx.paychi.orders.attachments(o.id);
+  const demoPaid = await ctx.paychi.gateway.isDemoPaid(o.id);
   const m = (n: number | null, c: string | null) => (n !== null && c ? formatMoney(n, c) : '-');
   const lines = [
     `<b>${o.ref}</b> · ${o.kind} · ${STATUS_LABELS_EN[o.status]}`,
+    demoPaid ? '🧪 <b>TEST PAYMENT: no money was received for this order.</b>' : '',
     `Customer: <a href="tg://user?id=${user.platformUserId}">${escapeHtml(user.displayName || 'open chat')}</a> ${user.username ? '@' + escapeHtml(user.username) : ''} (tg ${user.platformUserId}, ${user.language})`,
     user.phone ? `Phone: <code>${escapeHtml(user.phone)}</code>` : 'Phone: not shared',
     `Created: ${formatDate(o.createdAt, 'en')}`,
@@ -54,6 +57,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
     o.details ? `Details:\n<blockquote>${escapeHtml(o.details.slice(0, 1500))}</blockquote>` : '',
     `Item: ${m(o.itemAmountMinor, o.itemCurrency)} · Fee: ${m(o.feeMinor, o.itemCurrency)} · Total: ${m(o.totalMinor, o.itemCurrency)}`,
     o.payAmountMinor !== null ? `Pays: ${m(o.payAmountMinor, o.payCurrency)} via ${o.paymentMethodId} (rate ${o.fxRate})` : '',
+    ...(await ctx.paychi.gateway.paymentsForOrder(o.id)).slice(0, 3).map(p => `🏦 ${p.ref} · ${m(p.amountMinor, p.currency)} · card ${p.cardId ?? '-'} · ${p.status}${p.verifiedBy ? ` (${p.verifiedBy})` : ''}`),
     `Files: ${files.length} · Login details: ${o.hasCredentials ? 'yes' : 'no'}`,
     o.quoteNote ? `Quote note: ${escapeHtml(o.quoteNote)}` : '',
     o.detected ? `🔎 Detected: ${formatMoney(o.detected.amountMinor, o.detected.currency)} (${o.detected.source}, ${o.detected.confidence})${o.detected.note ? ' · ' + escapeHtml(o.detected.note) : ''}` : '',
@@ -69,7 +73,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   if (o.link) kb.text('📋 Site plans', `adm:plans:${o.ref}`);
   kb.row();
   if (o.status === 'payment_submitted') kb.text('✅ Payment OK', `adm:paid:${o.ref}`).text('⚠️ Payment problem', `adm:pp:${o.ref}`).row();
-  if (o.status === 'paid') kb.text('📦 Complete', `adm:done:${o.ref}`).row();
+  if (o.status === 'paid') kb.text(demoPaid ? '📦 Complete (test payment)' : '📦 Complete', demoPaid ? `adm:donetest:${o.ref}` : `adm:done:${o.ref}`).row();
   if (files.length) kb.text(`📎 Files (${files.length})`, `adm:files:${o.ref}`);
   if (o.hasCredentials && !TERMINAL.includes(o.status)) kb.text('🔐 Show login', `adm:cred:${o.ref}`);
   kb.row();
@@ -257,6 +261,14 @@ staff.callbackQuery(/^adm:paid:(PC-\w+)$/, async ctx => {
   await adminOrderView(ctx, ctx.match[1]!);
 });
 
+// A test-paid order: make the operator say yes before delivering anything.
+staff.callbackQuery(/^adm:donetest:(PC-\w+)$/, async ctx => {
+  await ctx.answerCallbackQuery();
+  const ref = ctx.match[1]!;
+  await show(ctx, `<b>${ref}</b>\n🧪 This order was paid with a <b>TEST payment</b>. No money was received.\nComplete it anyway?`,
+    new InlineKeyboard().text('Yes, complete it', `adm:done:${ref}`).row().text('✖️ Cancel', `adm:o:${ref}`));
+});
+
 for (const [cb, step, prompt] of [
   ['pp', 'admin_payment_problem', 'What is wrong with the payment? This is sent to the customer.'],
   ['rej', 'admin_reject', 'Why can this order not be done? This is sent to the customer.'],
@@ -300,17 +312,47 @@ async function productView(ctx: BotContext, id: number) {
     `Sites: ${p.merchantHosts.map(escapeHtml).join(', ') || '-'}`,
     `Completed orders: ${p.timesOrdered}`,
     `Status: ${p.active ? 'visible' : 'hidden'}${p.featured ? ', pinned' : ''}`,
+    brandLine(await ctx.paychi.catalog.brandOf(p.id), p.id),
   ].join('\n'), kb);
 }
+
+function brandLine(b: Brand | null, productId: number) {
+  if (!b) return `Brand: none. Set one with /brand ${productId} &lt;slug&gt; (see /brands). The popular section only shows products with a brand icon.`;
+  return `Brand: ${escapeHtml(b.nameEn)} (${b.slug}) · icon ${b.icon ? escapeHtml(b.icon) : 'missing'}`;
+}
+
+/** /brands lists the brands; /brand <product id> <slug|none> links a product to one. */
+staff.command('brands', async ctx => {
+  const list = await ctx.paychi.catalog.brands();
+  await ctx.reply(['<b>Brands</b>', ...list.map(b => `${b.icon ? '🖼' : '▫️'} <code>${b.slug}</code> ${escapeHtml(b.nameEn)}`)].join('\n'), { parse_mode: 'HTML' });
+});
+staff.command('brand', async ctx => {
+  const [id, slug] = (ctx.match ?? '').trim().split(/\s+/);
+  if (!id || !/^\d+$/.test(id) || !slug) return ctx.reply('Usage: /brand <product id> <brand slug | none>');
+  try {
+    await ctx.paychi.catalog.setBrand(Number(id), slug === 'none' ? null : slug);
+  } catch (err) {
+    if (err instanceof PaychiError && err.code === 'not_found') return ctx.reply(`No brand "${slug}". See /brands.`);
+    throw err;
+  }
+  await productView(ctx, Number(id));
+});
 
 staff.command('products', productsView);
 staff.callbackQuery('adm:prods', async ctx => { await ctx.answerCallbackQuery(); await productsView(ctx); });
 staff.callbackQuery(/^adm:p:(\d+)$/, async ctx => { await ctx.answerCallbackQuery(); await productView(ctx, Number(ctx.match[1])); });
 staff.callbackQuery(/^adm:p([fuda]):(\d+)$/, async ctx => {
-  await ctx.answerCallbackQuery();
   const [action, id] = [ctx.match[1], Number(ctx.match[2])];
   const p = await ctx.paychi.catalog.product(id);
-  if (action === 'f') await ctx.paychi.catalog.setFeatured(id, !p.featured);
+  if (action === 'f') {
+    try { await ctx.paychi.catalog.setFeatured(id, !p.featured); } catch (err) {
+      if (err instanceof PaychiError && err.code === 'brand_icon_required') {
+        return ctx.answerCallbackQuery({ text: 'Needs a brand with a .png icon first: /brand ' + id + ' <slug>', show_alert: true });
+      }
+      throw err;
+    }
+  }
+  await ctx.answerCallbackQuery();
   if (action === 'u') await ctx.paychi.catalog.move(id, -1);
   if (action === 'd') await ctx.paychi.catalog.move(id, 1);
   if (action === 'a') await ctx.paychi.catalog.setActive(id, !p.active);

@@ -3,7 +3,11 @@ import type { FileLoader, Paychi } from '@paychi/core';
 import { dbSessionStorage, type BotContext, type SessionData } from './context.ts';
 import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
+import { web } from './handlers/web.ts';
 import { admin } from './handlers/admin.ts';
+import { gateway } from './handlers/gateway.ts';
+import { portal } from './handlers/portal.ts';
+import { wallet } from './handlers/wallet.ts';
 import { errorKey, show } from './util.ts';
 import { homeButton } from './views.ts';
 import { menuKeyboard } from './handlers/customer.ts';
@@ -44,8 +48,12 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
 
   bot.use(session<SessionData, BotContext>({ initial: () => ({}), storage: dbSessionStorage(paychi) }));
 
+  bot.use(web);
+  bot.use(portal);
+  bot.use(wallet);
   bot.use(customer);
   bot.use(admin);
+  bot.use(gateway);
 
   // Anything unhandled: show the menu.
   bot.on('message', async ctx => ctx.reply(t(ctx.lang, 'menu_title'), { reply_markup: await menuKeyboard(ctx) }));
@@ -68,12 +76,16 @@ export const BOT_COMMANDS = {
     { command: 'start', description: 'شروع' },
     { command: 'menu', description: 'منوی اصلی' },
     { command: 'orders', description: 'سفارش‌های من' },
+    { command: 'wallet', description: 'کیف پول' },
+    { command: 'panel', description: 'پنل وب' },
     { command: 'help', description: 'راهنما' },
   ],
   en: [
     { command: 'start', description: 'Start' },
     { command: 'menu', description: 'Main menu' },
     { command: 'orders', description: 'My orders' },
+    { command: 'wallet', description: 'Wallet' },
+    { command: 'panel', description: 'Web panel' },
     { command: 'help', description: 'Help' },
   ],
 };

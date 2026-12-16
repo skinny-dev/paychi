@@ -36,6 +36,11 @@ const SERVICES: { url: string; names: string[] }[] = [
   { url: 'https://youtube.com/premium', names: ['youtube premium', 'یوتیوب پریمیوم', 'پریمیوم یوتیوب'] },
   { url: 'https://midjourney.com', names: ['midjourney', 'میدجرنی', 'مید جرنی'] },
   { url: 'https://duolingo.com', names: ['duolingo', 'دولینگو', 'دوولینگو'] },
+  { url: 'https://store.steampowered.com', names: ['steam', 'استیم', 'استیم والت'] },
+  { url: 'https://playstation.com', names: ['playstation', 'play station', 'psn', 'ps plus', 'پلی استیشن', 'پلی‌استیشن', 'پلیستیشن', 'پی اس پلاس'] },
+  { url: 'https://xbox.com', names: ['xbox', 'game pass', 'gamepass', 'ایکس باکس', 'ایکسباکس', 'گیم پس'] },
+  { url: 'https://soundcloud.com', names: ['soundcloud', 'sound cloud', 'ساندکلاد', 'ساند کلاد', 'ساندکلود'] },
+  { url: 'https://higgsfield.ai', names: ['higgsfield', 'هیگزفیلد', 'هیگز فیلد', 'هیگسفیلد'] },
 ];
 
 /**
@@ -75,8 +80,11 @@ export function matchRequest(text: string): RequestIntent | null {
   const t = norm(text);
   const hits = SERVICES.filter(s => s.names.some(n => {
     const name = norm(n);
-    // Latin names must be whole words ("go" inside "google" doesn't count); Persian names match as written.
-    return /^[a-z0-9 .]+$/.test(name) ? new RegExp(`\\b${name.replace(/[.]/g, '\\.')}\\b`).test(t) : t.includes(name);
+    // Latin names must be whole words ("go" inside "google" doesn't count). Persian names must start a
+    // word («استیم» inside «میخواستیم» doesn't count) but may take a suffix («کلادم»).
+    return /^[a-z0-9 .]+$/.test(name)
+      ? new RegExp(`\\b${name.replace(/[.]/g, '\\.')}\\b`).test(t)
+      : new RegExp(`(?<!\\p{L})${name}`, 'u').test(t);
   }));
   if (!hits.length) return null;
   const urls = new Set(hits.map(h => h.url));
@@ -97,3 +105,16 @@ export function planScore(planName: string, words: string[]): number {
 
 /** Every domain we know how to read plans for; useful for prompts. */
 export const KNOWN_SERVICE_URLS = [...new Set([...SERVICES.map(s => s.url), ...PLAN_SOURCES.map(s => `https://${s.domains[0]}`)])];
+
+/** Words that mean "add money to my account" rather than "buy a plan". */
+const TOP_UP = /شارژ|افزایش (اعتبار|موجودی|بالانس)|(?<!کارت )اعتبار(?! ?سنجی)|کردیت|بالانس|موجودی حساب|\btop[ -]?up\b|\brecharge\b|\badd (some )?(funds|credits?|balance|money)\b|\bdeposit\b|\b(?<!credit card )balance\b|\bcredits?\b(?! card)/iu;
+
+/**
+ * True when the customer wants their account topped up (balance, credits, wallet),
+ * e.g. «میخوام حساب aeza.net م رو شارژ کنی» or "top up my OpenAI credits".
+ * No AI: a list of the words people use.
+ */
+export function isTopUp(text: string): boolean {
+  const t = norm(text).replace(/کارت اعتباری|credit ?card/g, ' ');
+  return TOP_UP.test(t);
+}

@@ -15,16 +15,16 @@ See [docs/architecture.md](docs/architecture.md) for how the pieces fit.
 
 ## Brand
 
-Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`branding/`](branding/).
+Logos, the mascot mark, bot avatars and support avatars (SVG + PNG) are in [`branding/`](branding/). Product family (Paychi, Cashchi, Waychi, Subchi, Hesabchi, Shopchi) logos and `tokens.json` are in [`branding/family/`](branding/family/). Logo rule: "pay" in ink or white, "chi" in blue (`#6E6BFF` on dark).
 
 | Role | Color |
 | --- | --- |
-| Primary | `#0055FF` |
-| Secondary | `#C0D4F5` |
+| Primary | `#0500FF` |
+| Secondary | `#CCCBFF` |
 | Accent | `#C8FF00` |
-| Text (Ink) | `#101C3F` |
-| Dark background | `#0B0D14` |
-| Light background | `#F5F7FC` |
+| Text (Ink) | `#0D0B33` |
+| Dark background | `#07061A` |
+| Light background | `#F5F5FF` |
 
 Wordmark font: Outfit 800. Bot profile photo: `branding/paychi-avatar-blue-640.png` (set it in BotFather). Bot "About": *Pays foreign subscriptions, invoices & gift cards for you: ChatGPT, Claude, Spotify & more. Pay locally.* (the bot sets this itself on start, in English and Persian).
 
@@ -42,7 +42,7 @@ Or with Docker: `docker compose up -d --build` (starts Postgres and the bot).
 
 Checks: `npm test` (runs against in-process Postgres, no setup needed) and `npm run typecheck`.
 
-Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). Defaults: a 14% fee on every order (10% service, 2% broker and wallet swap, 2% international bank charges); the Fipays app as the only payment method (card-to-card and USDT are defined but switched off). The Fipays payment details in the instructions are still a placeholder. Exchange rates update every 10 minutes from tgju (free-market dollar and euro) with Nobitex (USDT/IRR) as fallback; operators can refresh or override them with `/rate USD IRR 1000000`.
+Fees, currencies and payment methods live in a JSON file pointed to by `PAYCHI_CONFIG` (start from `config/paychi.example.json`). Defaults: a 14% fee on every order (10% service, 2% broker and wallet swap, 2% international bank charges); Fepays (fepays.com) as the only payment method (card-to-card and USDT are defined but switched off). The Fepays payment details in the instructions are still a placeholder. Exchange rates update every 10 minutes from tgju (free-market dollar and euro) with Nobitex (USDT/IRR) as fallback; operators can refresh or override them with `/rate USD IRR 1000000`.
 
 Prices are detected automatically from links (structured page data) and, with `ANTHROPIC_API_KEY` set, from unclear pages and invoice photos/PDFs using Claude. Operators see the detected price and can quote it in one tap, message customers per order, see their phone number if shared, and get alerts when the price of a quoted order changes.
 

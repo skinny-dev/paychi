@@ -13,6 +13,22 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://paychi:paychi@db:5432/paychi
+    # Config with the gateway's cards lives outside the code folder (see PAYCHI_CONFIG in .env.example).
+    volumes: ["${PAYCHI_DATA_DIR:-./data}:/data:ro"]
+    depends_on: [db]
+    restart: unless-stopped
+  # Website + its API. Reads prices from the engine; orders are created in the bot via t.me start links.
+  web:
+    build: .
+    command: ["npm", "run", "web"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paychi:paychi@db:5432/paychi
+      WEB_PORT: "8080"
+      WEB_PRIVATE_STATIC: /data/static
+    # Licensed files (YekanBakh) live in PAYCHI_DATA_DIR/static, outside the code folder, so deploys keep them.
+    volumes: ["${PAYCHI_DATA_DIR:-./data}:/data:ro"]
+    ports: ["${WEB_PUBLISH:-8080}:8080"]
     depends_on: [db]
     restart: unless-stopped
 volumes:

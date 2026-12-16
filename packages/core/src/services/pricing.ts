@@ -4,7 +4,7 @@ import type { PriceDetector } from '../pricing/detector.ts';
 import type { DetectedPrice } from '../pricing/extract.ts';
 import type { PlanOption } from '../pricing/plans.ts';
 import { KNOWN_SERVICE_URLS, matchRequest, type RequestIntent } from '../pricing/intent.ts';
-import type { AiRequestReader } from '../pricing/ai.ts';
+import type { AiRequestReader, ClarifyTurn } from '../pricing/ai.ts';
 import { hostOf } from '../links.ts';
 import type { CatalogService } from './catalog.ts';
 import type { Order } from '../types.ts';
@@ -12,6 +12,18 @@ import type { OrderService } from './orders.ts';
 
 /** Fetches a stored file (e.g. from Telegram) so its invoice can be read. */
 export type FileLoader = (fileRef: string) => Promise<{ bytes: Buffer; mime: string } | null>;
+
+export interface ClarifyResult {
+  reply: string;
+  /** 2-4 short quick replies to show as chips; empty once the service is clear. */
+  options: string[];
+  intent?: RequestIntent;
+}
+
+const CLARIFY_TEXT = {
+  en: { found: "Got it. Here are its plans.", ask: 'Which service is it? Paste a link, or pick one:', options: ['ChatGPT', 'Claude', 'Spotify', 'Something else'] },
+  fa: { found: 'متوجه شدم. این هم پلن‌هایش.', ask: 'کدام سرویس است؟ لینکش را بفرستید یا یکی را انتخاب کنید:', options: ['ChatGPT', 'Claude', 'Spotify', 'چیز دیگر'] },
+};
 
 export interface PriceChange { order: Order; previous: { amountMinor: number; currency: string }; current: DetectedPrice }
 
@@ -25,6 +37,25 @@ export class PricingService {
    * Which service a free-text request is about («اشتراک کلاد مکس میخواستم»):
    * the free name list first, then AI if it's configured.
    */
+  /**
+   * One turn of the interactive request box: a short reply, 2-4 quick-reply
+   * chips, and the service once it's clear. Names list first (free), then
+   * Claude if configured, then a plain fallback question.
+   */
+  async clarify(text: string, history: ClarifyTurn[] = [], lang: 'fa' | 'en' = 'fa'): Promise<ClarifyResult> {
+    const t = text.trim();
+    const byName = t ? matchRequest(t) : null;
+    if (byName) return { reply: CLARIFY_TEXT[lang].found, options: [], intent: byName };
+    if (t && this.requestReader?.clarify) {
+      const ai = await this.requestReader.clarify(t, history, KNOWN_SERVICE_URLS, lang).catch(() => null);
+      if (ai) {
+        const intent = ai.url ? { url: ai.url, planWords: ai.planWords, source: 'ai' as const } : undefined;
+        return { reply: ai.reply || CLARIFY_TEXT[lang].ask, options: ai.options, ...(intent ? { intent } : {}) };
+      }
+    }
+    return { reply: CLARIFY_TEXT[lang].ask, options: CLARIFY_TEXT[lang].options };
+  }
+
   async understand(text: string): Promise<RequestIntent | null> {
     const byName = matchRequest(text);
     if (byName) return byName;

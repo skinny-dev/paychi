@@ -1,20 +1,24 @@
 import { InlineKeyboard } from 'grammy';
-import { formatMoney, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
+import { findPaymentMethod, formatMoney, formatRial, type Lang, type Order, type Paychi, type Product } from '@paychi/core';
 import { STATUS_LABELS, escapeHtml, formatDate, t } from './i18n.ts';
 
 export const SUPPORT_URL = process.env.SUPPORT_URL || 'https://t.me/paychi_support';
 
-/** Main menu. Products pinned by an admin come first, two per row. */
+/** Main menu. The top services (pinned first, then most ordered) come first, one per row. */
 export function mainMenu(lang: Lang, isStaff = false, featured: Product[] = []): InlineKeyboard {
   const kb = new InlineKeyboard();
+  // Popular services as a 3-column grid: the first thing customers see.
   featured.forEach((p, i) => {
-    kb.text('⭐ ' + (lang === 'fa' ? p.nameFa : p.nameEn), `cat:p:${p.id}`);
-    if (i % 2 === 1 || i === featured.length - 1) kb.row();
+    kb.text(lang === 'fa' ? p.nameFa : p.nameEn, `cat:p:${p.id}`);
+    if (i % 3 === 2) kb.row();
   });
+  if (featured.length % 3) kb.row();
   kb
     .text(t(lang, 'btn_new_request'), 'req:new').row()
-    .text(t(lang, 'btn_catalog'), 'cat:home').row()
-    .text(t(lang, 'btn_my_orders'), 'ord:list').row()
+    .text(t(lang, 'btn_my_orders'), 'ord:list').text(t(lang, 'btn_wallet'), 'm:wallet').row();
+  // The web panel, once the portal has a public address.
+  if (process.env.PORTAL_URL) kb.text(t(lang, 'btn_portal'), 'm:portal').row();
+  kb
     .text(t(lang, 'btn_help'), 'm:help').text(t(lang, 'btn_language'), 'm:lang').row()
     .url(t(lang, 'btn_support'), SUPPORT_URL);
   if (isStaff) kb.row().text('🛠 Admin', 'adm:home');
@@ -26,7 +30,7 @@ export const languageKeyboard = () => new InlineKeyboard().text('فارسی 🇮
 export const homeButton = (lang: Lang) => new InlineKeyboard().text(t(lang, 'btn_home'), 'm:home').url(t(lang, 'btn_support'), SUPPORT_URL);
 
 export function methodLabel(paychi: Paychi, methodId: string | null, lang: Lang): string {
-  const m = paychi.config.paymentMethods.find(pm => pm.id === methodId);
+  const m = findPaymentMethod(paychi.config, methodId);
   return m ? m.label[lang] : methodId ?? '';
 }
 
@@ -52,9 +56,10 @@ export function orderText(paychi: Paychi, o: Order, lang: Lang): string {
   return lines.join('\n');
 }
 
-export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
+export function orderKeyboard(o: Order, lang: Lang, demo = false): InlineKeyboard {
   const kb = new InlineKeyboard();
   if (o.status === 'quoted') kb.text(t(lang, 'btn_pay'), `ord:pay:${o.ref}`).row();
+  if (demo && (o.status === 'awaiting_payment' || o.status === 'payment_submitted')) kb.text(t(lang, 'btn_demo_pay'), `ord:demo:${o.ref}`).row();
   if (o.status === 'awaiting_payment') {
     kb.text(t(lang, 'btn_send_receipt'), `ord:rcpt:${o.ref}`).row();
     kb.text(t(lang, 'btn_change_method'), `ord:pay:${o.ref}`).row();
@@ -67,13 +72,45 @@ export function orderKeyboard(o: Order, lang: Lang): InlineKeyboard {
   return kb;
 }
 
-/** Fills {amount} {ref} {deadline} in a payment method's instructions. */
-export function paymentInstructions(paychi: Paychi, o: Order, lang: Lang): string {
+/** Fills {amount} {ref} {deadline} {card} {holder} {bank} in a payment method's instructions. */
+export async function paymentInstructions(paychi: Paychi, o: Order, lang: Lang, demo = false): Promise<string> {
   const m = paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
   if (!m || o.payAmountMinor === null || !o.payCurrency) return '';
+  // Card-to-card through the gateway: the card and exact amount reserved for this order.
+  const open = m.type === 'card_to_card' ? await paychi.gateway.openForOrder(o.id) : null;
+  // No card configured yet: support sends the card details in the chat.
+  const noCard = lang === 'fa' ? '(شماره کارت را پشتیبانی همین‌جا می‌فرستد)' : '(support will send the card number here)';
+  const cardNo = open?.card ? open.card.number.replace(/(\d{4})(?=\d)/g, '$1-') : noCard;
   const text = m.instructions[lang]
-    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang))
+    // Bank apps ask for rials, so a rial transfer shows both: "6,578,100 Toman (65,781,000 IRR)".
+    .replace('{amount}', formatMoney(o.payAmountMinor, o.payCurrency, lang)
+      + (o.payCurrency === 'IRR' ? ` (${formatRial(o.payAmountMinor, lang)})` : ''))
     .replace('{ref}', o.ref)
-    .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-');
-  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) });
+    .replace('{deadline}', o.payDeadline ? formatDate(o.payDeadline, lang) : '-')
+    .replace('{card}', cardNo)
+    .replace('{holder}', open?.card?.holder ?? '-')
+    .replace('{bank}', open?.card?.bank[lang] ?? '-');
+  return t(lang, 'pay_instructions', { method: escapeHtml(m.label[lang]), instructions: escapeHtml(text) }) + (demo ? '\n\n' + t(lang, 'pay_demo_note') : '');
+}
+
+/**
+ * The payment step: one button per way to pay, with the toman amount, so a priced order goes
+ * straight to payment. Null when nothing can take the payment yet.
+ */
+export async function payMethodsKeyboard(paychi: Paychi, o: Order, lang: Lang): Promise<InlineKeyboard | null> {
+  const all = await paychi.orders.paymentOptions(o.ref, o.userId);
+  const options = all.filter(x => x.available);
+  // Paychi Wallet first: pay at once when the balance covers it, otherwise top up what's missing.
+  const w = all.find(x => x.method.type === 'wallet' && x.payAmountMinor !== undefined);
+  if (!options.length && !w) return null;
+  const kb = new InlineKeyboard();
+  if (w?.available) kb.text(`${w.method.label[lang]} · ${formatMoney(w.payAmountMinor!, w.method.currency, lang)}`, `ord:pm:${o.ref}:${w.method.id}`).row();
+  else if (w) kb.text(t(lang, 'wallet_short', { amount: formatMoney(w.payAmountMinor! - (w.balanceMinor ?? 0), w.method.currency, lang) }), `wl:for:${o.ref}`).row();
+  // In config order; ways the gateway will offer later (online Shaparak, crypto) show as coming soon.
+  for (const m of paychi.config.paymentMethods) {
+    const x = options.find(y => y.method.id === m.id);
+    if (x) kb.text(`${m.label[lang]} · ${formatMoney(x.payAmountMinor!, m.currency, lang)}`, `ord:pm:${o.ref}:${m.id}`).row();
+    else if (!m.enabled && m.comingSoon) kb.text(`${m.label[lang]} · ${t(lang, 'pay_soon')}`, 'ord:soon').row();
+  }
+  return kb;
 }

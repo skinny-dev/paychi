@@ -23,6 +23,7 @@ export function errorKey(err: unknown) {
     if (err.code === 'not_found') return 'not_found' as const;
     if (err.code === 'payment_window_expired') return 'window_expired' as const;
     if (err.code === 'no_secret_key') return 'credentials_unavailable' as const;
+    if (err.code === 'insufficient_balance') return 'insufficient_balance' as const;
     if (err.code === 'invalid_transition' || err.code === 'method_unavailable') return 'not_allowed' as const;
   }
   return null;

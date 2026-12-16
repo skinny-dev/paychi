@@ -65,6 +65,11 @@ export class UserService {
     return rows.map(toUser);
   }
 
+  async isStaff(id: number): Promise<boolean> {
+    const u = await this.get(id).catch(() => null);
+    return !!u && (u.role === 'operator' || u.role === 'admin') && !u.blocked;
+  }
+
   async assertStaff(id: number): Promise<User> {
     const user = await this.get(id);
     if (user.role !== 'operator' && user.role !== 'admin') throw new PaychiError('forbidden', 'operator only');

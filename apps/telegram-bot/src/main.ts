@@ -1,8 +1,9 @@
-import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi, createPgDb, formatMoney, loadConfig, migrate } from '@paychi/core';
+import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi, createPgDb, formatMoney, loadConfig, migrate, seedBrands } from '@paychi/core';
 import { Api, InlineKeyboard } from 'grammy';
 import { telegramFileLoader } from './files.ts';
 import { createBot, BOT_COMMANDS } from './bot.ts';
-import { alertOperators, attachNotifications } from './notify.ts';
+import { alertOperators, attachNotifications, deliverOutbox } from './notify.ts';
+import { processDeposits } from './handlers/gateway.ts';
 
 function required(name: string): string {
   const v = process.env[name];
@@ -17,6 +18,8 @@ const encryptionKey = process.env.PAYCHI_ENCRYPTION_KEY || null;
 if (!encryptionKey) console.warn('PAYCHI_ENCRYPTION_KEY is not set: customers will not be able to send login details.');
 
 await migrate(db);
+// Starter brands (with their .png icons) and product links; adds only what is missing.
+await seedBrands(db);
 
 // AI price reading (unclear pages, invoice photos/PDFs) is on when an Anthropic key is configured.
 const aiPriceReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_PRICING !== 'off' ? new ClaudePriceReader() : null;
@@ -47,6 +50,32 @@ if (recheckMinutes > 0) {
         new InlineKeyboard().text(`Re-quote at ${formatMoney(c.current.amountMinor, c.current.currency)}`, `adm:qdet:${c.order.ref}`).row().text('Open', `adm:o:${c.order.ref}`));
     }
   }, recheckMinutes * 60_000).unref();
+}
+
+// Payment Gateway: match deposits that came in through the SMS intake (apps/web) and free expired amount slots.
+const depositSeconds = Number(process.env.GATEWAY_POLL_SECONDS ?? 15);
+if (depositSeconds > 0) {
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await processDeposits(paychi, bot.api, process.env.OPERATOR_CHAT_ID || null); }
+    catch (err) { console.error('deposit matching failed', err); }
+    finally { busy = false; }
+  }, depositSeconds * 1000).unref();
+}
+
+// Client portal: messages and order changes customers made on the website, told on Telegram.
+const outboxSeconds = Number(process.env.OUTBOX_POLL_SECONDS ?? 5);
+if (outboxSeconds > 0) {
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await deliverOutbox(paychi, bot.api, process.env.OPERATOR_CHAT_ID || null); }
+    catch (err) { console.error('outbox delivery failed', err); }
+    finally { busy = false; }
+  }, outboxSeconds * 1000).unref();
 }
 
 if (config.fx.autoUpdate) {
