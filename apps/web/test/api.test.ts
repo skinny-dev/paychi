@@ -26,6 +26,15 @@ afterEach(() => new Promise<void>(r => server.close(() => r())));
 const post = (path: string, data: unknown) => fetch(base + path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json' } });
 
 describe('web api', () => {
+  it('shows a failed-payment page for an unknown online payment, without leaking anything', async () => {
+    const r = await fetch(base + '/api/gateway/ipg/callback?ref=PY-NOPE00&Authority=A1&Status=OK');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('no-store');
+    const html = await r.text();
+    expect(html).toContain('پرداخت انجام نشد');
+    expect(html).toContain('https://t.me/paychi_test_bot');
+  });
+
   it('serves the page and health', async () => {
     expect(await (await fetch(base + '/')).text()).toContain('hero');
     expect(await (await fetch(base + '/api/health')).json()).toEqual({ ok: true, bot: 'paychi_test_bot', ai: false });

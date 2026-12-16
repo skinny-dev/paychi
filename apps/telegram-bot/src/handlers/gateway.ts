@@ -37,7 +37,7 @@ async function gatewayView(ctx: BotContext) {
     `<b>Unmatched deposits</b>: ${unmatched.length}${unmatched.length === 10 ? '+' : ''}`,
     '',
     'Record a deposit: /deposit then paste the bank SMS, or <code>/deposit 12,345,000 mellat1</code>',
-    'Rial sold for USDT: <code>/convert mellat1 120,000,000 1,000</code>',
+    'Rial sold for USDT: <code>/convert mellat1 120,000,000 1,000</code> (online payments: <code>/convert ipg:zarinpal ...</code>)',
     'USDT sent on-chain: <code>/transfer exchange hotlever 1,000 0xTXHASH</code>',
   ];
   const kb = new InlineKeyboard();

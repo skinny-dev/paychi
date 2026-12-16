@@ -11,8 +11,12 @@ import type { Payment } from './types.ts';
  */
 export interface OnlineProvider {
   readonly id: string;
+  /** Test environment: no real money. */
+  readonly sandbox?: boolean;
   /** Registers the payment with the provider. */
   start(payment: Payment, callbackUrl: string): Promise<{ redirectUrl: string; providerRef: string }>;
+  /** The bank page for a payment that was already registered. */
+  payUrl(providerRef: string): string;
   /** Reads the provider reference out of the callback request's query or body. */
   callbackRef(params: Record<string, string>): string | null;
   /** Asks the provider whether the money really arrived. Must be idempotent. */

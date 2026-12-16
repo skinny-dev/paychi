@@ -70,6 +70,8 @@ export interface TopUp {
   card: GatewayCard | null;
   /** Only a demo button can pay it (demo mode, or a way to pay that isn't live yet). */
   demoOnly: boolean;
+  /** Online payment: the bank page to send the customer to. */
+  payUrl: string | null;
 }
 
 type Row = Record<string, any>;
@@ -354,7 +356,7 @@ export class WalletService implements WalletHook {
     return this.config.paymentMethods
       .filter(m => m.currency === 'IRR' && m.type !== 'wallet' && m.type !== 'app' && m.type !== 'manual' && (m.enabled || m.comingSoon))
       .map(method => {
-        const live = method.enabled && method.type === 'card_to_card' && hasCard;
+        const live = method.enabled && ((method.type === 'card_to_card' && hasCard) || (method.type === 'online' && this.gateway.onlineReady));
         return { method, available: live || demo, demoOnly: !live };
       });
   }
@@ -370,7 +372,9 @@ export class WalletService implements WalletHook {
     // One open top-up at a time keeps card amount slots free.
     await this.db.query(`UPDATE payments SET status = 'cancelled' WHERE user_id = $1 AND purpose = 'wallet_topup' AND status = 'pending'`, [userId]);
     let payment: Payment;
-    if (!option.demoOnly) {
+    if (!option.demoOnly && option.method.type === 'online') {
+      payment = (await this.gateway.startOnline({ purpose: 'wallet_topup', orderId: null, userId, methodId: option.method.id, amountMinor: amount })).payment;
+    } else if (!option.demoOnly) {
       payment = await this.gateway.reserveOnCard({ purpose: 'wallet_topup', orderId: null, userId, methodId: option.method.id, baseAmountMinor: amount, deadline });
     } else {
       const { rows: [row] } = await this.db.query(
@@ -385,8 +389,9 @@ export class WalletService implements WalletHook {
 
   private topUpView(payment: Payment): TopUp {
     const method = this.config.paymentMethods.find(m => m.id === payment.methodId)!;
-    const live = payment.provider === 'card_to_card' && payment.cardId !== 'demo' && payment.cardId !== null;
-    return { payment, method, card: payment.cardId ? this.gateway.card(payment.cardId) : null, demoOnly: !live };
+    const payUrl = this.gateway.payUrl(payment);
+    const live = (payment.provider === 'card_to_card' && payment.cardId !== 'demo' && payment.cardId !== null) || !!payUrl;
+    return { payment, method, card: payment.cardId ? this.gateway.card(payment.cardId) : null, demoOnly: !live, payUrl };
   }
 
   /** The customer's open top-up (waiting for the transfer), if any. */

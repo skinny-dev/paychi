@@ -118,6 +118,21 @@ export const configSchema = z.object({
     demo: z.boolean().default(false),
     /** Who gets demo payments: staff only (safe on the live bot), or every visitor (a pure demo site). */
     demoFor: z.enum(['staff', 'everyone']).default('staff'),
+    /**
+     * Online payment (Shaparak IPG). The ipg_irr method is offered once a merchant id is set
+     * (here or PAYCHI_ZARINPAL_MERCHANT) and the public URL the bank sends customers back to
+     * (here or PAYCHI_PUBLIC_URL). Keep the merchant id out of git: put it in .env.
+     */
+    ipg: z.object({
+      provider: z.enum(['zarinpal']).default('zarinpal'),
+      merchantId: z.string().nullable().default(null),
+      /** sandbox.zarinpal.com: test payments, no money moves. */
+      sandbox: z.boolean().default(false),
+      /** Public base URL of the website (https://paychi.com), for the callback. */
+      publicUrl: z.string().nullable().default(null),
+      /** How long an online payment link stays usable. */
+      windowMinutes: z.number().int().min(5).default(30),
+    }).default({}),
   }).default({}),
   /**
    * Paychi Wallet: one balance shared by every Paychi product. Customers top it up through the
@@ -233,10 +248,31 @@ export const defaultConfig: PaychiConfig = configSchema.parse({
 /** Loads config from a JSON file (PAYCHI_CONFIG), falling back to the placeholder defaults. */
 export function loadConfig(path = process.env.PAYCHI_CONFIG): PaychiConfig {
   const config = readConfigFile(path);
-  const demo = process.env.PAYCHI_PAYMENTS_DEMO;
-  if (demo === '1' || demo === 'staff') return { ...config, gateway: { ...config.gateway, demo: true, demoFor: 'staff' } };
-  if (demo === 'all') return { ...config, gateway: { ...config.gateway, demo: true, demoFor: 'everyone' } };
-  return config;
+  return withEnv(config, process.env);
+}
+
+/** Settings that come from the environment (.env), on top of the config file. */
+export function withEnv(config: PaychiConfig, env: Record<string, string | undefined>): PaychiConfig {
+  let gateway = config.gateway;
+  const demo = env.PAYCHI_PAYMENTS_DEMO;
+  if (demo === '1' || demo === 'staff') gateway = { ...gateway, demo: true, demoFor: 'staff' };
+  if (demo === 'all') gateway = { ...gateway, demo: true, demoFor: 'everyone' };
+  const merchantId = env.PAYCHI_ZARINPAL_MERCHANT?.trim() || gateway.ipg.merchantId;
+  const publicUrl = (env.PAYCHI_PUBLIC_URL?.trim() || gateway.ipg.publicUrl)?.replace(/\/+$/, '') || null;
+  const sandbox = env.PAYCHI_ZARINPAL_SANDBOX ? env.PAYCHI_ZARINPAL_SANDBOX === '1' || env.PAYCHI_ZARINPAL_SANDBOX === 'true' : gateway.ipg.sandbox;
+  gateway = { ...gateway, ipg: { ...gateway.ipg, merchantId, publicUrl, sandbox } };
+  let paymentMethods = config.paymentMethods;
+  // A merchant account is connected: online payment is live (it stays hidden without one).
+  if (ipgReady({ ...config, gateway })) {
+    paymentMethods = paymentMethods.map(m => m.type === 'online' && m.currency === 'IRR' && m.comingSoon ? { ...m, enabled: true, comingSoon: false } : m);
+  }
+  return { ...config, gateway, paymentMethods };
+}
+
+/** An online payment provider is configured. */
+export function ipgReady(config: PaychiConfig): boolean {
+  const { merchantId, publicUrl } = config.gateway.ipg;
+  return !!merchantId && !!publicUrl;
 }
 
 function readConfigFile(path: string | undefined): PaychiConfig {

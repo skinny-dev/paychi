@@ -104,6 +104,8 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
     return {
       method: { id: m.id, type: m.type, label: m.label }, amountMinor: o.payAmountMinor, currency: o.payCurrency,
       deadline: o.payDeadline, card, exact: !!open,
+      // Online (Shaparak): POST /orders/<ref>/pay-online gives the bank page. Off in demo-only setups.
+      online: m.type === 'online' && paychi.gateway.onlineReady, sandbox: m.type === 'online' && paychi.gateway.onlineSandbox,
       // Same text the bot shows, with the placeholders filled.
       instructions: Object.fromEntries((['fa', 'en'] as const).map(lang => [lang, m.instructions[lang]
         .replace('{amount}', String(o.payAmountMinor)).replace('{ref}', o.ref).replace('{deadline}', '')
@@ -150,6 +152,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
     ref: t.payment.ref, status: t.payment.status, method: { id: t.method.id, type: t.method.type, label: t.method.label },
     amountMinor: t.payment.amountMinor, currency: t.payment.currency, deadline: t.payment.expiresAt, demoOnly: t.demoOnly,
     card: t.card && !t.demoOnly ? { number: t.card.number, holder: t.card.holder, bank: t.card.bank } : null,
+    payUrl: t.payUrl,
   });
 
   async function walletView(userId: number) {
@@ -344,7 +347,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       return json(200, await walletView(user.id)), true;
     }
 
-    const m = p.match(/^\/orders\/(PC-[A-Za-z0-9]{4,10})(\/[a-z]+)?$/);
+    const m = p.match(/^\/orders\/(PC-[A-Za-z0-9]{4,10})(\/[a-z-]+)?$/);
     if (m) {
       const ref = m[1]!.toUpperCase();
       if (!REF_RE.test(ref)) throw new HttpError(404, 'not_found');
@@ -357,6 +360,11 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
         const methodId = str((await body(req)).method, 40);
         const updated = await paychi.orders.choosePaymentMethod(ref, user.id, methodId);
         return json(200, await detail(updated, user.id)), true;
+      }
+      if (action === '/pay-online' && post) {
+        limit(`myipg:${user.id}`, 10);
+        const { redirectUrl } = await paychi.gateway.onlineLinkForOrder(ref, user.id);
+        return json(200, { redirectUrl }), true;
       }
       if (action === '/demo-pay' && post) {
         // Demo installs only (PAYCHI_PAYMENTS_DEMO=all): marks the order paid, no money moves.

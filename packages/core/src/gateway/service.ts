@@ -1,6 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { Db, Queryable } from '../db/db.ts';
-import type { GatewayCard, PaychiConfig, PaymentMethodConfig } from '../config.ts';
+import { ipgReady, type GatewayCard, type PaychiConfig, type PaymentMethodConfig } from '../config.ts';
 import { PaychiError } from '../errors.ts';
 import { newOrderRef } from '../ref.ts';
 import type { Order } from '../types.ts';
@@ -9,6 +9,7 @@ import type { UserService } from '../services/users.ts';
 import { parseBankSms } from './sms.ts';
 import { toBankTxn, toPayment, type BankTransaction, type Payment } from './types.ts';
 import { bookLedger, type LedgerLine, type LedgerMeta } from './ledger.ts';
+import type { OnlineProvider } from './provider.ts';
 
 export interface DepositInput {
   source: BankTransaction['source'];
@@ -29,6 +30,21 @@ export type DepositOutcome =
   | { kind: 'unmatched'; txn: BankTransaction; reason: 'no_payment' | 'ambiguous' | 'unreadable' };
 
 export interface Balance { account: string; currency: string; amountMinor: number }
+
+/** How an online (IPG) payment ended, after the customer came back from the bank page. */
+export interface OnlineResult {
+  status: 'paid' | 'failed';
+  payment: Payment;
+  /** The order it paid (null for wallet top-ups). */
+  order: Order | null;
+  /** Money arrived but the order was closed meanwhile; walletRef is set when it went to the wallet. */
+  orphaned?: boolean;
+  walletRef?: string | null;
+  /** Bank trace number (Zarinpal ref_id). */
+  trace?: string | null;
+}
+
+interface Settled { payment: Payment; order: Order | null; orphaned: boolean; walletRef: string | null }
 
 /** What the gateway needs from the Paychi Wallet (wired by createPaychi). */
 export interface WalletHook {
@@ -60,6 +76,7 @@ export const DEMO_CARD: GatewayCard = {
  */
 export class GatewayService {
   private wallet: WalletHook | null = null;
+  private online: OnlineProvider | null = null;
 
   constructor(
     private db: Db,
@@ -81,6 +98,21 @@ export class GatewayService {
 
   attachWallet(wallet: WalletHook): void {
     this.wallet = wallet;
+  }
+
+  /** Connects the online payment provider (Zarinpal). See createOnlineProvider. */
+  attachOnline(provider: OnlineProvider | null): void {
+    this.online = provider;
+  }
+
+  /** Online payment (Shaparak IPG) can take real money right now. */
+  get onlineReady(): boolean {
+    return !!this.online && ipgReady(this.config);
+  }
+
+  /** The connected provider is a test one (sandbox): no real money moves. */
+  get onlineSandbox(): boolean {
+    return !!this.online?.sandbox;
   }
 
   get cards(): GatewayCard[] {
@@ -331,48 +363,147 @@ export class GatewayService {
     return toBankTxn(rows[0]!);
   }
 
-  /** Marks the payment verified, books the money, then marks the order paid (or fills the wallet). */
+  /** A bank deposit paid this payment: settle it and mark the deposit matched. */
   private async settle(payment: Payment, txn: BankTransaction, verifiedBy: string, note?: string): Promise<DepositOutcome> {
+    let matched: BankTransaction = txn;
+    const r = await this.settleFunds(payment, {
+      amountMinor: txn.amountMinor, account: `card:${txn.cardId ?? payment.cardId ?? 'unknown'}`, verifiedBy, note: note ?? null,
+      inTx: async tx => { matched = await this.setTxn(txn.id, 'matched', payment.id, note ?? null, tx); },
+    });
+    if (r.orphaned) return { kind: 'orphaned', txn: matched, payment: r.payment, order: r.order, walletRef: r.walletRef };
+    return { kind: 'matched', txn: matched, payment: r.payment, order: r.order };
+  }
+
+  /**
+   * Marks the payment verified, books the money that arrived on `account`, then marks the order
+   * paid (or fills the wallet). Money for an order that was closed meanwhile goes to the wallet.
+   */
+  private async settleFunds(payment: Payment, input: {
+    amountMinor: number; account: string; verifiedBy: string; note: string | null; inTx?: (tx: Queryable) => Promise<void>;
+  }): Promise<Settled> {
     const topUp = payment.purpose === 'wallet_topup';
     if (topUp && !this.wallet) throw new Error('wallet top-up settled with no wallet attached');
-    const settled = await this.db.transaction(async tx => {
+    const { amountMinor: amount, account, verifiedBy, note } = input;
+    const verified = await this.db.transaction(async tx => {
       const { rows } = await tx.query(
         `UPDATE payments SET status = 'verified', verified_at = now(), verified_by = $2 WHERE id = $1 AND status = 'pending' RETURNING *`,
         [payment.id, verifiedBy],
       );
       if (!rows[0]) throw new PaychiError('invalid_transition', 'payment changed concurrently');
-      const amount = txn.amountMinor;
-      const account = `card:${txn.cardId ?? payment.cardId ?? 'unknown'}`;
       if (topUp) {
         // The customer gets exactly what arrived (the unique amount included).
         await this.wallet!.creditInTx(tx, {
           userId: payment.userId!, currency: payment.currency, amountMinor: amount, kind: 'topup', idemKey: `topup:${payment.id}`,
-          paymentId: payment.id, note: note ?? null, actor: verifiedBy, from: account,
+          paymentId: payment.id, note, actor: verifiedBy, from: account,
         });
       } else {
         await this.book(tx, `pay:${payment.ref}`, [
           { account, amountMinor: amount, currency: payment.currency },
           { account: 'customers', amountMinor: -amount, currency: payment.currency },
-        ], { paymentId: payment.id, actor: verifiedBy, note: note ?? null });
+        ], { paymentId: payment.id, actor: verifiedBy, note });
       }
-      const t = await this.setTxn(txn.id, 'matched', payment.id, note ?? null, tx);
-      return { payment: toPayment(rows[0]), txn: t };
+      await input.inTx?.(tx);
+      return toPayment(rows[0]);
     });
-    if (topUp || !payment.orderId) return { kind: 'matched', txn: settled.txn, payment: settled.payment, order: null };
-    const order = await this.orders.confirmPaidByGateway(payment.orderId, `${settled.payment.ref} ${verifiedBy}`);
+    if (topUp || !payment.orderId) return { payment: verified, order: null, orphaned: false, walletRef: null };
+    const order = await this.orders.confirmPaidByGateway(payment.orderId, `${verified.ref} ${verifiedBy}`);
     const fresh = await this.orders.getById(payment.orderId);
-    if (order) return { kind: 'matched', txn: settled.txn, payment: settled.payment, order: fresh };
+    if (order) return { payment: verified, order: fresh, orphaned: false, walletRef: null };
     // The order can't take the money any more: keep it for the customer in their wallet.
     let walletRef: string | null = null;
     if (this.wallet && this.config.wallet.enabled && this.config.wallet.orphansToWallet && payment.userId
       && this.config.wallet.currencies.includes(payment.currency)) {
       walletRef = await this.db.transaction(tx => this.wallet!.creditInTx(tx, {
-        userId: payment.userId!, currency: payment.currency, amountMinor: settled.txn.amountMinor, kind: 'refund',
+        userId: payment.userId!, currency: payment.currency, amountMinor: amount, kind: 'refund',
         idemKey: `orphan:${payment.id}`, paymentId: payment.id, orderId: payment.orderId,
         note: `paid after ${fresh.ref} was ${fresh.status}`, actor: verifiedBy, from: 'customers',
       }));
     }
-    return { kind: 'orphaned', txn: settled.txn, payment: settled.payment, order: fresh, walletRef };
+    return { payment: verified, order: fresh, orphaned: true, walletRef };
+  }
+
+  // ---------- online payment (Shaparak IPG) ----------
+
+  /**
+   * Registers an online payment with the provider and returns the bank page to send the
+   * customer to. The bank sends them back to /api/gateway/ipg/callback?ref=<payment ref>.
+   */
+  async startOnline(input: { purpose: Payment['purpose']; orderId: number | null; userId: number; methodId: string; amountMinor: number }): Promise<{ payment: Payment; redirectUrl: string }> {
+    if (!this.onlineReady) throw new PaychiError('method_unavailable', 'online payment is not connected');
+    const amount = Math.round(input.amountMinor);
+    if (!Number.isSafeInteger(amount) || amount < 10_000) throw new PaychiError('invalid_input', 'online payments start at 10,000 rials');
+    const expires = new Date(Date.now() + this.config.gateway.ipg.windowMinutes * 60_000);
+    const { rows: [row] } = await this.db.query(
+      `INSERT INTO payments (ref, purpose, order_id, user_id, provider, method_id, status, base_amount_minor, amount_minor, currency, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $7, 'IRR', $8) RETURNING *`,
+      [newPaymentRef(), input.purpose, input.orderId, input.userId, this.online!.id, input.methodId, amount, expires],
+    );
+    const payment = toPayment(row!);
+    const callbackUrl = `${this.config.gateway.ipg.publicUrl}/api/gateway/ipg/callback?ref=${payment.ref}`;
+    try {
+      const started = await this.online!.start(payment, callbackUrl);
+      await this.db.query('UPDATE payments SET provider_ref = $2 WHERE id = $1', [payment.id, started.providerRef]);
+      return { payment: { ...payment, providerRef: started.providerRef }, redirectUrl: started.redirectUrl };
+    } catch (err) {
+      await this.db.query(`UPDATE payments SET status = 'cancelled' WHERE id = $1`, [payment.id]);
+      console.error(`online payment ${payment.ref} could not start:`, err);
+      throw new PaychiError('method_unavailable', 'the bank gateway did not answer; try again or pay card to card');
+    }
+  }
+
+  /** The bank page for an online payment that is still open, or null. */
+  payUrl(payment: Payment): string | null {
+    if (!this.online || payment.provider !== this.online.id || !payment.providerRef || payment.status !== 'pending') return null;
+    return this.online.payUrl(payment.providerRef);
+  }
+
+  /** The bank page link for an order that is waiting for an online payment (reuses a fresh one). */
+  async onlineLinkForOrder(ref: string, userId: number): Promise<{ payment: Payment; redirectUrl: string }> {
+    const order = await this.orders.getForUser(ref, userId);
+    const method = this.config.paymentMethods.find(m => m.id === order.paymentMethodId);
+    if (order.status !== 'awaiting_payment' || method?.type !== 'online' || order.payAmountMinor === null) throw new PaychiError('invalid_transition');
+    const { rows } = await this.db.query(
+      `SELECT * FROM payments WHERE order_id = $1 AND provider = $2 AND status = 'pending' AND provider_ref IS NOT NULL
+         AND amount_minor = $3 AND expires_at > now() + interval '5 minutes' ORDER BY id DESC LIMIT 1`,
+      [order.id, this.online?.id ?? '-', order.payAmountMinor],
+    );
+    if (rows[0] && this.online) {
+      const payment = toPayment(rows[0]);
+      return { payment, redirectUrl: this.online.payUrl(payment.providerRef!) };
+    }
+    return this.startOnline({ purpose: 'order', orderId: order.id, userId: order.userId, methodId: method.id, amountMinor: order.payAmountMinor });
+  }
+
+  /**
+   * The customer came back from the bank page. Verifies with the provider (the only proof),
+   * then pays the order or fills the wallet. Safe to call again for the same payment.
+   */
+  async completeOnline(params: Record<string, string>): Promise<OnlineResult> {
+    if (!this.online) throw new PaychiError('method_unavailable', 'online payment is not connected');
+    const payment = await this.payment(params.ref ?? '');
+    if (payment.provider !== this.online.id) throw new PaychiError('not_found', payment.ref);
+    const orderOf = async (p: Payment) => (p.orderId ? this.orders.getById(p.orderId) : null);
+    if (payment.status === 'verified') return { status: 'paid', payment, order: await orderOf(payment) };
+    const result = await this.online.verify(payment, params);
+    if (!result.ok) {
+      await this.db.query(`UPDATE payments SET status = 'cancelled' WHERE id = $1 AND status = 'pending'`, [payment.id]);
+      return { status: 'failed', payment: await this.payment(payment.ref), order: await orderOf(payment) };
+    }
+    // Paid after the link expired or the order was closed: the bank has the money, so it still counts.
+    if (payment.status !== 'pending') await this.db.query(`UPDATE payments SET status = 'pending' WHERE id = $1 AND status <> 'verified'`, [payment.id]);
+    const by = `ipg:${this.online.id}${result.trace ? `:${result.trace}` : ''}`;
+    try {
+      const r = await this.settleFunds({ ...payment, status: 'pending' }, {
+        amountMinor: payment.amountMinor, account: `ipg:${this.online.id}`, verifiedBy: by,
+        note: [result.trace && `trace ${result.trace}`, result.cardMask && `card ${result.cardMask}`, this.online.sandbox && 'SANDBOX'].filter(Boolean).join(', ') || null,
+      });
+      return { status: 'paid', payment: r.payment, order: r.order, orphaned: r.orphaned, walletRef: r.walletRef, trace: result.trace ?? null };
+    } catch (err) {
+      // The same callback twice at once: the other one settled it.
+      const fresh = await this.payment(payment.ref);
+      if (fresh.status === 'verified') return { status: 'paid', payment: fresh, order: await orderOf(fresh), trace: result.trace ?? null };
+      throw err;
+    }
   }
 
   /** An operator confirmed the receipt by hand: close the open payment and book the rial. */
@@ -424,13 +555,18 @@ export class GatewayService {
     return bookLedger(q, groupId, lines, meta);
   }
 
-  /** Rial left a card and became USDT at the exchange. */
+  /**
+   * Rial left a card (or the online gateway's settlement, cardId "ipg:zarinpal") and became
+   * USDT at the exchange.
+   */
   async recordConversion(operatorId: number, input: { cardId: string; rialMinor: number; usdtMinor: number; note?: string }): Promise<void> {
     await this.users.assertStaff(operatorId);
-    if (!this.card(input.cardId)) throw new PaychiError('invalid_input', `unknown card ${input.cardId}`);
+    const ipg = /^ipg:[a-z]+$/.test(input.cardId);
+    if (!ipg && !this.card(input.cardId)) throw new PaychiError('invalid_input', `unknown card ${input.cardId}`);
+    const from = ipg ? input.cardId : `card:${input.cardId}`;
     if (!(input.rialMinor > 0) || !(input.usdtMinor > 0)) throw new PaychiError('invalid_input', 'amounts must be positive');
     await this.db.transaction(tx => this.book(tx, `fx:${Date.now()}:${randomInt(1e6)}`, [
-      { account: `card:${input.cardId}`, amountMinor: -input.rialMinor, currency: 'IRR' },
+      { account: from, amountMinor: -input.rialMinor, currency: 'IRR' },
       { account: 'fx', amountMinor: input.rialMinor, currency: 'IRR' },
       { account: 'fx', amountMinor: -input.usdtMinor, currency: 'USDT' },
       { account: 'exchange', amountMinor: input.usdtMinor, currency: 'USDT' },
