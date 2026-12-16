@@ -55,6 +55,9 @@ describe('web api', () => {
     const hint = async (text: string) => (await fetch(base + '/api/hint', { method: 'POST', body: JSON.stringify({ text }) })).json();
     expect(await hint('ChatGP')).toMatchObject({ kind: 'service', host: 'chatgpt.com', source: 'guess' });
     expect(await hint('duolingo super')).toMatchObject({ kind: 'service', host: 'duolingo.com' });
+    expect(await hint('اسپاتیف')).toMatchObject({ kind: 'service', host: 'spotify.com' });
+    expect(await hint('نتفلی')).toMatchObject({ kind: 'service', host: 'netflix.com' });
+    expect(await hint('چت جی پی')).toMatchObject({ kind: 'service', host: 'chatgpt.com' });
     expect(await hint('aeza hosting')).toMatchObject({ kind: 'service', host: 'aeza.net' });
   });
 
