@@ -9,6 +9,8 @@ export type PaychiErrorCode =
   | 'no_secret_key'
   /** Not enough in the Paychi Wallet. */
   | 'insufficient_balance'
+  /** Pinning to the popular section needs a brand with a .png icon. */
+  | 'brand_icon_required'
   /** Portal sign-in codes: not configured, asked again too soon / too often, wrong, or expired. */
   | 'unavailable'
   | 'too_soon'

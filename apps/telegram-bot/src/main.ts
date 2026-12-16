@@ -1,4 +1,4 @@
-import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi, createPgDb, formatMoney, loadConfig, migrate } from '@paychi/core';
+import { ClaudePriceReader, ClaudeRequestReader, DEFAULT_AI_MODEL, createPaychi, createPgDb, formatMoney, loadConfig, migrate, seedBrands } from '@paychi/core';
 import { Api, InlineKeyboard } from 'grammy';
 import { telegramFileLoader } from './files.ts';
 import { createBot, BOT_COMMANDS } from './bot.ts';
@@ -18,6 +18,8 @@ const encryptionKey = process.env.PAYCHI_ENCRYPTION_KEY || null;
 if (!encryptionKey) console.warn('PAYCHI_ENCRYPTION_KEY is not set: customers will not be able to send login details.');
 
 await migrate(db);
+// Starter brands (with their .png icons) and product links; adds only what is missing.
+await seedBrands(db);
 
 // AI price reading (unclear pages, invoice photos/PDFs) is on when an Anthropic key is configured.
 const aiPriceReader = process.env.ANTHROPIC_API_KEY && process.env.PAYCHI_AI_PRICING !== 'off' ? new ClaudePriceReader() : null;

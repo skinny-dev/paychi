@@ -1,6 +1,7 @@
 import type { Db } from './db.ts';
 import type { Paychi } from '../paychi.ts';
 import { newOrderRef } from '../ref.ts';
+import { seedBrands } from './brands.ts';
 
 /**
  * Demo data: about 100 completed orders from made-up customers (users.platform = 'demo')
@@ -35,6 +36,7 @@ export async function hasDemoData(db: Db): Promise<boolean> {
 export async function seedDemoData(paychi: Paychi, opts: { users?: number; daysBack?: number } = {}): Promise<{ orders: number; products: number }> {
   const db = paychi.db;
   if (await hasDemoData(db)) throw new Error('Demo data is already loaded. Remove it first.');
+  await seedBrands(db); // so the demo services get their brand and icon
   const nUsers = opts.users ?? 30, days = opts.daysBack ?? 60;
   const users: number[] = [];
   for (let i = 1; i <= nUsers; i++) {

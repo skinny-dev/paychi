@@ -235,7 +235,15 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
 
   async function popular() {
     const items = await paychi.catalog.storefront(6);
-    return items.map(p => ({ id: p.id, name: p.nameEn, nameFa: p.nameFa, host: p.merchantHosts[0] ?? null }));
+    const brands = await paychi.catalog.brandMap();
+    return items.map(p => {
+      const b = p.brandId ? brands.get(p.brandId) : undefined;
+      return {
+        id: p.id, name: p.nameEn, nameFa: p.nameFa, host: p.merchantHosts[0] ?? null,
+        // Every product in the popular section has a brand with a .png icon (see catalog.storefront).
+        brand: b ? { slug: b.slug, name: b.nameEn, nameFa: b.nameFa, color: b.color, icon: b.icon ? '/' + b.icon : null } : null,
+      };
+    });
   }
 
   const portalApi = opts.portal ? createPortalApi(paychi, { ...opts.portal, url: opts.portal.url ?? null, botUsername: opts.botUsername, trustProxy: opts.trustProxy }) : null;

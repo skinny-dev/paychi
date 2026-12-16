@@ -1,5 +1,5 @@
 import { Composer, InlineKeyboard } from 'grammy';
-import { formatMoney, hostOf, normalizeCurrency, normalizePlanName, parseAmount, STATUS_LABELS_EN, TERMINAL, type Order } from '@paychi/core';
+import { formatMoney, hostOf, PaychiError, normalizeCurrency, normalizePlanName, parseAmount, STATUS_LABELS_EN, TERMINAL, type Brand, type Order } from '@paychi/core';
 import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { sendStoredFile, show } from '../util.ts';
@@ -312,17 +312,47 @@ async function productView(ctx: BotContext, id: number) {
     `Sites: ${p.merchantHosts.map(escapeHtml).join(', ') || '-'}`,
     `Completed orders: ${p.timesOrdered}`,
     `Status: ${p.active ? 'visible' : 'hidden'}${p.featured ? ', pinned' : ''}`,
+    brandLine(await ctx.paychi.catalog.brandOf(p.id), p.id),
   ].join('\n'), kb);
 }
+
+function brandLine(b: Brand | null, productId: number) {
+  if (!b) return `Brand: none. Set one with /brand ${productId} &lt;slug&gt; (see /brands). The popular section only shows products with a brand icon.`;
+  return `Brand: ${escapeHtml(b.nameEn)} (${b.slug}) · icon ${b.icon ? escapeHtml(b.icon) : 'missing'}`;
+}
+
+/** /brands lists the brands; /brand <product id> <slug|none> links a product to one. */
+staff.command('brands', async ctx => {
+  const list = await ctx.paychi.catalog.brands();
+  await ctx.reply(['<b>Brands</b>', ...list.map(b => `${b.icon ? '🖼' : '▫️'} <code>${b.slug}</code> ${escapeHtml(b.nameEn)}`)].join('\n'), { parse_mode: 'HTML' });
+});
+staff.command('brand', async ctx => {
+  const [id, slug] = (ctx.match ?? '').trim().split(/\s+/);
+  if (!id || !/^\d+$/.test(id) || !slug) return ctx.reply('Usage: /brand <product id> <brand slug | none>');
+  try {
+    await ctx.paychi.catalog.setBrand(Number(id), slug === 'none' ? null : slug);
+  } catch (err) {
+    if (err instanceof PaychiError && err.code === 'not_found') return ctx.reply(`No brand "${slug}". See /brands.`);
+    throw err;
+  }
+  await productView(ctx, Number(id));
+});
 
 staff.command('products', productsView);
 staff.callbackQuery('adm:prods', async ctx => { await ctx.answerCallbackQuery(); await productsView(ctx); });
 staff.callbackQuery(/^adm:p:(\d+)$/, async ctx => { await ctx.answerCallbackQuery(); await productView(ctx, Number(ctx.match[1])); });
 staff.callbackQuery(/^adm:p([fuda]):(\d+)$/, async ctx => {
-  await ctx.answerCallbackQuery();
   const [action, id] = [ctx.match[1], Number(ctx.match[2])];
   const p = await ctx.paychi.catalog.product(id);
-  if (action === 'f') await ctx.paychi.catalog.setFeatured(id, !p.featured);
+  if (action === 'f') {
+    try { await ctx.paychi.catalog.setFeatured(id, !p.featured); } catch (err) {
+      if (err instanceof PaychiError && err.code === 'brand_icon_required') {
+        return ctx.answerCallbackQuery({ text: 'Needs a brand with a .png icon first: /brand ' + id + ' <slug>', show_alert: true });
+      }
+      throw err;
+    }
+  }
+  await ctx.answerCallbackQuery();
   if (action === 'u') await ctx.paychi.catalog.move(id, -1);
   if (action === 'd') await ctx.paychi.catalog.move(id, 1);
   if (action === 'a') await ctx.paychi.catalog.setActive(id, !p.active);

@@ -3,6 +3,7 @@ export * from './crypto.ts';
 export * from './db/db.ts';
 export * from './db/migrations.ts';
 export * from './db/demo-data.ts';
+export * from './db/brands.ts';
 export * from './errors.ts';
 export * from './fees.ts';
 export * from './fx-sources.ts';

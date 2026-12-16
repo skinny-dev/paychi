@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { configSchema, createPaychi, defaultConfig, migrate, type Paychi } from '@paychi/core';
+import { configSchema, createPaychi, defaultConfig, migrate, seedBrands, type Paychi } from '@paychi/core';
 import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createWebHandler } from '../src/api.ts';
 
@@ -33,6 +33,19 @@ describe('web api', () => {
     const html = await r.text();
     expect(html).toContain('پرداخت انجام نشد');
     expect(html).toContain('https://t.me/paychi_test_bot');
+  });
+
+  it('lists popular services with their brand icon, and leaves out those without one', async () => {
+    await seedBrands(paychi.db);
+    const mark = async (host: string) => {
+      const id = await paychi.catalog.productForHost(host);
+      await paychi.db.query('UPDATE products SET times_ordered = 3, active = true WHERE id = $1', [id]);
+    };
+    await mark('spotify.com');
+    await mark('no-brand.example');
+    const { items } = await (await fetch(base + '/api/popular')).json();
+    expect(items).toHaveLength(1);
+    expect(items[0].brand).toMatchObject({ slug: 'spotify', color: '#1DB954', icon: '/brands/spotify.png' });
   });
 
   it('serves the page and health', async () => {

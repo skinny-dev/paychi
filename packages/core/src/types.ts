@@ -37,6 +37,20 @@ export interface Product {
   /** Order among pinned products (lower first). */
   sort: number;
   timesOrdered: number;
+  /** The brand behind it (Spotify, ChatGPT, ...), if known. */
+  brandId: number | null;
+}
+
+export interface Brand {
+  id: number;
+  slug: string;
+  nameEn: string;
+  nameFa: string;
+  /** Brand colour, e.g. #1DB954. */
+  color: string;
+  /** Path of the .png icon under the website, e.g. "brands/spotify.png"; null when there is none yet. */
+  icon: string | null;
+  hosts: string[];
 }
 
 export interface Variant {

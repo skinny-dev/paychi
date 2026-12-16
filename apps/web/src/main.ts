@@ -1,13 +1,15 @@
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { ClaudeRequestReader, createPaychi, createPgDb, forwardOrderEventsToBot, loadConfig, migrate, emailSenderFromEnv, smsSenderFromEnv } from '@paychi/core';
+import { ClaudeRequestReader, createPaychi, createPgDb, forwardOrderEventsToBot, loadConfig, migrate, seedBrands, emailSenderFromEnv, smsSenderFromEnv } from '@paychi/core';
 import { createWebHandler } from './api.ts';
 
 const dbUrl = process.env.DATABASE_URL;
 if (!dbUrl) throw new Error('DATABASE_URL is not set (see .env.example)');
 const db = createPgDb(dbUrl);
 await migrate(db);
+// Starter brands (with their .png icons) and product links; adds only what is missing.
+await seedBrands(db);
 
 // The website reads prices and plans; orders are created by the bot when the customer opens the start link.
 // AI understands written requests (on when an Anthropic key is set, off with PAYCHI_AI_REQUESTS=off), within a daily cap.
@@ -20,10 +22,12 @@ paychi.portal.setCodeSender('phone', smsSenderFromEnv());
 paychi.portal.setCodeSender('email', emailSenderFromEnv());
 const handler = createWebHandler(paychi, {
   botUsername: process.env.BOT_USERNAME || 'paychi_bot',
-  // Licensed files (the YekanBakh font) live outside git, in WEB_PRIVATE_STATIC on the server; see docs/website.md.
+  // Licensed files (the YekanBakh font, real brand logos) live outside git, in WEB_PRIVATE_STATIC on the server;
+  // see docs/website.md. That folder comes first, so a real logo at brands/<slug>.png there replaces the
+  // placeholder icon in public/brands/.
   staticDirs: [
-    fileURLToPath(new URL('../public/', import.meta.url)),
     resolve(process.env.WEB_PRIVATE_STATIC || fileURLToPath(new URL('../../../private-static/', import.meta.url))) + '/',
+    fileURLToPath(new URL('../public/', import.meta.url)),
     fileURLToPath(new URL('../../../site/', import.meta.url)),
   ],
   trustProxy: process.env.TRUST_PROXY === '1',

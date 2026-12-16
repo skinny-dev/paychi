@@ -376,6 +376,24 @@ CREATE INDEX payouts_user ON payouts (user_id, id);
 CREATE INDEX payments_user_purpose ON payments (user_id, purpose, status);
 `,
   },
+  {
+    version: 9,
+    sql: `
+-- Brands: the identity behind a product (Spotify, ChatGPT, ...), with its colour and a .png icon.
+-- A product shows in the popular section only when its brand has an icon.
+CREATE TABLE brands (
+  id          SERIAL PRIMARY KEY,
+  slug        TEXT NOT NULL UNIQUE,
+  name_en     TEXT NOT NULL,
+  name_fa     TEXT NOT NULL,
+  color       TEXT NOT NULL DEFAULT '#0500FF',
+  icon        TEXT,                              -- path of a .png served by the website, e.g. brands/spotify.png
+  hosts       TEXT[] NOT NULL DEFAULT '{}',       -- sites of the brand, to link products automatically
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE products ADD COLUMN brand_id INT REFERENCES brands(id);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

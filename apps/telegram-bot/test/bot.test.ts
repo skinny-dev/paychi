@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bot } from 'grammy';
 type UserFromGetMe = Bot['botInfo'];
 import type { Update } from 'grammy/types';
-import { configSchema, createPaychi, defaultConfig, migrate, SecretBox, type Paychi } from '@paychi/core';
+import { configSchema, createPaychi, defaultConfig, migrate, seedBrands, SecretBox, type Paychi } from '@paychi/core';
 import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createBot } from '../src/bot.ts';
 import { attachNotifications } from '../src/notify.ts';
@@ -22,6 +22,7 @@ const jsonLdPage: PageFetch = async () => ({ html: '<script type="application/ld
 async function harness(pageFetch: PageFetch = jsonLdPage) {
   const db = await createPgliteDb();
   await migrate(db);
+  await seedBrands(db); // as main.ts does
   const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })), gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
