@@ -48,6 +48,13 @@ describe('web api', () => {
     expect(items[0].brand).toMatchObject({ slug: 'spotify', color: '#1DB954', icon: '/brands/spotify.png' });
   });
 
+  it('lists the brands with icons for the names on the site', async () => {
+    await seedBrands(paychi.db);
+    const { brands } = await (await fetch(base + '/api/brands')).json();
+    expect(brands.length).toBe(24);
+    expect(brands.find((b: any) => b.slug === 'netflix')).toMatchObject({ name: 'Netflix', icon: '/brands/netflix.png', hosts: ['netflix.com'] });
+  });
+
   it('serves the real brand logo from the logo API, keeps it, and falls back to the placeholder', async () => {
     await seedBrands(paychi.db);
     // A 64x64 PNG header is enough for the size check.

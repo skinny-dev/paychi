@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { configSchema, createPaychi, defaultConfig, LogSender, migrate, SecretBox, type Paychi, type User } from '@paychi/core';
+import { configSchema, createPaychi, defaultConfig, LogSender, migrate, SecretBox, seedBrands, type Paychi, type User } from '@paychi/core';
 import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createWebHandler } from '../src/api.ts';
 
@@ -90,6 +90,7 @@ describe('client portal', () => {
 
   it('signs up with a phone code, claims a front-page request and pays it by card', async () => {
     const b = browser();
+    await seedBrands(paychi.db);
     const req = await (await fetch(base + '/api/requests', { method: 'POST', body: JSON.stringify({ text: 'Claude Pro', link: 'https://claude.ai', amountMinor: 2000, currency: 'USD' }) })).json();
     expect(req.portalUrl).toBe(`https://my.paychi.test/?request=${req.token}`);
 
@@ -106,6 +107,7 @@ describe('client portal', () => {
     expect(ref).toMatch(/^PC-/);
     let d = await b.json(`/api/my/orders/${ref}`);
     expect(d.order).toMatchObject({ ref, status: 'submitted', item: null });
+    expect(d.order.brand).toMatchObject({ slug: 'claude', icon: '/brands/claude.png' }); // the icon beside the title
 
     await paychi.orders.setQuote(ref, operator.id, { itemAmountMinor: 2000, itemCurrency: 'USD' });
     d = await b.json(`/api/my/orders/${ref}`);
@@ -120,6 +122,7 @@ describe('client portal', () => {
 
     const list = await b.json('/api/my/orders?filter=open');
     expect(list.orders.map((o: any) => o.ref)).toEqual([ref]);
+    expect(list.orders[0].brand.slug).toBe('claude');
     expect((await b.json('/api/my/me')).counts).toEqual({ open: 1, all: 1 });
   });
 

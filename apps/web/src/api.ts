@@ -361,6 +361,11 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
         return json(200, await clarify(str(b.text, 1000), history, b.lang === 'fa' ? 'fa' : 'en'));
       }
       if (p === '/api/popular' && req.method === 'GET') return json(200, { items: await popular() });
+      if (p === '/api/brands' && req.method === 'GET') {
+        // For the icons next to brand names on the site: only brands that have one.
+        const brands = (await paychi.catalog.brands()).filter(b => b.icon);
+        return json(200, { brands: brands.map(b => ({ slug: b.slug, name: b.nameEn, nameFa: b.nameFa, color: b.color, icon: '/' + b.icon, hosts: b.hosts })) });
+      }
       if (p === '/api/rates' && req.method === 'GET') return json(200, await rates());
       if (p === '/api/understand' && req.method === 'POST') {
         limit(`understand:${ip}`, 30);

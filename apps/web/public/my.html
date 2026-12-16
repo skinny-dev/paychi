@@ -177,6 +177,8 @@ h2{font-size:19px;margin:0 0 12px;font-weight:800}
 .wtx .in{color:var(--ok);font-weight:800}.wtx .out{font-weight:800}
 .wtx small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
 .method.wallet{border-color:color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 6%,var(--panel))}
+.bi{display:inline-block;width:22px;height:22px;vertical-align:-5px;margin-inline-end:8px;object-fit:contain;background:#fff;border-radius:6px;padding:1px;box-shadow:0 0 0 1px rgba(13,11,51,.08)}
+.bi.big{width:30px;height:30px;vertical-align:-6px;border-radius:8px}
 </style>
 </head>
 <body>
@@ -587,13 +589,16 @@ async function loadOrders(reset) {
     return;
   }
   list.innerHTML = orders.map(o => `<a class="row" href="#/o/${esc(o.ref)}">
-      <div class="t">${esc(o.title)}</div><div>${pill(o.status)}</div>
+      <div class="t">${bi(o)}${esc(o.title)}</div><div>${pill(o.status)}</div>
       <div class="m"><span class="en">${esc(o.ref)}</span><span>${date(o.createdAt, false)}</span></div>
       <div class="amt">${(p => `${p.main}${p.sub ? `<small>${p.sub}</small>` : ""}`)(prices(o))}</div>
     </a>`).join("") + (r.more ? `<button class="btn line" id="more" type="button">${t("more")}</button>` : "");
   const more = $("#more");
   if (more) more.onclick = () => loadOrders(false).catch(fail);
 }
+
+// The brand's icon beside an order's title (the server finds the brand by the link or the name).
+const bi = (o, cls = "") => o.brand && o.brand.icon ? `<img class="bi ${cls}" src="${esc(o.brand.icon)}" alt="" loading="lazy" onerror="this.remove()">` : "";
 
 // ---------- one order ----------
 const TRACK = { submitted: 0, quoted: 1, awaiting_payment: 2, payment_submitted: 2, paid: 3, completed: 4 };
@@ -676,7 +681,7 @@ function renderOrder() {
     ? d.messages.map(m => `<div class="msg ${m.from === "customer" ? "me" : "op"}">${esc(m.text)}<small>${m.from === "customer" ? t("you") : t("team")} · ${date(m.at)}</small></div>`).join("")
     : `<p class="muted small">${t("msgs_empty")}</p>`;
   app.innerHTML = `<a class="back" href="#/"><svg class="flip" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>${t("back")}</a>
-    <div class="dhead"><div style="flex:1"><h1>${esc(o.title)}</h1><div class="ref"><span class="en">${esc(o.ref)}</span></div></div>${pill(o.status)}</div>
+    <div class="dhead"><div style="flex:1"><h1>${bi(o, "big")}${esc(o.title)}</h1><div class="ref"><span class="en">${esc(o.ref)}</span></div></div>${pill(o.status)}</div>
     ${track}
     <div class="grid">
       <div class="stack" style="gap:16px">

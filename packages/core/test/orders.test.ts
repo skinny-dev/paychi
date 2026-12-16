@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { paidOrder, setup } from './helpers.ts';
 import type { OrderEvent } from '../src/types.ts';
-import { seedBrands } from '../src/db/brands.ts';
+import { BRAND_SEED, matchBrand, seedBrands } from '../src/db/brands.ts';
+
+describe('matchBrand', () => {
+  const brands = BRAND_SEED.map(b => ({ slug: b.slug, nameEn: b.en, nameFa: b.fa, hosts: b.hosts }));
+  const slug = (w: Parameters<typeof matchBrand>[1]) => matchBrand(brands, w)?.slug ?? null;
+  it('finds the brand by the link, then by its name in the text', () => {
+    expect(slug({ link: 'https://open.spotify.com/premium' })).toBe('spotify');
+    expect(slug({ link: 'www.netflix.com/signup' })).toBe('netflix');
+    expect(slug({ text: 'Discord Nitro 1 month' })).toBe('discord');
+    expect(slug({ text: 'Gemini Advanced' })).toBe('gemini');
+    expect(slug({ text: 'اشتراک اسپاتیفای' })).toBe('spotify');
+    expect(slug({ text: 'Apple Music family' })).toBe('apple-music');
+  });
+  it('does not match parts of other words', () => {
+    expect(slug({ text: 'canvas print' })).toBeNull();
+    expect(slug({ text: 'ساندکلاد' })).toBe('soundcloud');
+    expect(slug({ text: 'Payment on example.com' })).toBeNull();
+  });
+});
 
 describe('custom order lifecycle', () => {
   it('goes from link to completed and lands in the catalog', async () => {

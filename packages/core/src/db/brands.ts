@@ -60,3 +60,33 @@ export async function linkProductsToBrands(db: Db): Promise<number> {
   }
   return linked;
 }
+
+/** Words that name a brand in free text: "Discord Nitro" -> also "Discord", "Google Gemini" -> also "Gemini". */
+export function brandWords(b: { slug: string; nameEn: string; nameFa: string }): string[] {
+  const en = b.nameEn.trim();
+  const words = [en, en.replace(/\s+(premium|nitro|music)$/i, ''), en.replace(/^google\s+/i, ''), b.slug.replace(/-/g, ' '), b.nameFa.trim(), b.nameFa.trim().split(/\s+/)[0] ?? ''];
+  return [...new Set(words.map(w => w.toLowerCase()).filter(w => w.length >= 3))];
+}
+
+/**
+ * Finds the brand an order or request is about: by the site of its link first, then by the brand's
+ * name in its title ("Spotify Premium 1 month" -> Spotify). Null when nothing matches.
+ */
+export function matchBrand<B extends { slug: string; nameEn: string; nameFa: string; hosts: string[] }>(
+  brands: B[], what: { link?: string | null; host?: string | null; text?: string | null },
+): B | null {
+  let host = what.host?.toLowerCase().replace(/^www\./, '') ?? null;
+  if (!host && what.link) {
+    try { host = new URL(/^https?:\/\//i.test(what.link) ? what.link : `https://${what.link}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { host = null; }
+  }
+  if (host) {
+    const byHost = brands.find(b => b.hosts.some(d => hostMatches(host!, d)));
+    if (byHost) return byHost;
+  }
+  const text = what.text?.toLowerCase();
+  if (!text) return null;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Longest names first, so "Apple Music" wins over a shorter overlap.
+  const cands = brands.flatMap(b => brandWords(b).map(w => ({ b, w }))).sort((x, y) => y.w.length - x.w.length);
+  return cands.find(({ w }) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, 'u').test(text))?.b ?? null;
+}

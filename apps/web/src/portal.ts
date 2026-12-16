@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { convertMinor, findPaymentMethod, PaychiError, TERMINAL, type Payout, type TopUp, type WalletTxn, type RateLookup, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
+import { convertMinor, findPaymentMethod, matchBrand, type Brand, PaychiError, TERMINAL, type Payout, type TopUp, type WalletTxn, type RateLookup, type Order, type OrderStatus, type Paychi, type User } from '@paychi/core';
 import { body, HttpError, limiter, str } from './http.ts';
 
 /**
@@ -70,15 +70,26 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
     phone: u.phone ? u.phone.replace(/^(.*)(\d{4})$/, (_, a: string, b: string) => a.replace(/\d/g, '•') + b) : null,
   });
 
+  // Brands change rarely: read them at most once a minute for the icons next to order titles.
+  let brandCache: { at: number; list: Brand[] } | null = null;
+  async function brandList(): Promise<Brand[]> {
+    if (!brandCache || Date.now() - brandCache.at > 60_000) brandCache = { at: Date.now(), list: await paychi.catalog.brands().catch(() => []) };
+    return brandCache.list;
+  }
+  const brandOut = (o: Order, brands: Brand[]) => {
+    const b = matchBrand(brands, { link: o.link, text: [o.title, o.planName].filter(Boolean).join(' ') });
+    return b?.icon ? { slug: b.slug, name: b.nameEn, nameFa: b.nameFa, color: b.color, icon: '/' + b.icon } : null;
+  };
+
   /** The order as its customer sees it. `rates` adds a rial estimate of the total (shown in toman). */
-  function orderOut(o: Order, rates?: RateLookup) {
+  function orderOut(o: Order, rates?: RateLookup, brands: Brand[] = []) {
     const m = methodOf(o.paymentMethodId);
     const rate = rates && o.itemCurrency && o.totalMinor !== null && o.status !== 'submitted' ? rates(o.itemCurrency, 'IRR') : undefined;
     return {
       // What it costs in rial: the amount to pay once chosen, else today's rate (an estimate).
       irr: o.payCurrency === 'IRR' && o.payAmountMinor !== null && o.status !== 'quoted' ? { minor: o.payAmountMinor, exact: true }
         : rate !== undefined ? { minor: convertMinor(o.totalMinor!, o.itemCurrency!, 'IRR', rate), exact: false } : null,
-      ref: o.ref, title: o.title, status: o.status, kind: o.kind, planName: o.planName, link: o.link,
+      ref: o.ref, title: o.title, brand: brandOut(o, brands), status: o.status, kind: o.kind, planName: o.planName, link: o.link,
       createdAt: o.createdAt, updatedAt: o.updatedAt,
       item: o.itemAmountMinor !== null && o.itemCurrency && o.status !== 'submitted' ? { amountMinor: o.itemAmountMinor, currency: o.itemCurrency } : null,
       feeMinor: o.status !== 'submitted' ? o.feeMinor : null,
@@ -122,7 +133,7 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       o.status === 'quoted' || o.status === 'awaiting_payment' ? paychi.orders.paymentOptions(o.ref, userId).catch(() => []) : Promise.resolve([]),
     ]);
     return {
-      order: orderOut(o, await paychi.rates.lookup()),
+      order: orderOut(o, await paychi.rates.lookup(), await brandList()),
       timeline: events.rows.map(e => ({ status: e.to_status, at: e.created_at })),
       messages: messages.map(m => ({ id: m.id, from: m.sender, text: m.text, at: m.createdAt })),
       payment,
@@ -307,7 +318,8 @@ export function createPortalApi(paychi: Paychi, opts: PortalOptions) {
       const offset = Math.max(0, Math.min(10_000, Number(url.searchParams.get('offset')) || 0));
       const statuses = filter === 'open' ? OPEN_ORDER : filter === 'done' ? TERMINAL : null;
       const rates = await paychi.rates.lookup();
-      const list = (await paychi.orders.listForUser(user.id, 21, offset, statuses)).map(o => orderOut(o, rates));
+      const brands = await brandList();
+      const list = (await paychi.orders.listForUser(user.id, 21, offset, statuses)).map(o => orderOut(o, rates, brands));
       return json(200, { orders: list.slice(0, 20), more: list.length > 20 }), true;
     }
 

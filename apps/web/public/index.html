@@ -348,6 +348,11 @@ footer.site{border-top:1px solid var(--line);padding:32px 0 40px}
 .cat .lo{position:relative;background:color-mix(in srgb,var(--bc,var(--blue)) 14%,var(--field));color:var(--bc,var(--blue))}
 .cat .lo i{font-style:normal}
 .cat .lo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#fff;border-radius:inherit}
+/* brand icon next to a brand or service name */
+.bi{display:inline-block;width:1.3em;height:1.3em;vertical-align:-.28em;margin-inline-end:.4em;object-fit:contain;background:#fff;border-radius:.32em;padding:.08em;box-shadow:0 0 0 1px rgba(13,11,51,.08);flex:none}
+.chip .bi{width:20px;height:20px;vertical-align:-5px}
+.bstrip{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 12px}
+.bstrip .bi{width:26px;height:26px;margin:0;border-radius:7px;padding:2px}
 </style>
 </head>
 <body>
@@ -482,6 +487,7 @@ footer.site{border-top:1px solid var(--line);padding:32px 0 40px}
 <path d="M39.5 62h21a1.5 1.5 0 0 1 1.5 1.6C61.3 69.5 56.3 74 50 74s-11.3-4.5-12-10.4a1.5 1.5 0 0 1 1.5-1.6Z" fill="#B18CFF"/><circle cx="86" cy="20" r="13.5" fill="#B18CFF"/><path d="M92 18.5a6.5 6.5 0 0 0-12.2-2.2M80 21.5a6.5 6.5 0 0 0 12.2 2.2" fill="none" stroke="#0D0B33" stroke-width="3" stroke-linecap="round"/><path d="M79 11.8v5.2h5.2M93 28.2V23h-5.2" fill="none" stroke="#0D0B33" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></svg><span class="st">Coming soon</span></div>
         <h3><span lang="en" dir="ltr">Subchi</span> <span class="fan" lang="fa" dir="rtl" data-no-tr>ساب‌چی</span></h3>
         <p>Netflix, Spotify, ChatGPT and the rest in one place, with a heads-up before each renewal.</p>
+        <div class="bstrip" data-brands="netflix spotify chatgpt youtube apple-music duolingo" aria-hidden="true"></div>
         <button type="button" class="lk" data-demo="subchi">Try the demo <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5.5 15.5 10 11 14.5"/></svg></button>
       </article>
       <article class="fam" style="--ac:#FFC93C;--acd:#B28C39">
@@ -621,6 +627,25 @@ function priceView(total,c,item,irr){
 const priceHTML=(v,cls='')=>`<span class="pv ${cls}"><b>${esc(v.main)}</b>${v.sub?`<small>${esc(v.sub)}</small>`:''}</span>`;
 const moneyM=(m,c)=>c==='IRR'?Math.ceil(m/10).toLocaleString('en-US')+' Toman':new Intl.NumberFormat('en-US',{style:'currency',currency:c}).format(m/(/^(IRT|JPY)$/.test(c)?1:100));
 
+/* ---------- brand icons ---------- */
+// A small icon beside every brand name. Demo: the starter brands; live: /api/brands (the server serves the real logos).
+const BRAND_ALIAS={chatgpt:'chat gpt|openai|چت جی پی تی',claude:'anthropic|کلود',github:'copilot',playstation:'psn',discord:'nitro',telegram:'تلگرام',youtube:'یوتیوب',gemini:'جمینی'};
+let BRANDS=[];
+function setBrands(list){BRANDS=list.map(b=>{const en=b.name.trim(),w=[en,en.replace(/\s+(premium|nitro|music)$/i,''),en.replace(/^google\s+/i,''),b.slug.replace(/-/g,' '),b.nameFa||'',(b.nameFa||'').split(/\s+/)[0],...(BRAND_ALIAS[b.slug]||'').split('|')];
+  return{slug:b.slug,name:en,icon:b.icon||'/brands/'+b.slug+'.png',hosts:b.hosts||[],words:[...new Set(w.map(x=>x.toLowerCase().trim()).filter(x=>x.length>=3))]}})}
+setBrands([['chatgpt','ChatGPT','chatgpt.com openai.com'],['claude','Claude','claude.ai claude.com anthropic.com'],['elevenlabs','ElevenLabs','elevenlabs.io'],['spotify','Spotify','spotify.com'],['soundcloud','SoundCloud','soundcloud.com'],['higgsfield','Higgsfield','higgsfield.ai'],['steam','Steam','steampowered.com steamcommunity.com'],['playstation','PlayStation','playstation.com'],['xbox','Xbox','xbox.com'],['telegram','Telegram Premium','telegram.org'],['discord','Discord Nitro','discord.com'],['netflix','Netflix','netflix.com'],['youtube','YouTube Premium','youtube.com'],['apple-music','Apple Music','music.apple.com'],['canva','Canva','canva.com'],['gemini','Google Gemini','gemini.google.com one.google.com aistudio.google.com'],['midjourney','Midjourney','midjourney.com'],['cursor','Cursor','cursor.com'],['notion','Notion','notion.so notion.com'],['figma','Figma','figma.com'],['github','GitHub','github.com'],['perplexity','Perplexity','perplexity.ai'],['capcut','CapCut','capcut.com'],['duolingo','Duolingo','duolingo.com']].map(([slug,name,h])=>({slug,name,hosts:h.split(' ')})));
+const reEsc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function brandOf(s){if(!s)return null;s=String(s).toLowerCase();
+  const m=s.match(/(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})/);
+  if(m){const h=m[1].replace(/^www\./,'');const b=BRANDS.find(b=>b.hosts.some(d=>h===d||h.endsWith('.'+d)));if(b)return b}
+  let best=null,len=0;
+  for(const b of BRANDS)for(const w of b.words)if(w.length>len&&new RegExp('(?<![\\p{L}\\p{N}])'+reEsc(w)+'(?![\\p{L}\\p{N}])','u').test(s)){best=b;len=w.length}
+  return best}
+const BI=s=>{const b=typeof s==='object'&&s?s:brandOf(s);return b?`<img class="bi" src="${esc(b.icon)}" alt="" loading="lazy" onerror="this.remove()">`:''};
+window.paychiBI=BI;window.paychiBrandOf=brandOf;
+const strips=()=>$$('.bstrip[data-brands]').forEach(el=>{el.innerHTML=el.dataset.brands.split(' ').map(k=>BI(BRANDS.find(b=>b.slug===k))).join('')});
+window.paychiBrandsReady=strips;strips();
+
 const services=[
  ['Claude',/claude|anthropic|کلود/i],['ChatGPT',/chat ?gpt|openai/i],['Midjourney',/midjourney/i],['Cursor',/\bcursor\b/i],
  ['GitHub Copilot',/copilot|github/i],['Netflix',/netflix|نتفلیکس/i],['Spotify',/spotify|اسپاتیفای/i],['YouTube Premium',/youtube/i],
@@ -647,7 +672,7 @@ function detect(v){
 
 /* ---------- step 0 ---------- */
 let popular=['Claude Max','ChatGPT Plus','https://buy.stripe.com/example','Netflix Premium'];
-function chips(){$('#chips').innerHTML='<span class="chl">Popular:</span>'+popular.map((e,i)=>`<button type="button" class="chip" data-i="${i}">${esc(e.replace('https://',''))}</button>`).join('')}
+function chips(){$('#chips').innerHTML='<span class="chl">Popular:</span>'+popular.map((e,i)=>`<button type="button" class="chip" data-i="${i}">${BI(e)}${esc(e.replace('https://',''))}</button>`).join('')}
 chips();
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)typeIn(popular[b.dataset.i])});
 let typing=null;
@@ -656,7 +681,7 @@ function typeIn(s){clearInterval(typing);q.value='';q.focus();let i=0;
 function setAI(state,text,sub,opts,byai){
   const ai=$('#ai');$('#meta').classList.toggle('has',state!=='off');
   ai.className='ai'+(state==='think'?' think':'')+(byai?' byai':'');
-  $('#aiT').innerHTML=esc(text||'')+(sub?`<small>${esc(sub)}</small>`:'');
+  $('#aiT').innerHTML=(state==='ok'?BI(text):'')+esc(text||'')+(sub?`<small>${esc(sub)}</small>`:'');
   $('#aiO').innerHTML=(opts||[]).map((o,i)=>`<button type="button" data-o="${i}"${o.alt?' class="alt"':''}>${esc(o.label)}</button>`).join('');
   S.aiOpts=opts||[];
   if(state==='ask'||state==='ok')talkUntil=performance.now()+(state==='ask'?700:300);
@@ -826,7 +851,7 @@ function startReview(){
 }
 function drawQuote(){const q=S.q;if(!q)return;
   const v=priceView(q.total,q.cur,q.item,q.irr);
-  $('#qrows').innerHTML=[[q.what,fmtMajor(q.item,q.cur)],[q.demo?'Paychi fee (14%)':'Paychi fee',fmtMajor(q.fee,q.cur)]].map(r=>`<div class="qr"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')
+  $('#qrows').innerHTML=[[q.what,fmtMajor(q.item,q.cur)],[q.demo?'Paychi fee (14%)':'Paychi fee',fmtMajor(q.fee,q.cur)]].map((r,i)=>`<div class="qr"><span>${i?'':BI(r[0])}${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')
     +`<div class="qr t"><span>Total</span>${priceHTML(v)}</div>`;
   $('#quote').classList.add('priced');$('#accept').textContent='Pay by card →';
 }
@@ -909,7 +934,7 @@ function go(n){
   setMood(n===0&&detect(q.value)?.ok?'happy':'');
   stage.classList.toggle('focus',n>0);
   if(n>0)setTimeout(center,60);else scrollTo({top:0,behavior:reduce?'auto':'smooth'});
-  if(n===1){$$('.item').forEach(x=>x.textContent=S.d.t);$('#fields').innerHTML=LIVE?fieldsForLive(S.d,S.u):fieldsFor(S.d);setTimeout(()=>{const x=$('#em')||$('#amt')||$('#nt');x&&x.focus({preventScroll:true})},450)}
+  if(n===1){$$('.item').forEach(x=>x.innerHTML=BI(S.d.t+' '+(S.raw||''))+esc(S.d.t));$('#fields').innerHTML=LIVE?fieldsForLive(S.d,S.u):fieldsFor(S.d);setTimeout(()=>{const x=$('#em')||$('#amt')||$('#nt');x&&x.focus({preventScroll:true})},450)}
   if(n===2)startReview();
   if(n===3)drawQuote();
   if(n===3&&LIVE)startTelegram();
@@ -999,6 +1024,7 @@ api('/api/health').then(j=>{if(!j.ok)return;LIVE=true;AI=!!j.ai;BOT=j.bot||BOT;d
   api('/api/rates').then(r=>{if(r&&r.irr&&Object.keys(r.irr).length){RATES=r.irr;if(r.feePercent!=null)FEEP=r.feePercent;rerenderPrices()}}).catch(()=>{});
   api('/api/popular').then(r=>{if(r.items&&r.items.length){popular=r.items.map(i=>i.name).slice(0,5);chips()}}).catch(()=>{});
   if(window.__catLive)window.__catLive();
+  api('/api/brands').then(r=>{if(r.brands&&r.brands.length){setBrands(r.brands);chips();strips()}}).catch(()=>{});
 }).catch(()=>{});
 // Catalog: the engine's most-ordered services when live, a fixed sample in the demo.
 (function(){const box=document.getElementById('cat');if(!box)return;
@@ -1051,7 +1077,7 @@ const D={
    $('#wsms').onclick=async()=>{$('#wst').innerHTML='<span class="pill2">Bank SMS received</span>';await sleep(900);$('#wst').innerHTML=`<span class="pill2 ok">Matched to order ${esc(ref)}. Paid</span>`;$('#wsms').disabled=true}}}},
  subchi:{t:'Subchi',build(){
   const L=[['Netflix Premium',4],['Spotify Premium',11],['ChatGPT Plus',19]];
-  const draw=()=>{$('#sl').innerHTML=L.map((x,i)=>`<li><b>${esc(x[0])}</b><small>${x[1]===0?'Renews today':'Renews in '+x[1]+' days'}</small>${x[1]<=5?'<span class="pill2">Reminder sent</span>':''}<button type="button" class="x" data-i="${i}" aria-label="Remove">×</button></li>`).join('')||'<li><small>No subscriptions yet</small></li>';
+  const draw=()=>{$('#sl').innerHTML=L.map((x,i)=>`<li><b>${(window.paychiBI||(()=>''))(x[0])}${esc(x[0])}</b><small>${x[1]===0?'Renews today':'Renews in '+x[1]+' days'}</small>${x[1]<=5?'<span class="pill2">Reminder sent</span>':''}<button type="button" class="x" data-i="${i}" aria-label="Remove">×</button></li>`).join('')||'<li><small>No subscriptions yet</small></li>';
    document.querySelectorAll('#sl .x').forEach(b=>b.onclick=()=>{L.splice(+b.dataset.i,1);draw()})};
   body.innerHTML=`<ul class="dlist" id="sl"></ul><div class="row"><input class="fi" id="s1" type="text" placeholder="e.g. YouTube Premium"><button type="button" class="b b1" id="sgo">Add subscription</button></div><p class="hint" style="margin:0">Subchi reminds you before each renewal and can renew it for you through Paychi.</p>`;
   $('#sgo').onclick=()=>{const v=$('#s1').value.trim();if(!v)return $('#s1').focus();L.push([v,30]);$('#s1').value='';draw()};draw()}},
