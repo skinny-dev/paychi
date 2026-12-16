@@ -119,3 +119,24 @@ describe('Persian prices', () => {
     expect(fromText(normalizePersianPrice('50 دلار کردیت'))).toMatchObject({ amountMinor: 5000, currency: 'USD' });
   });
 });
+
+describe('guessRequest', () => {
+  it('knows a name being typed or misspelt', async () => {
+    const { guessRequest } = await import('../src/pricing/intent.ts');
+    const url = (t: string, extra: { url: string; names: string[] }[] = []) => guessRequest(t, extra)?.url ?? null;
+    expect(url('ChatGP')).toBe('https://chatgpt.com');
+    expect(url('spoti')).toBe('https://spotify.com');
+    expect(url('netflx premium')).toBe('https://netflix.com');
+    expect(url('اسپاتیف')).toBe('https://spotify.com');
+    expect(url('midjurney')).toBe('https://midjourney.com');
+    // Names from the database count too.
+    expect(url('aez', [{ url: 'https://aeza.net', names: ['Aeza'] }])).toBe('https://aeza.net');
+    expect(guessRequest('ChatGP plus')?.planWords).toEqual(['plus']);
+  });
+  it('stays quiet when nothing or more than one service fits', async () => {
+    const { guessRequest } = await import('../src/pricing/intent.ts');
+    expect(guessRequest('hello there')).toBeNull();
+    expect(guessRequest('ab')).toBeNull();
+    expect(guessRequest('i need to pay an invoice')).toBeNull();
+  });
+});

@@ -48,6 +48,16 @@ describe('web api', () => {
     expect(items[0].brand).toMatchObject({ slug: 'spotify', color: '#1DB954', icon: '/brands/spotify.png' });
   });
 
+  it('knows a service from a name being typed, and from brands in the database', async () => {
+    await seedBrands(paychi.db);
+    await paychi.catalog.productForHost('aeza.net');
+    await paychi.db.query("UPDATE products SET name_en = 'Aeza' WHERE 'aeza.net' = ANY(merchant_hosts)");
+    const hint = async (text: string) => (await fetch(base + '/api/hint', { method: 'POST', body: JSON.stringify({ text }) })).json();
+    expect(await hint('ChatGP')).toMatchObject({ kind: 'service', host: 'chatgpt.com', source: 'guess' });
+    expect(await hint('duolingo super')).toMatchObject({ kind: 'service', host: 'duolingo.com' });
+    expect(await hint('aeza hosting')).toMatchObject({ kind: 'service', host: 'aeza.net' });
+  });
+
   it('lists the brands with icons for the names on the site', async () => {
     await seedBrands(paychi.db);
     const { brands } = await (await fetch(base + '/api/brands')).json();

@@ -10,11 +10,14 @@ export interface RequestIntent {
   url: string;
   /** Plan words found in the message, e.g. ["max", "yearly"]. */
   planWords: string[];
-  source: 'names' | 'ai';
+  /** names: an exact name; guess: a partial or misspelt name ("ChatGP", «اسپاتیف»); ai: Claude. */
+  source: 'names' | 'guess' | 'ai';
 }
 
 /** Service names and spellings, mapped to the site we read plans from. */
-const SERVICES: { url: string; names: string[] }[] = [
+export interface ServiceNames { url: string; names: string[] }
+
+const SERVICES: ServiceNames[] = [
   { url: 'https://claude.ai', names: ['claude', 'کلاد', 'کلود', 'anthropic', 'آنتروپیک'] },
   { url: 'https://chatgpt.com', names: ['chatgpt', 'chat gpt', 'gpt', 'openai', 'چت جی پی تی', 'چت‌جی‌پی‌تی', 'چت جیپیتی', 'چت gpt', 'جی پی تی', 'اوپن ای آی'] },
   { url: 'https://gemini.google.com', names: ['gemini', 'جمینای', 'جمنای', 'جیمینای', 'google ai', 'ai studio', 'aistudio'] },
@@ -75,10 +78,14 @@ export function planWordsIn(text: string): string[] {
   return PLAN_WORDS.filter(([re]) => re.test(t)).map(([, w]) => w);
 }
 
-/** The service a message names, if exactly one is clear. */
-export function matchRequest(text: string): RequestIntent | null {
+/**
+ * The service a message names, if exactly one is clear. `extra` adds names from the database
+ * (brands and products Paychi already knows), on top of the built-in list.
+ */
+export function matchRequest(text: string, extra: ServiceNames[] = []): RequestIntent | null {
   const t = norm(text);
-  const hits = SERVICES.filter(s => s.names.some(n => {
+  const all = extra.length ? [...SERVICES, ...extra] : SERVICES;
+  const hits = all.filter(s => s.names.some(n => {
     const name = norm(n);
     // Latin names must be whole words ("go" inside "google" doesn't count). Persian names must start a
     // word («استیم» inside «میخواستیم» doesn't count) but may take a suffix («کلادم»).
@@ -90,6 +97,56 @@ export function matchRequest(text: string): RequestIntent | null {
   const urls = new Set(hits.map(h => h.url));
   if (urls.size > 1) return null;
   return { url: hits[0]!.url, planWords: planWordsIn(text), source: 'names' };
+}
+
+/** Edit distance, capped: returns max + 1 as soon as it is clear the words are further apart. */
+function distance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]!);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * A best guess when no name matches exactly: a name being typed ("ChatGP", "spoti") or misspelt
+ * ("netflx", «اسپاتیفay»). Only when exactly one service fits, and never for words under 3 letters.
+ */
+export function guessRequest(text: string, extra: ServiceNames[] = []): RequestIntent | null {
+  const t = norm(text).replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
+  if (t.length < 3) return null;
+  const words = t.split(' ').filter(w => w.length >= 3);
+  // The whole text too, for names with a space ("eleven lab", «پلی استی»).
+  const tries = [...new Set([t, ...words])];
+  let best: { url: string; score: number } | null = null;
+  let tie = false;
+  for (const s of extra.length ? [...SERVICES, ...extra] : SERVICES) {
+    for (const raw of s.names) {
+      const name = norm(raw);
+      if (name.length < 3) continue;
+      for (const w of tries) {
+        let score = 0;
+        const solid = name.replace(/ /g, ''), ws = w.replace(/ /g, '');
+        if (ws.length >= (words.length > 1 ? 4 : 3) && (name.startsWith(w) || solid.startsWith(ws))) score = 100 + ws.length; // typing it
+        else {
+          const max = ws.length >= 7 ? 2 : ws.length >= 4 ? 1 : 0;
+          if (max && distance(ws, solid, max) <= max) score = 50 + ws.length; // a typo
+        }
+        if (!score) continue;
+        if (!best || score > best.score) { best = { url: s.url, score }; tie = false; }
+        else if (score === best.score && best.url !== s.url) tie = true;
+      }
+    }
+  }
+  return best && !tie ? { url: best.url, planWords: planWordsIn(text), source: 'guess' } : null;
 }
 
 /** How well a plan name fits the words the customer used (higher is better). */

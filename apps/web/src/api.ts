@@ -116,7 +116,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       return { kind: 'link', title, host, url, ...(await plans(url, [])) };
     }
     // Names first (free); AI only within the day's budget.
-    const intent = matchRequest(text) ?? (opts.ai && budget.take() ? await withTimeout(paychi.pricing.understand(text), 8000, null) : null);
+    const intent = (await paychi.pricing.byName(text)) ?? (opts.ai && budget.take() ? await withTimeout(paychi.pricing.understand(text), 8000, null) : null);
     if (intent) {
       const host = hostOf(intent.url)!;
       const product = await paychi.catalog.matchHost(host);
@@ -141,7 +141,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       const product = await paychi.catalog.matchHost(host);
       out = { kind: isInvoiceLink(url!) ? 'invoice' : 'link', title: product?.nameEn ?? serviceName(host), host, source: 'link' };
     } else if (!url) {
-      const byName = matchRequest(text);
+      const byName = await paychi.pricing.byName(text);
       const useAi = !byName && opts.ai && text.length >= 6 && limit.allow(`aihint:${ip}`, aiHintsPerMinute) && budget.take();
       const intent = byName ?? (useAi ? await withTimeout(paychi.pricing.understand(text), 7000, null) : null);
       // Without AI this text may still be understood later by AI, so don't cache the miss.
@@ -159,7 +159,7 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
 
   // A short follow-up when the request is unclear: one question and a few quick replies (engine: names list, then Claude).
   async function clarify(text: string, history: ClarifyTurn[], lang: 'fa' | 'en') {
-    const named = matchRequest(text);
+    const named = await paychi.pricing.byName(text);
     // Names first (free); AI only while the day's budget lasts, then a plain question.
     const r = named || !opts.ai || budget.take()
       ? await withTimeout(paychi.pricing.clarify(text, history, lang), 10000, null)
