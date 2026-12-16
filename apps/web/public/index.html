@@ -341,6 +341,13 @@ footer.site{border-top:1px solid var(--line);padding:32px 0 40px}
 .paybox{display:none;margin-top:18px}
 #quote.priced .paybox{display:block}
 .pbh{font-weight:700;margin:0 0 10px}
+
+/* brand icons on the catalog */
+.cat button{border-inline-start:4px solid var(--bc,var(--blue))}
+.cat button:hover{border-color:var(--bc,var(--blue))}
+.cat .lo{position:relative;background:color-mix(in srgb,var(--bc,var(--blue)) 14%,var(--field));color:var(--bc,var(--blue))}
+.cat .lo i{font-style:normal}
+.cat .lo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#fff;border-radius:inherit}
 </style>
 </head>
 <body>
@@ -995,11 +1002,11 @@ api('/api/health').then(j=>{if(!j.ok)return;LIVE=true;AI=!!j.ai;BOT=j.bot||BOT;d
 }).catch(()=>{});
 // Catalog: the engine's most-ordered services when live, a fixed sample in the demo.
 (function(){const box=document.getElementById('cat');if(!box)return;
-  const sample=[['ChatGPT','chatgpt.com'],['Claude','claude.ai'],['ElevenLabs','elevenlabs.io'],['Spotify','spotify.com'],['Midjourney','midjourney.com'],['Cursor','cursor.com'],['Canva','canva.com'],['GitHub Copilot','github.com']];
-  const draw=items=>{box.innerHTML=items.map(([n,h])=>`<button type="button" data-n="${esc(n)}"><span class="lo">${esc(n[0])}</span><span>${esc(n)}${h?`<small>${esc(h)}</small>`:''}</span></button>`).join('');
+  const sample=[['ChatGPT','chatgpt.com','chatgpt','#10A37F'],['Claude','claude.ai','claude','#D97757'],['ElevenLabs','elevenlabs.io','elevenlabs','#111111'],['Spotify','spotify.com','spotify','#1DB954'],['Midjourney','midjourney.com','midjourney','#0D0B33'],['Cursor','cursor.com','cursor','#111111'],['Canva','canva.com','canva','#00C4CC'],['GitHub Copilot','github.com','github','#24292F']].map(([n,h,slug,color])=>({n,h,icon:'/brands/'+slug+'.png',color}));
+  const draw=items=>{box.innerHTML=items.map(it=>`<button type="button" data-n="${esc(it.n)}" style="--bc:${/^#[0-9a-f]{3,8}$/i.test(it.color||'')?it.color:'var(--blue)'}"><span class="lo"><i>${esc(it.n[0])}</i>${it.icon?`<img src="${esc(it.icon)}" alt="" loading="lazy" onerror="this.remove()">`:''}</span><span>${esc(it.n)}${it.h?`<small>${esc(it.h)}</small>`:''}</span></button>`).join('');
     box.querySelectorAll('button').forEach(b=>b.onclick=()=>{toTop();q.value=b.dataset.n;q.dispatchEvent(new Event('input',{bubbles:true}));})};
   draw(sample);
-  window.__catLive=()=>api('/api/popular').then(r=>{if(r.items&&r.items.length)draw(r.items.map(i=>[i.name,i.host]))}).catch(()=>{});
+  window.__catLive=()=>api('/api/popular').then(r=>{const L=(r.items||[]).filter(i=>i.brand);if(L.length)draw(L.map(i=>({n:i.brand.name||i.name,h:i.host,icon:i.brand.icon,color:i.brand.color})))}).catch(()=>{});
 })();
 function toTop(){if(step!==0)go(0);window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});setTimeout(()=>q.focus({preventScroll:true}),400)}
 document.querySelectorAll('[data-focus]').forEach(a=>a.onclick=e=>{e.preventDefault();toTop()});
