@@ -31,6 +31,12 @@ const handler = createWebHandler(paychi, {
     fileURLToPath(new URL('../../../site/', import.meta.url)),
   ],
   trustProxy: process.env.TRUST_PROXY === '1',
+  // Real brand logos from a logo API; LOGO_DEV_TOKEN (free publishable key from logo.dev) gives the best ones.
+  brandLogos: {
+    dir: resolve(process.env.WEB_PRIVATE_STATIC || fileURLToPath(new URL('../../../private-static/', import.meta.url)), 'brands'),
+    token: process.env.LOGO_DEV_TOKEN || null,
+    off: process.env.BRAND_LOGOS === 'off',
+  },
   ai: !!aiRequestReader,
   aiDailyCap: Number(process.env.PAYCHI_AI_DAILY_CAP || 2000),
   aiHintsPerMinute: Number(process.env.PAYCHI_AI_HINTS_PER_MINUTE || 10),
@@ -52,6 +58,15 @@ forwardOrderEventsToBot(paychi.orders, paychi.outbox);
 const port = Number(process.env.WEB_PORT || 8080);
 const server = createServer(handler);
 server.listen(port, () => console.log(`Paychi web on :${port} (AI requests: ${aiRequestReader ? 'on' : 'off'})`));
+
+// Fetch the brand logos once in the background, so the first visitor doesn't wait for them.
+if (process.env.BRAND_LOGOS !== 'off') {
+  void (async () => {
+    let got = 0;
+    for (const b of await paychi.catalog.brands()) if (await paychi.catalog.brandLogo(b.slug, { token: process.env.LOGO_DEV_TOKEN || null }).catch(() => null)) got++;
+    console.log(`Brand logos: ${got} real logos ready`);
+  })();
+}
 const stop = () => server.close(async () => { await db.close(); process.exit(0); });
 process.once('SIGINT', stop);
 process.once('SIGTERM', stop);

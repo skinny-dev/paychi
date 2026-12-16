@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { body, HttpError, int, limiter, str } from './http.ts';
 import { createPortalApi, type PortalOptions } from './portal.ts';
 import { extname, join, normalize, sep } from 'node:path';
-import { extractUrls, hostOf, isInvoiceLink, isTopUp, matchRequest, PaychiError, planScore, type ClarifyTurn, type Paychi, type PlanOption } from '@paychi/core';
+import { extractUrls, hostOf, isInvoiceLink, isTopUp, matchRequest, PaychiError, planScore, type ClarifyTurn, type LogoFetch, type Paychi, type PlanOption } from '@paychi/core';
 
 export interface WebOptions {
   /** Telegram bot username, for the t.me start link. */
@@ -32,6 +32,11 @@ export interface WebOptions {
    * Off when not given.
    */
   portal?: Omit<PortalOptions, 'botUsername' | 'trustProxy'> & { host?: string | null };
+  /**
+   * Brand logos at /brands/<slug>.png: a file in `dir` wins (set by hand), then the real logo from a
+   * logo API (logo.dev with `token`, else Google's favicon service), then the placeholder in public/brands.
+   */
+  brandLogos?: { dir?: string | null; token?: string | null; fetch?: LogoFetch; off?: boolean };
 }
 
 const TYPES: Record<string, string> = {
@@ -249,6 +254,20 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
   const portalApi = opts.portal ? createPortalApi(paychi, { ...opts.portal, url: opts.portal.url ?? null, botUsername: opts.botUsername, trustProxy: opts.trustProxy }) : null;
   const portalHost = opts.portal?.host?.toLowerCase().replace(/:\d+$/, '') || null;
 
+  async function serveBrandLogo(slug: string, path: string, res: ServerResponse) {
+    const send = (png: Uint8Array) => {
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' });
+      res.end(png);
+    };
+    const own = opts.brandLogos?.dir ? await readFile(join(opts.brandLogos.dir, `${slug}.png`)).catch(() => null) : null;
+    if (own) return send(own);
+    if (!opts.brandLogos?.off) {
+      const logo = await paychi.catalog.brandLogo(slug, { token: opts.brandLogos?.token, fetch: opts.brandLogos?.fetch }).catch(() => null);
+      if (logo) return send(logo.png);
+    }
+    return serveStatic(path, res); // the placeholder
+  }
+
   async function serveStatic(path: string, res: ServerResponse) {
     const clean = normalize(decodeURIComponent(path)).replace(/^([/\\])+/, '');
     if (clean.split(sep).includes('..')) throw new HttpError(404, 'not_found');
@@ -287,6 +306,8 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
           // The portal is one page: /my anywhere, and every page-like path on its own host.
           if (p === '/my' || p === '/my/' || (portalHost && host === portalHost && !/\.[a-z0-9]{2,5}$/i.test(p) && !p.startsWith('/fonts/'))) return await serveStatic('/my.html', res);
         }
+        const brand = p.match(/^\/brands\/([a-z0-9-]{1,40})\.png$/);
+        if (brand) return await serveBrandLogo(brand[1]!, p, res);
         return await serveStatic(p, res);
       }
       limit(`api:${ip}`, 120);

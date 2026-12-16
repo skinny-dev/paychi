@@ -48,6 +48,35 @@ describe('web api', () => {
     expect(items[0].brand).toMatchObject({ slug: 'spotify', color: '#1DB954', icon: '/brands/spotify.png' });
   });
 
+  it('serves the real brand logo from the logo API, keeps it, and falls back to the placeholder', async () => {
+    await seedBrands(paychi.db);
+    // A 64x64 PNG header is enough for the size check.
+    const png = new Uint8Array(64); png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 64, 0, 0, 0, 64]);
+    const asked: string[] = [];
+    const dir = mkdtempSync(join(tmpdir(), 'web-'));
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(join(dir, 'brands'));
+    writeFileSync(join(dir, 'brands', 'netflix.png'), 'placeholder');
+    const srv = createServer(createWebHandler(paychi, {
+      botUsername: 'b', staticDirs: [dir],
+      brandLogos: { token: 'pk_test', fetch: async url => { asked.push(url); return url.includes('spotify.com') ? { status: 200, body: png } : { status: 404, body: new Uint8Array() }; } },
+    }));
+    await new Promise<void>(r => srv.listen(0, r));
+    const at = `http://127.0.0.1:${(srv.address() as any).port}`;
+    try {
+      const r = await fetch(at + '/brands/spotify.png');
+      expect(r.status).toBe(200);
+      expect(r.headers.get('content-type')).toBe('image/png');
+      expect(new Uint8Array(await r.arrayBuffer())).toEqual(png);
+      expect(asked[0]).toContain('img.logo.dev/spotify.com?token=pk_test');
+      // Kept in the database: no second call.
+      await fetch(at + '/brands/spotify.png');
+      expect(asked.filter(u => u.includes('spotify.com'))).toHaveLength(1);
+      // No logo anywhere: the placeholder file.
+      expect(await (await fetch(at + '/brands/netflix.png')).text()).toBe('placeholder');
+    } finally { await new Promise<void>(r => srv.close(() => r())); }
+  });
+
   it('serves the page and health', async () => {
     expect(await (await fetch(base + '/')).text()).toContain('hero');
     expect(await (await fetch(base + '/api/health')).json()).toEqual({ ok: true, bot: 'paychi_test_bot', ai: false });

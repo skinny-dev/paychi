@@ -4,6 +4,7 @@ import type { Brand, Category, Order, Product, Variant } from '../types.ts';
 import { hostMatches, rootDomain } from '../links.ts';
 import { planSourceFor } from '../pricing/sources.ts';
 import { PaychiError } from '../errors.ts';
+import { fetchBrandLogo, type LogoFetch } from '../brand-logos.ts';
 import type { PaychiConfig } from '../config.ts';
 
 /** Joins the product's brand and keeps only those with a .png icon. */
@@ -95,6 +96,27 @@ export class CatalogService {
   async brandOf(productId: number): Promise<Brand | null> {
     const { rows } = await this.db.query('SELECT b.* FROM brands b JOIN products p ON p.brand_id = b.id WHERE p.id = $1', [productId]);
     return rows[0] ? toBrand(rows[0]) : null;
+  }
+
+  /**
+   * The brand's real logo: from the database, or fetched from a logo API (see brand-logos.ts)
+   * and stored. Null when no API has one; a miss is retried after a day, a logo refreshed after 30.
+   */
+  async brandLogo(slug: string, opts: { token?: string | null; fetch?: LogoFetch } = {}): Promise<{ png: Uint8Array; source: string } | null> {
+    const { rows } = await this.db.query<{ hosts: string[]; logo_png: Uint8Array | null; logo_source: string | null; age_days: number | null }>(
+      `SELECT hosts, logo_png, logo_source, EXTRACT(EPOCH FROM now() - logo_fetched_at) / 86400 AS age_days FROM brands WHERE slug = $1`, [slug]);
+    const b = rows[0];
+    if (!b) return null;
+    const age = b.age_days === null ? null : Number(b.age_days);
+    if (age !== null && (b.logo_png ? age < 30 : age < 1)) return b.logo_png ? { png: new Uint8Array(b.logo_png), source: b.logo_source ?? '' } : null;
+    const got = await fetchBrandLogo(b.hosts, opts);
+    if (got || !b.logo_png) {
+      await this.db.query('UPDATE brands SET logo_png = $2, logo_source = $3, logo_fetched_at = now() WHERE slug = $1', [slug, got?.png ?? null, got?.source ?? null]);
+    } else {
+      // Refresh failed: keep the old logo and try again in a day.
+      await this.db.query(`UPDATE brands SET logo_fetched_at = now() - interval '29 days' WHERE slug = $1`, [slug]);
+    }
+    return got ?? (b.logo_png ? { png: new Uint8Array(b.logo_png), source: b.logo_source ?? '' } : null);
   }
 
   async setBrand(productId: number, brandSlug: string | null): Promise<void> {

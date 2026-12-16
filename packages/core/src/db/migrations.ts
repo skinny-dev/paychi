@@ -394,6 +394,13 @@ CREATE TABLE brands (
 ALTER TABLE products ADD COLUMN brand_id INT REFERENCES brands(id);
 `,
   },
+  {
+    version: 10,
+    sql: `
+-- The brand's real logo, fetched from a logo API by its site and kept here (refreshed monthly).
+ALTER TABLE brands ADD COLUMN logo_png BYTEA, ADD COLUMN logo_source TEXT, ADD COLUMN logo_fetched_at TIMESTAMPTZ;
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {
