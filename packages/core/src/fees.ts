@@ -1,4 +1,4 @@
-import type { FeeRule, PaychiConfig, PaymentMethodConfig } from './config.ts';
+import { ipgReady, type FeeRule, type PaychiConfig, type PaymentMethodConfig } from './config.ts';
 import { convertMinor, roundUp, toMajor, toMinor } from './money.ts';
 
 export type RateLookup = (from: string, to: string) => number | undefined;
@@ -47,7 +47,7 @@ export function computeFee(
 export interface MethodQuote {
   method: PaymentMethodConfig;
   available: boolean;
-  reason?: 'rate_missing' | 'below_min' | 'above_max' | 'no_card' | 'insufficient_balance';
+  reason?: 'rate_missing' | 'below_min' | 'above_max' | 'no_card' | 'insufficient_balance' | 'no_provider';
   payAmountMinor?: number;
   rate?: number;
   /** Wallet methods: what the customer has to spend in this currency. */
@@ -73,6 +73,7 @@ export function quoteMethods(
     pay = roundUp(pay, method.roundTo);
     // No card yet: still priced, so the site and plan lists can show the rial estimate.
     if (method.type === 'card_to_card' && !hasCard) return { method, available: false, reason: 'no_card', payAmountMinor: pay, rate };
+    if (method.type === 'online' && !ipgReady(config) && !demo) return { method, available: false, reason: 'no_provider', payAmountMinor: pay, rate };
     const major = toMajor(pay, method.currency);
     if (method.minAmount !== undefined && major < method.minAmount) return { method, available: false, reason: 'below_min', payAmountMinor: pay, rate };
     if (method.maxAmount !== undefined && major > method.maxAmount) return { method, available: false, reason: 'above_max', payAmountMinor: pay, rate };

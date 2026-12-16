@@ -283,6 +283,22 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       }
       limit(`api:${ip}`, 120);
       if (portalApi && await portalApi(req, res, p, ip, json)) return;
+      if (p === '/api/gateway/ipg/callback' && (req.method === 'GET' || req.method === 'HEAD')) {
+        // The bank page sends the customer back here. Only the server-side verify decides.
+        limit(`ipg:${ip}`, 30);
+        const params = Object.fromEntries(url.searchParams.entries());
+        let page: IpgPage;
+        try {
+          const r = await paychi.gateway.completeOnline(params);
+          page = { ok: r.status === 'paid', ref: r.order?.ref ?? null, wallet: r.payment.purpose === 'wallet_topup', amountMinor: r.payment.amountMinor, trace: r.trace ?? null, orphaned: !!r.orphaned, sandbox: paychi.gateway.onlineSandbox };
+        } catch (err) {
+          if (!(err instanceof PaychiError)) console.error('ipg callback failed:', err);
+          page = { ok: false, ref: null, wallet: false, amountMinor: null, trace: null, orphaned: false, sandbox: false, error: true };
+        }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
+        res.end(ipgResultPage(page, { portalUrl: opts.portal ? (opts.portal.url ?? '/my/') : null, botUsername: opts.botUsername }));
+        return;
+      }
       if (p === '/api/gateway/deposits' && req.method === 'POST') {
         // Bank SMS forwarded from the phone that holds Paychi's cards. Only stores the message;
         // the bot matches it to a payment and tells the customer.
@@ -381,4 +397,36 @@ export function createWebHandler(paychi: Paychi, opts: WebOptions) {
       return json(500, { error: 'server_error' });
     }
   };
+}
+
+interface IpgPage { ok: boolean; ref: string | null; wallet: boolean; amountMinor: number | null; trace: string | null; orphaned: boolean; sandbox: boolean; error?: boolean }
+
+const escHtml = (v: string) => v.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** What the customer sees after the bank page: Persian first, with the way back to the portal and Telegram. */
+export function ipgResultPage(r: IpgPage, links: { portalUrl: string | null; botUsername: string }): string {
+  const toman = r.amountMinor !== null ? new Intl.NumberFormat('fa-IR').format(Math.round(r.amountMinor / 10)) + ' تومان' : '';
+  const title = r.ok ? 'پرداخت موفق بود' : 'پرداخت انجام نشد';
+  const lines: string[] = [];
+  if (r.ok) {
+    lines.push(r.wallet ? `کیف پول شما ${toman} شارژ شد.` : r.orphaned
+      ? `مبلغ ${toman} دریافت شد، ولی سفارش ${r.ref ?? ''} دیگر باز نبود؛ این مبلغ به کیف پول شما اضافه شد.`
+      : `سفارش ${r.ref ?? ''} پرداخت شد (${toman}). به‌زودی انجامش می‌دهیم.`);
+    if (r.trace) lines.push(`کد پیگیری بانک: ${r.trace}`);
+  } else {
+    lines.push(r.error ? 'این پرداخت پیدا نشد یا قابل بررسی نبود.' : 'پرداخت لغو شد یا بانک آن را تأیید نکرد.');
+    lines.push('اگر مبلغی از حسابتان کم شده، بانک حداکثر تا ۷۲ ساعت آن را برمی‌گرداند.');
+  }
+  if (r.sandbox) lines.push('درگاه آزمایشی (sandbox): پول واقعی جابه‌جا نشد.');
+  const portal = links.portalUrl ? `${links.portalUrl}#/${r.wallet ? 'wallet' : r.ref ? `o/${r.ref}` : ''}` : null;
+  const tg = `https://t.me/${links.botUsername}${r.ref ? `?start=${r.ref}` : ''}`;
+  return `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Paychi</title>
+<style>body{margin:0;font-family:YekanBakh,Tahoma,system-ui,sans-serif;background:#f4f5fb;color:#0b0b1a;display:grid;place-items:center;min-height:100vh}
+main{background:#fff;border-radius:20px;padding:32px 28px;max-width:420px;width:calc(100% - 32px);box-shadow:0 10px 40px #0500ff14;text-align:center}
+.i{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;margin:0 auto 12px;font-size:32px;color:#fff;background:${r.ok ? '#0500FF' : '#d33'}}
+h1{font-size:22px;margin:0 0 12px}p{line-height:1.9;margin:6px 0;color:#333}a{display:block;margin-top:12px;padding:12px;border-radius:12px;text-decoration:none;font-weight:700}
+.p{background:#0500FF;color:#fff}.s{border:1.5px solid #0500FF;color:#0500FF}</style></head>
+<body><main><div class="i">${r.ok ? '✓' : '!'}</div><h1>${title}</h1>${lines.map(l => `<p>${escHtml(l)}</p>`).join('')}
+${portal ? `<a class="p" href="${escHtml(portal)}">پنل مشتری پی‌چی</a>` : ''}<a class="${portal ? 's' : 'p'}" href="${escHtml(tg)}">بازگشت به ربات تلگرام</a>
+<p style="font-size:12px;color:#888;margin-top:16px" dir="ltr">Paychi · ${r.ok ? 'Payment successful' : 'Payment not completed'}</p></main></body></html>`;
 }

@@ -60,6 +60,25 @@ Authorization: Bearer <PAYCHI_GATEWAY_TOKEN>
 
 Until then, operators paste SMS into the bot with `/deposit`.
 
+## Online payment (Zarinpal)
+
+Customers pick «پرداخت آنلاین», go to the Shaparak page, and come back to
+`/api/gateway/ipg/callback?ref=PY-…`. The callback alone proves nothing: the server calls Zarinpal's
+verify (code 100 = paid now, 101 = already verified) and only then pays the order or fills the wallet.
+A reload of the callback page is harmless. Money for an order that was cancelled meanwhile goes to the
+customer's wallet. The rial is booked on the ledger account `ipg:zarinpal` until Zarinpal settles it to
+the bank; sell it for USDT with `/convert ipg:zarinpal <rials> <usdt>`.
+
+Setup (in `.env`, then `docker compose up -d`):
+
+1. `PAYCHI_PUBLIC_URL=https://<site>`: the website address registered in the Zarinpal panel.
+2. `PAYCHI_ZARINPAL_SANDBOX=1` and any 36-character `PAYCHI_ZARINPAL_MERCHANT` to try it with test money.
+3. With the real merchant id from the Zarinpal panel, set `PAYCHI_ZARINPAL_SANDBOX=` (empty) for real money.
+
+Where it shows up: the bot's order page gets a «💳 پرداخت آنلاین» link button, the portal shows
+«پرداخت آنلاین در درگاه بانک» (and goes straight to the bank after the method is picked), and wallet
+top-ups offer online payment too. Portal API: `POST /api/my/orders/<ref>/pay-online` → `{ redirectUrl }`.
+
 ## Treasury (rial → USDT → HOTLEVER)
 
 Every movement is a balanced ledger group (`ledger_entries`). `/gateway` shows balances.

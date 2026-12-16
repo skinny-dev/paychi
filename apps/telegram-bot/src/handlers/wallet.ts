@@ -105,6 +105,7 @@ wallet.callbackQuery(/^wl:amt:(\d+)(?::(PC-\w+))?$/, async ctx => {
 
 function topUpText(tu: TopUp, lang: Lang): string {
   const p = tu.payment;
+  if (tu.payUrl) return t(lang, 'wallet_topup_online', { ref: p.ref, amount: toman(p.amountMinor, lang) });
   if (tu.demoOnly || !tu.card) {
     return t(lang, 'wallet_topup_demo', { ref: p.ref, method: escapeHtml(tu.method.label[lang]), amount: toman(p.amountMinor, lang) });
   }
@@ -117,6 +118,7 @@ function topUpText(tu: TopUp, lang: Lang): string {
 
 function topUpKeyboard(ctx: BotContext, tu: TopUp, forRef?: string) {
   const kb = new InlineKeyboard();
+  if (tu.payUrl) kb.url(t(ctx.lang, 'btn_ipg_pay'), tu.payUrl).row();
   if (ctx.paychi.gateway.demoFor(ctx.isStaff)) kb.text(t(ctx.lang, 'btn_demo_pay'), `wl:demo:${tu.payment.ref}${forRef ? `:${forRef}` : ''}`).row();
   kb.text(t(ctx.lang, 'btn_wallet_cancel_topup'), `wl:cx:${tu.payment.ref}`).row().text(t(ctx.lang, 'btn_wallet'), 'm:wallet');
   return kb;

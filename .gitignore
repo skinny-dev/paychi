@@ -6,3 +6,11 @@ private-static/
 
 # Server-only config with card numbers (PAYCHI_DATA_DIR)
 /data/
+
+# Android build output and signing keys
+android/**/build/
+android/**/.gradle/
+android/**/local.properties
+android/**/dist/
+*.jks
+*.keystore

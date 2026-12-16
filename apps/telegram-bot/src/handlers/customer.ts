@@ -428,6 +428,20 @@ async function showPayStep(ctx: BotContext, o: Order, text: string) {
   await show(ctx, text + '\n\n' + t(ctx.lang, 'pay_choose', { ref: o.ref }), kb);
 }
 
+/** Online payment chosen: the bank page link for this order (null when it's not an online order). */
+async function onlineButton(ctx: BotContext, o: Order): Promise<{ url: string; sandbox: boolean } | null> {
+  const m = ctx.paychi.config.paymentMethods.find(pm => pm.id === o.paymentMethodId);
+  if (o.status !== 'awaiting_payment' || m?.type !== 'online' || !ctx.paychi.gateway.onlineReady) return null;
+  try {
+    const { redirectUrl } = await ctx.paychi.gateway.onlineLinkForOrder(o.ref, ctx.user.id);
+    return { url: redirectUrl, sandbox: ctx.paychi.gateway.onlineSandbox };
+  } catch (err) {
+    if (!(err instanceof PaychiError)) throw err;
+    await ctx.reply(t(ctx.lang, 'ipg_down'));
+    return null;
+  }
+}
+
 async function viewOrder(ctx: BotContext, ref: string) {
   try {
     const o = await ctx.paychi.orders.getForUser(normalizeRef(ref), ctx.user.id);
@@ -435,7 +449,13 @@ async function viewOrder(ctx: BotContext, ref: string) {
     if (o.status === 'awaiting_payment') text += '\n\n' + await paymentInstructions(ctx.paychi, o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff));
     // Priced and not paid yet: the ways to pay come right after the price.
     if (o.status === 'quoted') return showPayStep(ctx, o, text);
-    await show(ctx, text, orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff)));
+    const kb = orderKeyboard(o, ctx.lang, ctx.paychi.gateway.demoFor(ctx.isStaff));
+    const online = await onlineButton(ctx, o);
+    if (online) {
+      if (online.sandbox) text += '\n\n' + t(ctx.lang, 'ipg_sandbox_note');
+      return show(ctx, text, InlineKeyboard.from([[InlineKeyboard.url(t(ctx.lang, 'btn_ipg_pay'), online.url)], ...kb.inline_keyboard]));
+    }
+    await show(ctx, text, kb);
   } catch (err) {
     if (err instanceof PaychiError && err.code === 'not_found') return show(ctx, t(ctx.lang, 'not_found'), homeButton(ctx.lang));
     throw err;

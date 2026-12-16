@@ -92,7 +92,7 @@ describe('loadConfig', () => {
     const { tmpdir } = await import('node:os');
     const { loadConfig, defaultConfig } = await import('../src/config.ts');
     const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
-    expect(loadConfig(join(dir, 'nope.json'))).toBe(defaultConfig);
+    expect(loadConfig(join(dir, 'nope.json'))).toEqual(defaultConfig);
     const file = join(dir, 'paychi.json');
     writeFileSync(file, JSON.stringify(defaultConfig));
     expect(loadConfig(file).paymentMethods.length).toBe(defaultConfig.paymentMethods.length);

@@ -31,4 +31,5 @@ export * from './gateway/sms.ts';
 export * from './gateway/provider.ts';
 export * from './gateway/service.ts';
 export * from './gateway/ledger.ts';
+export * from './gateway/zarinpal.ts';
 export * from './wallet/service.ts';
