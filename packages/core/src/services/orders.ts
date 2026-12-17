@@ -4,6 +4,7 @@ import { computeFee, quoteMethods, type MethodQuote, type RateLookup } from '../
 import { extractUrls, hostOf } from '../links.ts';
 import { toAttachment, toOrder, toOrderMessage } from '../mappers.ts';
 import { newOrderRef, normalizeRef } from '../ref.ts';
+import { randomBytes } from 'node:crypto';
 import { canTransition, USER_CANCELLABLE, type OrderStatus } from '../status.ts';
 import type { SecretBox } from '../crypto.ts';
 import { PaychiError } from '../errors.ts';
@@ -339,6 +340,42 @@ export class OrderService {
     const order = await this.getForUser(ref, userId);
     if (!USER_CANCELLABLE.includes(order.status)) throw new PaychiError('invalid_transition');
     return this.transition(order, 'cancelled', { type: 'user', userId }, null, {}, tx => this.purgeSecret(tx, order.id));
+  }
+
+  // ---------- invoices (operator /order) ----------
+
+  /**
+   * A pay link for an invoice an operator built: whoever opens it first becomes the order's
+   * customer (when the operator made it for nobody in particular), or it simply opens the order
+   * for the customer it was made for. Returns the token for t.me/<bot>?start=inv_<token>.
+   */
+  async invoiceLink(ref: string, operatorId: number): Promise<string> {
+    await this.users.assertStaff(operatorId);
+    const order = await this.get(ref);
+    const token = randomBytes(9).toString('base64url');
+    await this.db.query(
+      `INSERT INTO kv_sessions (key, value, updated_at) VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      ['invoice:' + token, JSON.stringify({ ref: order.ref, createdBy: operatorId })],
+    );
+    return token;
+  }
+
+  /** Opens an invoice pay link for `userId`. Orders an operator made for nobody move to this user. */
+  async claimInvoice(token: string, userId: number): Promise<Order> {
+    const { rows } = await this.db.query<{ value: { ref: string } }>('SELECT value FROM kv_sessions WHERE key = $1', ['invoice:' + token]);
+    if (!rows[0]) throw new PaychiError('not_found', 'invoice link');
+    const order = await this.get(rows[0].value.ref);
+    if (order.userId === userId) return order;
+    const owner = await this.users.get(order.userId);
+    // Already claimed by (or made for) another customer: not theirs to see.
+    if (owner.role === 'customer') throw new PaychiError('forbidden', 'invoice belongs to another customer');
+    if (!['submitted', 'quoted', 'awaiting_payment'].includes(order.status)) throw new PaychiError('invalid_transition');
+    await this.db.transaction(async tx => {
+      await tx.query('UPDATE orders SET user_id = $2, updated_at = now() WHERE id = $1', [order.id, userId]);
+      await tx.query(`INSERT INTO audit_log (actor, action, order_id) VALUES ($1, 'claim_invoice', $2)`, [`user:${userId}`, order.id]);
+    });
+    return this.get(order.ref);
   }
 
   // ---------- credentials ----------
