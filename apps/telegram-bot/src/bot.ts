@@ -4,6 +4,7 @@ import { dbSessionStorage, type BotContext, type SessionData } from './context.t
 import { t } from './i18n.ts';
 import { customer } from './handlers/customer.ts';
 import { web } from './handlers/web.ts';
+import { invoice } from './handlers/invoice.ts';
 import { admin } from './handlers/admin.ts';
 import { gateway } from './handlers/gateway.ts';
 import { portal } from './handlers/portal.ts';
@@ -49,6 +50,7 @@ export function createBot(token: string, paychi: Paychi, config?: BotConfig<BotC
   bot.use(session<SessionData, BotContext>({ initial: () => ({}), storage: dbSessionStorage(paychi) }));
 
   bot.use(web);
+  bot.use(invoice);
   bot.use(portal);
   bot.use(wallet);
   bot.use(customer);

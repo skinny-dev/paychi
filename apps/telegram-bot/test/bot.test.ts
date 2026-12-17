@@ -7,6 +7,7 @@ import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createBot } from '../src/bot.ts';
 import { attachNotifications } from '../src/notify.ts';
 import { dictionaries } from '../src/i18n.ts';
+import { computeInvoice, maskSecret, parseInvoice } from '../src/invoice.ts';
 
 const botInfo: UserFromGetMe = {
   id: 1, is_bot: true, first_name: 'Paychi', username: 'paychi_test_bot', can_join_groups: false,
@@ -581,5 +582,74 @@ describe('Paychi Wallet in the bot', () => {
 
     await text(100, '/wallet');
     expect(lastText()).toContain('Paychi Wallet');
+  });
+});
+
+describe('invoice builder (/order)', () => {
+  it('reads the one-line command by shape', () => {
+    const inv = parseInvoice('$20 14% console.x.ai client@gmail.com s3cret!pass 1m x2 @ali_reza pay:card off:10% exp:30m please top up fast\nsecond line');
+    expect(inv).toMatchObject({
+      amountMinor: 2000, currency: 'USD', feePercent: 14, service: 'console.x.ai', email: 'client@gmail.com', password: 's3cret!pass',
+      duration: { n: 1, unit: 'm' }, qty: 2, customerUsername: 'ali_reza', payMethod: 'card', discount: { percent: 10 }, validMinutes: 30,
+      note: 'please top up fast\nsecond line',
+    });
+    expect(parseInvoice('20 eur ۱۰٪').amountMinor).toBe(2000);
+    expect(parseInvoice('20 eur ۱۰٪')).toMatchObject({ currency: 'EUR', feePercent: 10 });
+    expect(parseInvoice('usdt15.5 tg:12345678 en').customerId).toBe('12345678');
+    const totals = computeInvoice(parseInvoice('$20 14%'), 14, 1_000_000);
+    expect(totals).toMatchObject({ feeMinor: 280, totalMinor: 2280, tomanRials: 22_800_000, tomanRate: 100_000 });
+    expect(maskSecret('s3cret!pass')).toBe('s•••••••••s');
+  });
+
+  it('creates a real quoted order, gives an invoice to forward, and the Pay link hands it to the customer', async () => {
+    const { paychi, calls, text, press, lastText } = await harness();
+    await text(900, '/order $20 14% console.x.ai client@gmail.com s3cret!pass 1m top up the API credits');
+    const invoiceMsg = calls.find(c => c.method === 'sendMessage' && String(c.payload.text).includes('فاکتور پی‌چی'))!;
+    expect(invoiceMsg).toBeTruthy();
+    const body = String(invoiceMsg.payload.text);
+    expect(body).toContain('console.x.ai');
+    expect(body).toContain('client@gmail.com');
+    expect(body).not.toContain('s3cret!pass'); // masked on the customer copy
+    expect(body).toContain('۲۲٫۸۰ USD');
+    const url: string = invoiceMsg.payload.reply_markup.inline_keyboard[0][0].url;
+    expect(url).toMatch(/^https:\/\/t\.me\/paychi_test_bot\?start=inv_/);
+    expect(calls.some(c => c.method === 'deleteMessage')).toBe(true); // command with the password removed
+
+    const ref = body.match(/PC-\w+/)![0];
+    const order = await paychi.orders.get(ref);
+    expect(order).toMatchObject({ status: 'quoted', itemAmountMinor: 2000, feeMinor: 280, totalMinor: 2280, hasCredentials: true });
+    expect(await paychi.orders.revealCredentials(ref, (await paychi.users.findByPlatform('telegram', '900'))!.id)).toContain('s3cret!pass');
+
+    // A customer opens the Pay button: the order becomes theirs and they can pay.
+    await text(100, '/start');
+    await press(100, 'lang:en');
+    await text(100, `/start inv_${url.split('inv_')[1]}`);
+    expect(lastText()).toContain(ref);
+    const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
+    expect((await paychi.orders.get(ref)).userId).toBe(customer.id);
+    // Nobody else can take it afterwards.
+    await text(101, `/start inv_${url.split('inv_')[1]}`);
+    expect(lastText()).toMatch(/no longer valid|معتبر نیست/);
+    expect((await paychi.orders.get(ref)).userId).toBe(customer.id);
+  });
+
+  it('quotes a named customer straight away and keeps /order PC-… for opening orders', async () => {
+    const { paychi, calls, text } = await harness();
+    await text(100, '/start');
+    await paychi.users.upsert({ platform: 'telegram', platformUserId: '100', username: 'ali_reza' });
+    calls.length = 0;
+    await text(900, '/order 10usd @ali_reza');
+    expect(calls.some(c => c.payload?.chat_id === '100' && /PC-\w+/.test(String(c.payload.text)))).toBe(true);
+    // In the customer's language (English here).
+    const ref = String(calls.find(c => c.payload?.chat_id === 900 && String(c.payload?.text).includes('Paychi invoice'))!.payload.text).match(/PC-\w+/)![0];
+    expect((await paychi.orders.get(ref)).totalMinor).toBe(1140); // standard 14% fee
+
+    calls.length = 0;
+    await text(900, `/order ${ref}`);
+    expect(calls.some(c => String(c.payload?.text).includes('Customer:'))).toBe(true);
+    // Customers can't use it.
+    calls.length = 0;
+    await text(100, '/order $5');
+    expect(calls.some(c => /فاکتور پی‌چی|Paychi invoice/.test(String(c.payload?.text)))).toBe(false);
   });
 });

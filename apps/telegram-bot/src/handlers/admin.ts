@@ -20,7 +20,7 @@ async function panel(ctx: BotContext) {
     .text('📥 Needs action', 'adm:q').row()
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
     .text('🛍 Products', 'adm:prods').row()
-    .text('💱 FX rates', 'adm:rates').row()
+    .text('💱 FX rates', 'adm:rates').text('🧾 Invoice 🔵', 'adm:inv').row()
     .text('🏦 Payment Gateway', 'gw:home').text('💸 Cash-outs', 'wl:payouts').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
@@ -83,7 +83,6 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
 }
 
 staff.callbackQuery(/^adm:o:(PC-\w+)$/, async ctx => { await ctx.answerCallbackQuery(); await adminOrderView(ctx, ctx.match[1]!); });
-staff.command('order', async ctx => { if (ctx.match) await adminOrderView(ctx, ctx.match.trim()); });
 
 // Plans read from the order's site. Approving them makes them exact prices that auto-quote for customers.
 staff.callbackQuery(/^adm:plans:(PC-\w+)$/, async ctx => {
