@@ -48,7 +48,9 @@ Prices are detected automatically from links (structured page data) and, with `A
 
 The service catalog is never filled by hand: every site you complete a paid order for is added automatically, and admins pin the ones shown on the customers' main menu with `/products`.
 
-Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/products`, `/rate`, `/rates`, `/order PC-XXXXXX`.
+Operator commands (for ids in `ADMIN_TELEGRAM_IDS`): `/admin` for the queue and order actions, `/products`, `/rate`, `/rates`, `/order PC-XXXXXX`, `/finance`, `/buy`, `/expense`.
+
+The books (`/finance`, in Persian): completing an order offers to record its purchase with the currency, amount and rate filled in; `/buy` records one or many purchases (also from outside the bot) and `/expense` running costs. Profit counts only when the rate is not an estimate and the customer has paid. Partners, their shares and the usual profit percent are settings in the bot (`/finance` → settings), kept in the database; each record keeps the split it was made with. The list exports as CSV.
 
 # Website
 

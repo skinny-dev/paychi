@@ -52,7 +52,7 @@ const PAY_LABELS: Record<PayMethod, Record<Lang, string>> = {
   cash: { fa: 'نقدی', en: 'Cash' },
 };
 
-const SYMBOLS: Record<string, string> = { '$': 'USD', '€': 'EUR', '£': 'GBP', '₺': 'TRY', '₽': 'RUB', '¥': 'CNY' };
+export const SYMBOLS: Record<string, string> = { '$': 'USD', '€': 'EUR', '£': 'GBP', '₺': 'TRY', '₽': 'RUB', '¥': 'CNY' };
 const CURRENCY_WORDS: Record<string, string> = {
   usd: 'USD', dollar: 'USD', 'دلار': 'USD',
   eur: 'EUR', euro: 'EUR', 'یورو': 'EUR',
@@ -61,15 +61,15 @@ const CURRENCY_WORDS: Record<string, string> = {
   irt: 'IRT', toman: 'IRT', t: 'IRT', 'تومان': 'IRT', irr: 'IRR', rial: 'IRR', 'ریال': 'IRR',
 };
 
-const toAscii = (s: string) => s
+export const toAscii = (s: string) => s
   .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
   .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
   .replace(/٫/g, '.').replace(/[٪]/g, '%');
 
-const NUM = String.raw`\d[\d,]*(?:\.\d+)?`;
+export const NUM = String.raw`\d[\d,]*(?:\.\d+)?`;
 
 /** "1,200.5" in `currency` -> minor units; null when not a positive amount. */
-function amountToMinor(raw: string, currency: string): number | null {
+export function amountToMinor(raw: string, currency: string): number | null {
   const n = Number(raw.replace(/,/g, ''));
   if (!Number.isFinite(n) || n <= 0) return null;
   // Toman is kept as rials (minor units of IRR) so formatMoney shows it right.
@@ -78,7 +78,7 @@ function amountToMinor(raw: string, currency: string): number | null {
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
 
-const currencyOf = (w: string) => CURRENCY_WORDS[w.toLowerCase()];
+export const currencyOf = (w: string) => CURRENCY_WORDS[w.toLowerCase()];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i;
 

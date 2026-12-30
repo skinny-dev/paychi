@@ -4,6 +4,7 @@ import type { BotContext } from '../context.ts';
 import { escapeHtml, formatDate } from '../i18n.ts';
 import { sendStoredFile, show } from '../util.ts';
 import { messageCustomer } from '../notify.ts';
+import { offerPurchase } from './finance.ts';
 
 // The operator panel is English-only for now.
 export const admin = new Composer<BotContext>();
@@ -20,7 +21,8 @@ async function panel(ctx: BotContext) {
     .text('📥 Needs action', 'adm:q').row()
     .text('💬 Quoted / awaiting payment', 'adm:q2').row()
     .text('🛍 Products', 'adm:prods').row()
-    .text('💱 FX rates', 'adm:rates').text('🧾 Invoice 🔵', 'adm:inv').row()
+    .text('💱 FX rates', 'adm:rates').text('🧾 Invoice', 'adm:inv').row()
+    .text('💰 Finance 🔵', 'fin:h:0').row()
     .text('🏦 Payment Gateway', 'gw:home').text('💸 Cash-outs', 'wl:payouts').row()
     .text('🏠 Main menu', 'm:home');
   await show(ctx, `<b>Admin</b>\n\n${lines.join('\n') || 'No orders yet.'}`, kb);
@@ -74,6 +76,7 @@ export async function adminOrderView(ctx: BotContext, ref: string) {
   kb.row();
   if (o.status === 'payment_submitted') kb.text('✅ Payment OK', `adm:paid:${o.ref}`).text('⚠️ Payment problem', `adm:pp:${o.ref}`).row();
   if (o.status === 'paid') kb.text(demoPaid ? '📦 Complete (test payment)' : '📦 Complete', demoPaid ? `adm:donetest:${o.ref}` : `adm:done:${o.ref}`).row();
+  if (!demoPaid && (o.status === 'paid' || o.status === 'completed')) kb.text('💰 Purchase cost 🔵', `fin:o:${o.ref}`).row();
   if (files.length) kb.text(`📎 Files (${files.length})`, `adm:files:${o.ref}`);
   if (o.hasCredentials && !TERMINAL.includes(o.status)) kb.text('🔐 Show login', `adm:cred:${o.ref}`);
   kb.row();
@@ -439,7 +442,8 @@ staff.on('message', async (ctx, next) => {
       if (!text && !file) return ctx.reply('Send a note or a file.');
       ctx.session.step = undefined;
       await ctx.paychi.orders.complete(step.ref, ctx.user.id, text, file);
-      return adminOrderView(ctx, step.ref);
+      await adminOrderView(ctx, step.ref);
+      return offerPurchase(ctx, step.ref);
     }
   }
   return next();

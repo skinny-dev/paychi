@@ -401,6 +401,48 @@ ALTER TABLE products ADD COLUMN brand_id INT REFERENCES brands(id);
 ALTER TABLE brands ADD COLUMN logo_png BYTEA, ADD COLUMN logo_source TEXT, ADD COLUMN logo_fetched_at TIMESTAMPTZ;
 `,
   },
+  {
+    version: 11,
+    sql: `
+-- The books: every real purchase with its exact currency, rate, income and profit split.
+CREATE TABLE finance_entries (
+  id             SERIAL PRIMARY KEY,
+  ref            TEXT NOT NULL UNIQUE,            -- FN-XXXXXX
+  order_id       INT REFERENCES orders(id) ON DELETE SET NULL, -- null: bought outside the bot
+  kind           TEXT NOT NULL,                   -- sale | expense
+  occurred_on    DATE NOT NULL,
+  customer       TEXT,
+  title          TEXT NOT NULL,
+  qty            INT NOT NULL CHECK (qty > 0),
+  currency       TEXT NOT NULL,
+  unit_minor     BIGINT NOT NULL,
+  fee_minor      BIGINT NOT NULL DEFAULT 0,
+  total_minor    BIGINT NOT NULL,                 -- qty * unit + fee
+  rate           NUMERIC NOT NULL,                -- rials per 1 unit of currency
+  rate_source    TEXT NOT NULL,                   -- exact | live | estimated
+  cost_rials     BIGINT NOT NULL,
+  received_rials BIGINT,                          -- null while the customer hasn't paid
+  shares         JSONB NOT NULL,                  -- profit split as it was when recorded
+  paid_from      TEXT,
+  route          TEXT,
+  receipt_no     TEXT,
+  receive_method TEXT,
+  receive_ref    TEXT,
+  note           TEXT,
+  created_by     INT REFERENCES users(id),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  voided_at      TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX finance_entries_order ON finance_entries (order_id) WHERE voided_at IS NULL;
+CREATE INDEX finance_entries_day ON finance_entries (occurred_on);
+CREATE TABLE finance_settings (
+  key        TEXT PRIMARY KEY,
+  value      JSONB NOT NULL,                      -- partners, usual profit percent
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
 
 export async function migrate(db: Db): Promise<number[]> {

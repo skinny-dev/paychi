@@ -9,6 +9,7 @@ import { PricingService } from './services/pricing.ts';
 import { WebRequestService } from './services/web.ts';
 import { GatewayService } from './gateway/service.ts';
 import { OutboxService, PortalService } from './services/portal.ts';
+import { FinanceService } from './services/finance.ts';
 import { WalletService } from './wallet/service.ts';
 import { ZarinpalProvider } from './gateway/zarinpal.ts';
 import type { OnlineProvider } from './gateway/provider.ts';
@@ -29,6 +30,8 @@ export interface Paychi {
   gateway: GatewayService;
   /** Paychi Wallet: one balance per customer, shared by every Paychi product and client. */
   wallet: WalletService;
+  /** The books: real purchases, rates, income, profit and partners' shares. */
+  finance: FinanceService;
   /** Client portal logins and sessions (my.<domain>). */
   portal: PortalService;
   /** Website-to-bot hand-off for Telegram messages. */
@@ -60,9 +63,10 @@ export function createPaychi(opts: {
   const gateway = new GatewayService(opts.db, opts.config, orders, users);
   gateway.attachOnline(opts.onlineProvider !== undefined ? opts.onlineProvider : createOnlineProvider(opts.config));
   const wallet = new WalletService(opts.db, opts.config, users, orders, gateway);
+  const finance = new FinanceService(opts.db, orders, users, rates, gateway);
   const portal = new PortalService(opts.db, users);
   const outbox = new OutboxService(opts.db);
-  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, gateway, wallet, portal, outbox, secrets };
+  return { config: opts.config, db: opts.db, users, catalog, rates, orders, pricing, web, gateway, wallet, finance, portal, outbox, secrets };
 }
 
 /** The configured online payment provider, or null when no merchant account is set. */
