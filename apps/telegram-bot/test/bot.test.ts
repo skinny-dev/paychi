@@ -653,3 +653,66 @@ describe('invoice builder (/order)', () => {
     expect(calls.some(c => /فاکتور پی‌چی|Paychi invoice/.test(String(c.payload?.text)))).toBe(false);
   });
 });
+
+describe('finance (/finance, /buy)', () => {
+  const button = (calls: Call[], label: string) => {
+    for (const c of [...calls].reverse()) for (const row of c.payload?.reply_markup?.inline_keyboard ?? []) for (const b of row) if (String(b.text).includes(label)) return b.callback_data as string;
+    throw new Error('no button ' + label);
+  };
+
+  it('defines partners, records several purchases, corrects one and exports', async () => {
+    const { paychi, calls, text, press, lastText } = await harness();
+    await text(900, '/buy $20 Test');
+    expect(lastText()).toContain('شریک');
+    await press(900, 'fin:sp');
+    await text(900, 'شریک یک 60\nشریک دو 40');
+    expect(lastText()).toContain('شریک یک: ۶۰٪');
+
+    await text(900, '/buy $20 ChatGPT\nنرخ: 100000\nدریافتی: 2280000\n\n10usd Claude <b>\nنرخ: ~100000\nسود: 14%');
+    expect(await paychi.finance.list()).toHaveLength(0); // nothing is saved before the OK
+    const ok = button(calls, 'ثبت ۲ خرید');
+    await press(900, ok);
+    await press(900, ok); // a second tap saves nothing more
+    const list = await paychi.finance.list();
+    expect(list).toHaveLength(2);
+    expect((await paychi.finance.summary()).partners.map(p => p.rials)).toEqual([1_680_000, 1_120_000]);
+
+    const guess = list.find(e => e.status === 'needs_rate')!;
+    await press(900, `fin:e:${guess.id}`);
+    await press(900, button(calls, 'اصلاح'));
+    await text(900, 'نرخ:110000 دریافتی:1254000');
+    await press(900, button(calls, '✅ ثبت'));
+    expect(await paychi.finance.get(guess.id)).toMatchObject({ status: 'complete', profitRials: 1_540_000, note: null });
+
+    await press(900, 'fin:h:all');
+    expect(lastText()).toContain('سود خالص');
+    await press(900, 'fin:csv:all');
+    expect(calls.some(c => c.method === 'sendDocument')).toBe(true);
+  });
+
+  it('offers the purchase, filled in, right after an order is completed', async () => {
+    const { paychi, calls, text, press } = await harness();
+    const op = (await paychi.users.findByPlatform('telegram', '900'))!;
+    await paychi.finance.setPartners(op.id, [{ name: 'A', percent: 100 }]);
+    await text(100, '/start');
+    const c = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const o = await paychi.orders.createCustom(c.id, { details: 'https://shop.example.com' });
+    await paychi.orders.setQuote(o.ref, op.id, { itemAmountMinor: 2000, itemCurrency: 'USD' });
+    await paychi.orders.choosePaymentMethod(o.ref, c.id, 'card_irr');
+    await paychi.orders.submitPayment(o.ref, c.id, { platform: 'telegram', fileRef: 'r' });
+    await paychi.orders.verifyPayment(o.ref, op.id);
+    await press(900, `adm:done:${o.ref}`);
+    await text(900, 'here you go');
+    await press(900, button(calls, '✅ ثبت'));
+    expect(await paychi.finance.forOrder(o.ref)).toMatchObject({ costRials: 20_000_000, status: 'complete' });
+  });
+
+  it('is closed to customers', async () => {
+    const { paychi, calls, text, press } = await harness();
+    await text(100, '/finance');
+    await text(100, '/buy $20 x');
+    await press(100, 'fin:h:all');
+    expect(calls.some(c => /سود/.test(String(c.payload?.text)))).toBe(false);
+    expect(await paychi.finance.list()).toHaveLength(0);
+  });
+});

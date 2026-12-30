@@ -1,6 +1,7 @@
 import type { Context, SessionFlavor, StorageAdapter } from 'grammy';
 import type { FileInput, FileLoader, Lang, Paychi, PlanOffer, User } from '@paychi/core';
 import type { Key } from './i18n.ts';
+import type { FinanceDraft } from './finance.ts';
 
 export interface Draft {
   productId?: number;
@@ -41,7 +42,11 @@ export type Step =
   | { name: 'payout_dest'; amountMinor: number }
   | { name: 'payout_holder'; amountMinor: number; destination: string }
   | { name: 'admin_payout_sent'; ref: string }
-  | { name: 'admin_payout_reject'; ref: string };
+  | { name: 'admin_payout_reject'; ref: string }
+  | { name: 'fin_edit'; key: string }
+  | { name: 'fin_partners' }
+  | { name: 'fin_margin' }
+  | { name: 'fin_rename'; id: string };
 
 export interface SessionData {
   step?: Step;
@@ -49,6 +54,8 @@ export interface SessionData {
   /** Cash-out waiting for the customer's confirmation. */
   pendingPayout?: { amountMinor: number; destination: string; holder: string };
   pendingQuote?: { ref: string; itemAmountMinor: number; itemCurrency: string; feeMinor?: number; note?: string };
+  /** Purchases waiting for the operator's OK. The key ties buttons to the card they were sent with. */
+  pendingFinance?: { key: string; drafts: FinanceDraft[]; entryId?: number };
 }
 
 export interface BotFlavor {
