@@ -1,0 +1,13 @@
+/* Paychi fonts, shared by the website and the client portal.
+   English: Google Sans Flex (Google Fonts). Persian: YekanBakh (licensed, Persian digits).
+   The YekanBakh files are not in git (public repo): they are served from WEB_PRIVATE_STATIC
+   at /fonts/yekanbakh/. Without them, Persian falls back to Vazirmatn/Tahoma. */
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600;700;800&family=Vazirmatn:wght@400;600;800&display=swap');
+@font-face{font-family:YekanBakh;font-weight:400;font-display:swap;src:url(/fonts/yekanbakh/YekanBakhFaNum-Regular.woff2) format('woff2')}
+@font-face{font-family:YekanBakh;font-weight:500 600;font-display:swap;src:url(/fonts/yekanbakh/YekanBakhFaNum-SemiBold.woff2) format('woff2')}
+@font-face{font-family:YekanBakh;font-weight:700;font-display:swap;src:url(/fonts/yekanbakh/YekanBakhFaNum-Bold.woff2) format('woff2')}
+@font-face{font-family:YekanBakh;font-weight:800;font-display:swap;src:url(/fonts/yekanbakh/YekanBakhFaNum-ExtraBold.woff2) format('woff2')}
+@font-face{font-family:YekanBakh;font-weight:900;font-display:swap;src:url(/fonts/yekanbakh/YekanBakhFaNum-Black.woff2) format('woff2')}
+:root{--font-en:'Google Sans Flex',system-ui,sans-serif;--font-fa:YekanBakh,Vazirmatn,Tahoma,sans-serif}
+:root{--font:var(--font-fa)}
+:root[lang=en]{--font:var(--font-en)}

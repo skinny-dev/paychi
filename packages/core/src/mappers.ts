@@ -1,4 +1,4 @@
-import type { Attachment, Category, Order, OrderMessage, Product, User, Variant } from './types.ts';
+import type { Attachment, Brand, Category, Order, OrderMessage, Product, User, Variant } from './types.ts';
 
 type Row = Record<string, any>;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -6,7 +6,7 @@ const date = (v: unknown) => (v === null || v === undefined ? null : new Date(v 
 
 export const toUser = (r: Row): User => ({
   id: r.id, platform: r.platform, platformUserId: r.platform_user_id, displayName: r.display_name,
-  username: r.username, language: r.language, role: r.role, blocked: r.blocked, phone: r.phone ?? null,
+  username: r.username, language: r.language, role: r.role, blocked: r.blocked, phone: r.phone ?? null, email: r.email ?? null,
 });
 
 export const toCategory = (r: Row): Category => ({ id: r.id, nameEn: r.name_en, nameFa: r.name_fa, sort: r.sort });
@@ -15,7 +15,11 @@ export const toProduct = (r: Row): Product => ({
   id: r.id, slug: r.slug, categoryId: r.category_id, nameEn: r.name_en, nameFa: r.name_fa,
   descriptionEn: r.description_en, descriptionFa: r.description_fa, merchantHosts: r.merchant_hosts ?? [],
   source: r.source, active: r.active, timesOrdered: Number(r.times_ordered),
-  featured: !!r.featured, sort: Number(r.sort ?? 0),
+  featured: !!r.featured, sort: Number(r.sort ?? 0), brandId: r.brand_id ?? null,
+});
+
+export const toBrand = (r: Row): Brand => ({
+  id: r.id, slug: r.slug, nameEn: r.name_en, nameFa: r.name_fa, color: r.color, icon: r.icon ?? null, hosts: r.hosts ?? [],
 });
 
 export const toVariant = (r: Row): Variant => ({

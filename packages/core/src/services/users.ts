@@ -30,6 +30,12 @@ export class UserService {
     return rows[0] ? toUser(rows[0]) : null;
   }
 
+  /** Telegram @username (without @), case-insensitive. */
+  async findByUsername(platform: Platform, username: string): Promise<User | null> {
+    const { rows } = await this.db.query('SELECT * FROM users WHERE platform = $1 AND lower(username) = lower($2) ORDER BY id DESC LIMIT 1', [platform, username.replace(/^@/, '')]);
+    return rows[0] ? toUser(rows[0]) : null;
+  }
+
   async setLanguage(id: number, language: Lang): Promise<void> {
     await this.db.query('UPDATE users SET language = $2 WHERE id = $1', [id, language]);
   }
@@ -63,6 +69,11 @@ export class UserService {
       [platform ?? null],
     );
     return rows.map(toUser);
+  }
+
+  async isStaff(id: number): Promise<boolean> {
+    const u = await this.get(id).catch(() => null);
+    return !!u && (u.role === 'operator' || u.role === 'admin') && !u.blocked;
   }
 
   async assertStaff(id: number): Promise<User> {

@@ -13,7 +13,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   submitted: ['quoted', 'rejected', 'cancelled'],
   quoted: ['quoted', 'awaiting_payment', 'rejected', 'cancelled'],
-  awaiting_payment: ['awaiting_payment', 'payment_submitted', 'quoted', 'rejected', 'cancelled'],
+  awaiting_payment: ['awaiting_payment', 'payment_submitted', 'paid', 'quoted', 'rejected', 'cancelled'],
   payment_submitted: ['payment_submitted', 'paid', 'awaiting_payment', 'rejected'],
   paid: ['completed', 'rejected'],
   completed: [],

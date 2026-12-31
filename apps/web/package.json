@@ -1,0 +1,14 @@
+{
+  "name": "@paychi/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "test": "vitest run --testTimeout=30000"
+  },
+  "dependencies": {
+    "@paychi/core": "*"
+  }
+}

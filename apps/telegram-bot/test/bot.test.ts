@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bot } from 'grammy';
 type UserFromGetMe = Bot['botInfo'];
 import type { Update } from 'grammy/types';
-import { configSchema, createPaychi, defaultConfig, migrate, SecretBox, type Paychi } from '@paychi/core';
+import { configSchema, createPaychi, defaultConfig, migrate, seedBrands, SecretBox, type Paychi } from '@paychi/core';
 import { createPgliteDb } from '../../../packages/core/src/db/pglite.ts';
 import { createBot } from '../src/bot.ts';
 import { attachNotifications } from '../src/notify.ts';
 import { dictionaries } from '../src/i18n.ts';
+import { computeInvoice, maskSecret, parseInvoice } from '../src/invoice.ts';
 
 const botInfo: UserFromGetMe = {
   id: 1, is_bot: true, first_name: 'Paychi', username: 'paychi_test_bot', can_join_groups: false,
@@ -22,7 +23,8 @@ const jsonLdPage: PageFetch = async () => ({ html: '<script type="application/ld
 async function harness(pageFetch: PageFetch = jsonLdPage) {
   const db = await createPgliteDb();
   await migrate(db);
-  const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })) }), encryptionKey: SecretBox.generateKey() });
+  await seedBrands(db); // as main.ts does
+  const paychi: Paychi = createPaychi({ db, pageFetch, config: configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })), gateway: { ...defaultConfig.gateway, cards: [{ id: 'mellat1', bank: { en: 'Mellat', fa: 'ملت' }, number: '6104337711112222', holder: 'Paychi', enabled: true, smsHints: [] }] } }), encryptionKey: SecretBox.generateKey() });
   await paychi.users.syncStaff('telegram', ['900']);
   await paychi.rates.set('USD', 'IRR', 1_000_000, 'test');
   const bot = createBot('test-token', paychi, { botInfo });
@@ -111,16 +113,21 @@ describe('telegram flow', () => {
     await press(900, `adm:quote:${order!.ref}`);
     await text(900, '25 USD fee 2\nIncludes VAT');
     expect(lastText()).toContain('Quote preview');
-    expect(lastText()).toContain('27,000,000 IRR');
+    expect(lastText()).toContain('2,700,000 Toman');
     calls.length = 0;
     await press(900, `adm:qok:${order!.ref}`);
     const quoteMsg = calls.find(c => c.method === 'sendMessage' && c.payload.chat_id === '100');
     expect(quoteMsg?.payload.text).toContain('27.00 USD');
+    // Payment comes right after the price: the ways to pay are on the quote message itself.
+    const payButtons = JSON.stringify(quoteMsg?.payload.reply_markup);
+    expect(payButtons).toContain(`ord:pm:${order!.ref}:card_irr`);
 
     // Customer pays.
     await press(100, `ord:pay:${order!.ref}`);
     await press(100, `ord:pm:${order!.ref}:card_irr`);
-    expect(lastText()).toContain('27,000,000 IRR');
+    // 27,000,000 IRR plus the gateway's unique tail, on the configured card.
+    expect(lastText()).toMatch(/2,70\d,\d00 Toman \(27,0\d\d,000 IRR\)/);
+    expect(lastText()).toContain('6104-3377-1111-2222');
     await press(100, `ord:rcpt:${order!.ref}`);
     await text(100, 'tracking 123456');
     expect(lastText()).toContain('received your receipt');
@@ -221,7 +228,7 @@ describe('telegram flow', () => {
     calls.length = 0;
     await press(100, 'm:home');
     const menu = calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard;
-    expect(menu[0][0]).toMatchObject({ text: '⭐ گیفت کارت استیم', callback_data: `cat:p:${id}` });
+    expect(menu[0][0]).toMatchObject({ text: 'گیفت کارت استیم', callback_data: `cat:p:${id}` });
     await press(100, `cat:p:${id}`);
     await press(100, `cat:o:${id}:0`);
     await text(100, '50 USD, Turkey region');
@@ -261,9 +268,9 @@ describe('telegram flow', () => {
       await p.press(userId, 'req:next');
     };
     await order(100);
-    // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR at the test rate.
+    // 10 USD + 14% fee = 11.40 USD = 11,400,000 IRR = 1,140,000 Toman at the test rate, with the original price below.
     expect(p.lastText()).toContain('Plans on tunes.example');
-    expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: 10\.00 USD \+ fee 1\.40 USD = 11\.40 USD ≈ 11,400,000 IRR/);
+    expect(p.lastText()).toMatch(/≈ <b>Individual · monthly<\/b>: <b>1,140,000 Toman<\/b>\n +<i>original price 10\.00 USD \+ fee 1\.40 USD<\/i>/);
     await p.press(100, 'req:plan:0');
     await p.press(100, 'req:login:no');
     expect(p.lastText()).toContain('Plan: Individual · monthly');
@@ -283,11 +290,13 @@ describe('telegram flow', () => {
     expect(p.lastText()).toContain('✅ <b>Duo · monthly</b>');
     await p.press(101, 'req:plan:1');
     await p.press(101, 'req:login:no');
+    expect(JSON.stringify(p.calls.at(-1)?.payload?.reply_markup)).toContain('Submit and pay');
     await p.press(101, 'req:submit');
     const c2 = (await p.paychi.users.findByPlatform('telegram', '101'))!;
     const [second] = await p.paychi.orders.listForUser(c2.id);
     expect(second).toMatchObject({ status: 'quoted', planName: 'Duo · monthly', totalMinor: 1710 });
     expect(p.calls.some(c => c.payload?.text?.includes('ready to pay'))).toBe(true);
+    expect(p.calls.some(c => c.payload?.text?.includes('ready to pay') && JSON.stringify(c.payload.reply_markup).includes(`ord:pm:${second!.ref}:`))).toBe(true);
   });
 
   it('lets staff teach, list and remove a plan price; the site stays out of the catalog', async () => {
@@ -367,7 +376,7 @@ describe('telegram flow', () => {
     };
     await p.text(100, 'https://tunes.example/');
     await p.press(100, 'req:next');
-    expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: 6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
+    expect(p.lastText()).toMatch(/✅ <b>Starter · monthly<\/b>: [^\n]*\n[^\n]*6\.00 USD[^\n]*\n +🎁 1\.00 USD for first month/);
     expect(p.lastText()).toContain('was 120.00 USD');
     await p.press(100, 'm:home');
 
@@ -411,6 +420,32 @@ describe('telegram flow', () => {
     expect(p.calls.some(c => c.payload?.text?.includes('please wait'))).toBe(true);
   });
 
+  it('asks how much to add when the customer wants an account topped up, not a plan', async () => {
+    let fetched = false;
+    const p = await harness(async () => { fetched = true; return null; });
+    await p.text(100, '/start');
+    await p.press(100, 'lang:fa');
+    await p.text(100, 'میخوام حساب aeza.net م رو شارژ کنی واسه خرید سرور');
+    await p.press(100, 'req:next');
+    expect(p.lastText()).toContain('شارژ حساب aeza.net');
+    expect(fetched).toBe(false); // no plan lookup
+    await p.press(100, 'req:top:25');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    expect(o).toMatchObject({ itemAmountMinor: 2500, itemCurrency: 'USD' });
+    expect(o!.planName ?? null).toBeNull();
+    expect(o!.details).toContain('Account top-up (aeza.net)');
+
+    // An amount in the first message skips the question.
+    await p.text(101, '/start');
+    await p.press(101, 'lang:en');
+    await p.text(101, 'top up my hetzner.com balance 40 USD');
+    await p.press(101, 'req:next');
+    expect(p.lastText()).toContain('account login');
+  });
+
   it('opens the plans of a service named in Persian, with the asked-for plan first', async () => {
     const p = await harness(async url => url.startsWith('https://claude.com/pricing')
       ? { html: '<h3>Pro</h3><p>$20 / month</p><h3>Max</h3><p>$100 / month</p>', contentType: 'text/html' } : null);
@@ -427,5 +462,257 @@ describe('telegram flow', () => {
     const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
     const [o] = await p.paychi.orders.listForUser(c.id);
     expect(o).toMatchObject({ planName: 'Max · monthly', itemAmountMinor: 10000, merchantHost: 'claude.ai' });
+  });
+});
+
+describe('requests from the website', () => {
+  it('opens a website request as an order from the start link, once', async () => {
+    const h = await harness();
+    const toUser = (id: number) => [...h.calls].reverse().find(c => c.payload?.chat_id === id && /PC-|expired|منقضی/.test(String(c.payload?.text)))?.payload.text as string;
+    const token = await h.paychi.web.create({ text: 'https://www.udemy.com/course/python/', note: 'yearly' });
+    await h.text(100, `/start web_${token}`);
+    expect(toUser(100)).toMatch(/Request <b>PC-\w+<\/b> submitted|درخواست <b>PC-\w+<\/b> ثبت شد/);
+    const ref = toUser(100).match(/PC-\w+/)![0];
+    // Operators were told about the new order.
+    await vi.waitFor(() => expect(h.calls.some(c => String(c.payload?.chat_id) === '900' && String(c.payload.text).includes(ref))).toBe(true));
+    // Same link again shows the same order; a stranger gets a polite refusal.
+    h.calls.length = 0;
+    await h.text(100, `/start web_${token}`);
+    expect(toUser(100)).toContain(ref);
+    await h.text(101, `/start web_${token}`);
+    expect(toUser(101)).toMatch(/expired|منقضی/);
+    // Order refs still work as before.
+    h.calls.length = 0;
+    await h.text(100, `/start ${ref}`);
+    expect(toUser(100)).toContain(ref);
+  });
+
+  it('shows popular services as a 3-column grid and lists each one\'s plans with our fee', async () => {
+    const { seedDemoData } = await import('../../../packages/core/src/db/demo-data.ts');
+    const p = await harness();
+    await seedDemoData(p.paychi);
+    await p.text(100, '/start');
+    await p.press(100, 'lang:en');
+    p.calls.length = 0;
+    await p.press(100, 'm:home');
+    const menu = p.calls.find(c => c.method === 'editMessageText')!.payload.reply_markup.inline_keyboard as { text: string; callback_data?: string }[][];
+    expect(menu.slice(0, 4).map(r => r.map(b => b.text))).toEqual([
+      ['ChatGPT', 'Claude', 'ElevenLabs'], ['Spotify', 'SoundCloud', 'Higgsfield'], ['Steam', 'PlayStation', 'Xbox'], ['Telegram Premium', 'Discord Nitro', 'Netflix'],
+    ]);
+    expect(menu.flat().some(b => b.callback_data === 'cat:home')).toBe(false); // no separate "Popular services" button
+    await p.press(100, menu[0]![1]!.callback_data!);
+    // Claude Max 5x: 100 USD + 14% = 114 USD.
+    expect(p.lastText()).toContain('≈ <b>Max 5x · monthly</b>: <b>11,400,000 Toman</b>');
+    expect(p.lastText()).toContain('original price 100.00 USD + fee 14.00 USD');
+    const kb = p.calls.filter(c => c.payload?.reply_markup?.inline_keyboard).at(-1)!.payload.reply_markup.inline_keyboard as { text: string; callback_data: string }[][];
+    const max = kb.flat().find(b => b.text.startsWith('Max 5x'))!;
+    await p.press(100, max.callback_data);
+    expect(p.lastText()).toContain('Claude · Max 5x · monthly');
+    await p.text(100, 'me@example.com');
+    await p.press(100, 'req:login:no');
+    await p.press(100, 'req:submit');
+    const c = (await p.paychi.users.findByPlatform('telegram', '100'))!;
+    const [o] = await p.paychi.orders.listForUser(c.id);
+    // Demo prices are estimates, so an operator confirms before the customer pays.
+    expect(o).toMatchObject({ status: 'submitted', itemAmountMinor: 10000, planName: 'Max 5x · monthly' });
+  });
+});
+
+describe('Paychi Wallet in the bot', () => {
+  it('tops up by card-to-card, pays an order from the wallet at the payment step, and cashes out', async () => {
+    const h = await harness();
+    const { paychi, calls, text, press, lastText } = h;
+    await text(100, '/start');
+    await press(100, 'lang:en');
+    const user = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const operator = (await paychi.users.findByPlatform('telegram', '900'))!;
+
+    // An order priced at 10 USD = 10,000,000 IRR (1,000,000 toman); the wallet is empty, so it offers a top-up.
+    const o = await paychi.orders.createCustom(user.id, { details: 'https://example.com/x' });
+    await paychi.orders.setQuote(o.ref, operator.id, { itemAmountMinor: 1000, itemCurrency: 'USD', feeMinor: 0 });
+    calls.length = 0;
+    await press(100, `ord:pay:${o.ref}`);
+    const kb = () => JSON.stringify([...calls].reverse().find(c => c.payload?.reply_markup)?.payload.reply_markup);
+    expect(kb()).toContain(`wl:for:${o.ref}`);
+
+    await press(100, `wl:for:${o.ref}`);
+    expect(kb()).toContain(`wl:amt:10000000:${o.ref}`);
+    await press(100, `wl:amt:10000000:${o.ref}`);
+    expect(lastText()).toContain('Top up 1,000,000 Toman');
+    await press(100, `wl:m:card_irr:10000000:${o.ref}`);
+    expect(lastText()).toContain('6104-3377-1111-2222');
+    const open = (await paychi.wallet.openTopUp(user.id))!;
+
+    // The bank SMS arrives: the wallet fills and the customer hears about it.
+    await paychi.gateway.recordDeposit({ source: 'operator', amountMinor: open.payment.amountMinor, cardId: 'mellat1' });
+    const { processDeposits } = await import('../src/handlers/gateway.ts');
+    calls.length = 0;
+    await processDeposits(paychi, h.bot.api, null);
+    expect(calls.some(c => c.payload?.chat_id === '100' && String(c.payload.text).includes('added to your wallet'))).toBe(true);
+
+    calls.length = 0;
+    await press(100, `ord:pay:${o.ref}`);
+    expect(kb()).toContain(`ord:pm:${o.ref}:wallet`);
+    await press(100, `ord:pm:${o.ref}:wallet`);
+    expect(lastText()).toContain('Paid from your wallet');
+    expect((await paychi.orders.get(o.ref)).status).toBe('paid');
+
+    // Cash out what's left (top-up slot leftover is too small), after another top-up.
+    await paychi.wallet.startTopUp(user.id, { amountMinor: 10_000_000, methodId: 'card_irr' });
+    const t2 = (await paychi.wallet.openTopUp(user.id))!;
+    await paychi.gateway.recordDeposit({ source: 'operator', amountMinor: t2.payment.amountMinor, cardId: 'mellat1' });
+    await processDeposits(paychi, h.bot.api, null);
+    await press(100, 'wl:out');
+    await text(100, '500,000');
+    expect(lastText()).toContain('16-digit card');
+    await text(100, '6037 9911 2233 4455');
+    await text(100, 'Ali Rezaei');
+    expect(lastText()).toContain('Cash out');
+    calls.length = 0;
+    await press(100, 'wl:outok');
+    expect(calls.some(c => c.payload?.chat_id === '900' && String(c.payload.text).includes('Cash-out CO-'))).toBe(true);
+    const [payout] = await paychi.wallet.payouts(user.id);
+    expect(payout).toMatchObject({ status: 'pending', amountMinor: 5_000_000, destination: '6037991122334455' });
+
+    await press(900, `wl:ps:${payout!.ref}`);
+    calls.length = 0;
+    await text(900, 'card:mellat1 TRK99');
+    expect(calls.some(c => c.payload?.chat_id === '100' && String(c.payload.text).includes('sent'))).toBe(true);
+    expect((await paychi.wallet.payout(payout!.ref)).status).toBe('sent');
+
+    await text(100, '/wallet');
+    expect(lastText()).toContain('Paychi Wallet');
+  });
+});
+
+describe('invoice builder (/order)', () => {
+  it('reads the one-line command by shape', () => {
+    const inv = parseInvoice('$20 14% console.x.ai client@gmail.com s3cret!pass 1m x2 @ali_reza pay:card off:10% exp:30m please top up fast\nsecond line');
+    expect(inv).toMatchObject({
+      amountMinor: 2000, currency: 'USD', feePercent: 14, service: 'console.x.ai', email: 'client@gmail.com', password: 's3cret!pass',
+      duration: { n: 1, unit: 'm' }, qty: 2, customerUsername: 'ali_reza', payMethod: 'card', discount: { percent: 10 }, validMinutes: 30,
+      note: 'please top up fast\nsecond line',
+    });
+    expect(parseInvoice('20 eur ۱۰٪').amountMinor).toBe(2000);
+    expect(parseInvoice('20 eur ۱۰٪')).toMatchObject({ currency: 'EUR', feePercent: 10 });
+    expect(parseInvoice('usdt15.5 tg:12345678 en').customerId).toBe('12345678');
+    const totals = computeInvoice(parseInvoice('$20 14%'), 14, 1_000_000);
+    expect(totals).toMatchObject({ feeMinor: 280, totalMinor: 2280, tomanRials: 22_800_000, tomanRate: 100_000 });
+    expect(maskSecret('s3cret!pass')).toBe('s•••••••••s');
+  });
+
+  it('creates a real quoted order, gives an invoice to forward, and the Pay link hands it to the customer', async () => {
+    const { paychi, calls, text, press, lastText } = await harness();
+    await text(900, '/order $20 14% console.x.ai client@gmail.com s3cret!pass 1m top up the API credits');
+    const invoiceMsg = calls.find(c => c.method === 'sendMessage' && String(c.payload.text).includes('فاکتور پی‌چی'))!;
+    expect(invoiceMsg).toBeTruthy();
+    const body = String(invoiceMsg.payload.text);
+    expect(body).toContain('console.x.ai');
+    expect(body).toContain('client@gmail.com');
+    expect(body).not.toContain('s3cret!pass'); // masked on the customer copy
+    expect(body).toContain('۲۲٫۸۰ USD');
+    const url: string = invoiceMsg.payload.reply_markup.inline_keyboard[0][0].url;
+    expect(url).toMatch(/^https:\/\/t\.me\/paychi_test_bot\?start=inv_/);
+    expect(calls.some(c => c.method === 'deleteMessage')).toBe(true); // command with the password removed
+
+    const ref = body.match(/PC-\w+/)![0];
+    const order = await paychi.orders.get(ref);
+    expect(order).toMatchObject({ status: 'quoted', itemAmountMinor: 2000, feeMinor: 280, totalMinor: 2280, hasCredentials: true });
+    expect(await paychi.orders.revealCredentials(ref, (await paychi.users.findByPlatform('telegram', '900'))!.id)).toContain('s3cret!pass');
+
+    // A customer opens the Pay button: the order becomes theirs and they can pay.
+    await text(100, '/start');
+    await press(100, 'lang:en');
+    await text(100, `/start inv_${url.split('inv_')[1]}`);
+    expect(lastText()).toContain(ref);
+    const customer = (await paychi.users.findByPlatform('telegram', '100'))!;
+    expect((await paychi.orders.get(ref)).userId).toBe(customer.id);
+    // Nobody else can take it afterwards.
+    await text(101, `/start inv_${url.split('inv_')[1]}`);
+    expect(lastText()).toMatch(/no longer valid|معتبر نیست/);
+    expect((await paychi.orders.get(ref)).userId).toBe(customer.id);
+  });
+
+  it('quotes a named customer straight away and keeps /order PC-… for opening orders', async () => {
+    const { paychi, calls, text } = await harness();
+    await text(100, '/start');
+    await paychi.users.upsert({ platform: 'telegram', platformUserId: '100', username: 'ali_reza' });
+    calls.length = 0;
+    await text(900, '/order 10usd @ali_reza');
+    expect(calls.some(c => c.payload?.chat_id === '100' && /PC-\w+/.test(String(c.payload.text)))).toBe(true);
+    // In the customer's language (English here).
+    const ref = String(calls.find(c => c.payload?.chat_id === 900 && String(c.payload?.text).includes('Paychi invoice'))!.payload.text).match(/PC-\w+/)![0];
+    expect((await paychi.orders.get(ref)).totalMinor).toBe(1140); // standard 14% fee
+
+    calls.length = 0;
+    await text(900, `/order ${ref}`);
+    expect(calls.some(c => String(c.payload?.text).includes('Customer:'))).toBe(true);
+    // Customers can't use it.
+    calls.length = 0;
+    await text(100, '/order $5');
+    expect(calls.some(c => /فاکتور پی‌چی|Paychi invoice/.test(String(c.payload?.text)))).toBe(false);
+  });
+});
+
+describe('finance (/finance, /buy)', () => {
+  const button = (calls: Call[], label: string) => {
+    for (const c of [...calls].reverse()) for (const row of c.payload?.reply_markup?.inline_keyboard ?? []) for (const b of row) if (String(b.text).includes(label)) return b.callback_data as string;
+    throw new Error('no button ' + label);
+  };
+
+  it('defines partners, records several purchases, corrects one and exports', async () => {
+    const { paychi, calls, text, press, lastText } = await harness();
+    await text(900, '/buy $20 Test');
+    expect(lastText()).toContain('شریک');
+    await press(900, 'fin:sp');
+    await text(900, 'شریک یک 60\nشریک دو 40');
+    expect(lastText()).toContain('شریک یک: ۶۰٪');
+
+    await text(900, '/buy $20 ChatGPT\nنرخ: 100000\nدریافتی: 2280000\n\n10usd Claude <b>\nنرخ: ~100000\nسود: 14%');
+    expect(await paychi.finance.list()).toHaveLength(0); // nothing is saved before the OK
+    const ok = button(calls, 'ثبت ۲ خرید');
+    await press(900, ok);
+    await press(900, ok); // a second tap saves nothing more
+    const list = await paychi.finance.list();
+    expect(list).toHaveLength(2);
+    expect((await paychi.finance.summary()).partners.map(p => p.rials)).toEqual([1_680_000, 1_120_000]);
+
+    const guess = list.find(e => e.status === 'needs_rate')!;
+    await press(900, `fin:e:${guess.id}`);
+    await press(900, button(calls, 'اصلاح'));
+    await text(900, 'نرخ:110000 دریافتی:1254000');
+    await press(900, button(calls, '✅ ثبت'));
+    expect(await paychi.finance.get(guess.id)).toMatchObject({ status: 'complete', profitRials: 1_540_000, note: null });
+
+    await press(900, 'fin:h:all');
+    expect(lastText()).toContain('سود خالص');
+    await press(900, 'fin:csv:all');
+    expect(calls.some(c => c.method === 'sendDocument')).toBe(true);
+  });
+
+  it('offers the purchase, filled in, right after an order is completed', async () => {
+    const { paychi, calls, text, press } = await harness();
+    const op = (await paychi.users.findByPlatform('telegram', '900'))!;
+    await paychi.finance.setPartners(op.id, [{ name: 'A', percent: 100 }]);
+    await text(100, '/start');
+    const c = (await paychi.users.findByPlatform('telegram', '100'))!;
+    const o = await paychi.orders.createCustom(c.id, { details: 'https://shop.example.com' });
+    await paychi.orders.setQuote(o.ref, op.id, { itemAmountMinor: 2000, itemCurrency: 'USD' });
+    await paychi.orders.choosePaymentMethod(o.ref, c.id, 'card_irr');
+    await paychi.orders.submitPayment(o.ref, c.id, { platform: 'telegram', fileRef: 'r' });
+    await paychi.orders.verifyPayment(o.ref, op.id);
+    await press(900, `adm:done:${o.ref}`);
+    await text(900, 'here you go');
+    await press(900, button(calls, '✅ ثبت'));
+    expect(await paychi.finance.forOrder(o.ref)).toMatchObject({ costRials: 20_000_000, status: 'complete' });
+  });
+
+  it('is closed to customers', async () => {
+    const { paychi, calls, text, press } = await harness();
+    await text(100, '/finance');
+    await text(100, '/buy $20 x');
+    await press(100, 'fin:h:all');
+    expect(calls.some(c => /سود/.test(String(c.payload?.text)))).toBe(false);
+    expect(await paychi.finance.list()).toHaveLength(0);
   });
 });

@@ -3,8 +3,8 @@ import { toOrder } from '../mappers.ts';
 import type { PriceDetector } from '../pricing/detector.ts';
 import type { DetectedPrice } from '../pricing/extract.ts';
 import type { PlanOption } from '../pricing/plans.ts';
-import { KNOWN_SERVICE_URLS, matchRequest, type RequestIntent } from '../pricing/intent.ts';
-import type { AiRequestReader } from '../pricing/ai.ts';
+import { guessRequest, KNOWN_SERVICE_URLS, matchRequest, type RequestIntent, type ServiceNames } from '../pricing/intent.ts';
+import type { AiRequestReader, ClarifyTurn } from '../pricing/ai.ts';
 import { hostOf } from '../links.ts';
 import type { CatalogService } from './catalog.ts';
 import type { Order } from '../types.ts';
@@ -12,6 +12,18 @@ import type { OrderService } from './orders.ts';
 
 /** Fetches a stored file (e.g. from Telegram) so its invoice can be read. */
 export type FileLoader = (fileRef: string) => Promise<{ bytes: Buffer; mime: string } | null>;
+
+export interface ClarifyResult {
+  reply: string;
+  /** 2-4 short quick replies to show as chips; empty once the service is clear. */
+  options: string[];
+  intent?: RequestIntent;
+}
+
+const CLARIFY_TEXT = {
+  en: { found: "Got it. Here are its plans.", ask: 'Which service is it? Paste a link, or pick one:', options: ['ChatGPT', 'Claude', 'Spotify', 'Something else'] },
+  fa: { found: 'متوجه شدم. این هم پلن‌هایش.', ask: 'کدام سرویس است؟ لینکش را بفرستید یا یکی را انتخاب کنید:', options: ['ChatGPT', 'Claude', 'Spotify', 'چیز دیگر'] },
+};
 
 export interface PriceChange { order: Order; previous: { amountMinor: number; currency: string }; current: DetectedPrice }
 
@@ -25,8 +37,51 @@ export class PricingService {
    * Which service a free-text request is about («اشتراک کلاد مکس میخواستم»):
    * the free name list first, then AI if it's configured.
    */
+  /**
+   * One turn of the interactive request box: a short reply, 2-4 quick-reply
+   * chips, and the service once it's clear. Names list first (free), then
+   * Claude if configured, then a plain fallback question.
+   */
+  async clarify(text: string, history: ClarifyTurn[] = [], lang: 'fa' | 'en' = 'fa'): Promise<ClarifyResult> {
+    const t = text.trim();
+    const byName = t ? await this.byName(t) : null;
+    if (byName) return { reply: CLARIFY_TEXT[lang].found, options: [], intent: byName };
+    if (t && this.requestReader?.clarify) {
+      const ai = await this.requestReader.clarify(t, history, KNOWN_SERVICE_URLS, lang).catch(() => null);
+      if (ai) {
+        const intent = ai.url ? { url: ai.url, planWords: ai.planWords, source: 'ai' as const } : undefined;
+        return { reply: ai.reply || CLARIFY_TEXT[lang].ask, options: ai.options, ...(intent ? { intent } : {}) };
+      }
+    }
+    return { reply: CLARIFY_TEXT[lang].ask, options: CLARIFY_TEXT[lang].options };
+  }
+
+  private known: { at: number; list: ServiceNames[] } | null = null;
+  /** Names of the brands and products in the database, each with the site to read plans from. Read once a minute. */
+  async knownNames(): Promise<ServiceNames[]> {
+    if (this.known && Date.now() - this.known.at < 60_000) return this.known.list;
+    const list: ServiceNames[] = [];
+    const brands = await this.catalog.brands().catch(() => []);
+    for (const b of brands) if (b.hosts[0]) list.push({ url: `https://${b.hosts[0]}`, names: [b.nameEn, b.nameFa, b.nameEn.replace(/\s+(premium|nitro)$/i, ''), b.nameEn.replace(/^google\s+/i, '')] });
+    const products = await this.catalog.products(undefined, { includeInactive: true }).catch(() => []);
+    for (const p of products) if (p.merchantHosts[0]) list.push({ url: `https://${p.merchantHosts[0]}`, names: [p.nameEn, p.nameFa].filter(Boolean) as string[] });
+    this.known = { at: Date.now(), list };
+    return list;
+  }
+
+  /**
+   * The service a text names without AI: the built-in names, then the brands and products in the
+   * database, then a best guess for a name being typed or misspelt ("ChatGP" -> ChatGPT).
+   */
+  async byName(text: string): Promise<RequestIntent | null> {
+    const exact = matchRequest(text);
+    if (exact) return exact;
+    const known = await this.knownNames();
+    return matchRequest(text, known) ?? guessRequest(text, known);
+  }
+
   async understand(text: string): Promise<RequestIntent | null> {
-    const byName = matchRequest(text);
+    const byName = await this.byName(text);
     if (byName) return byName;
     if (!this.requestReader || text.trim().length < 3) return null;
     const ai = await this.requestReader.intent(text, KNOWN_SERVICE_URLS).catch(() => null);

@@ -229,10 +229,24 @@ describe('understanding written requests', () => {
     expect(matchRequest('اشتراک کلاد میخواستیم')?.planWords).toEqual([]); // «تیم» inside a verb is not Team
     expect(matchRequest('پرونده اسپاتیفای من')?.planWords).toEqual([]);
     expect(matchRequest('کلاد تیم یا کلاد پرو')?.planWords).toEqual(['pro', 'team']);
+    expect(matchRequest('استیم رو شارژ کن')?.url).toBe('https://store.steampowered.com');
+    expect(matchRequest('ما میخواستیم بپرسیم')).toBeNull(); // «استیم» inside a verb is not Steam
+    expect(matchRequest('گیم پس اولتیمیت ایکس باکس')?.url).toBe('https://xbox.com');
+    expect(matchRequest('پلی استیشن پلاس میخوام')?.url).toBe('https://playstation.com');
+    expect(matchRequest('ساندکلاد پرو')?.url).toBe('https://soundcloud.com');
+    expect(matchRequest('higgsfield ultimate')?.url).toBe('https://higgsfield.ai');
     expect(matchRequest('سلام وقت بخیر')).toBeNull();
     expect(matchRequest('google account help')).toBeNull(); // "go" inside "google" is not a plan or service
     expect(matchRequest('claude or chatgpt?')).toBeNull(); // two services: let a person ask
     expect(planScore('Max · monthly', ['max'])).toBeGreaterThan(planScore('Pro · monthly', ['max']));
+  });
+
+  it('tells an account top-up from a plan, without AI', async () => {
+    const { isTopUp } = await import('../src/pricing/intent.ts');
+    for (const yes of ['میخوام حساب aeza.net م رو شارژ کنی واسه خرید سرور', '۵۰ دلار شارژ استیم', 'افزایش موجودی حسابم', 'top up my balance', 'need 20$ openai credits', 'recharge my account', 'add funds to hetzner'])
+      expect(isTopUp(yes), yes).toBe(true);
+    for (const no of ['اشتراک کلاد مکس میخواستم', 'need ChatGPT Plus', 'https://spotify.com/premium', 'پرداخت با کارت اعتباری', 'pay with my credit card'])
+      expect(isTopUp(no), no).toBe(false);
   });
 
   it('asks AI only when the names list finds nothing', async () => {
@@ -243,5 +257,33 @@ describe('understanding written requests', () => {
     expect((await paychi.pricing.understand('کلاد پرو'))?.source).toBe('names');
     expect(await paychi.pricing.understand('اون هوش مصنوعی عکس‌ساز')).toMatchObject({ url: 'https://example-ai.com', source: 'ai' });
     expect(calls).toEqual(['اون هوش مصنوعی عکس‌ساز']);
+  });
+});
+
+describe('interactive request box (clarify)', () => {
+  it('answers from the names list, then AI, then a plain question', async () => {
+    const seen: unknown[] = [];
+    const { paychi } = await setup({}, {
+      aiRequestReader: {
+        intent: async () => null,
+        clarify: async (text: string, history: unknown[]) => {
+          seen.push({ text, history });
+          return text.includes('عکس')
+            ? { reply: 'منظورتان Midjourney است؟', options: ['Midjourney', 'چیز دیگر'], url: null, planWords: [] }
+            : { reply: 'باشه، پلن‌های Midjourney را نشان می‌دهم.', options: [], url: 'https://midjourney.com', planWords: ['pro'] };
+        },
+      },
+    });
+    const byName = await paychi.pricing.clarify('اشتراک کلاد مکس میخواستم');
+    expect(byName.intent).toMatchObject({ url: 'https://claude.ai', planWords: ['max'], source: 'names' });
+    const ask = await paychi.pricing.clarify('اون هوش مصنوعی عکس‌ساز');
+    expect(ask).toMatchObject({ reply: 'منظورتان Midjourney است؟', options: ['Midjourney', 'چیز دیگر'] });
+    expect(ask.intent).toBeUndefined();
+    const done = await paychi.pricing.clarify('همون، پرو', [{ role: 'customer', text: 'اون هوش مصنوعی عکس‌ساز' }, { role: 'assistant', text: ask.reply }]);
+    expect(done.intent).toMatchObject({ url: 'https://midjourney.com', source: 'ai' });
+    expect(seen).toHaveLength(2);
+
+    const plain = await (await setup()).paychi.pricing.clarify('something odd', [], 'en');
+    expect(plain).toMatchObject({ reply: expect.stringContaining('Which service'), options: expect.arrayContaining(['Something else']) });
   });
 });

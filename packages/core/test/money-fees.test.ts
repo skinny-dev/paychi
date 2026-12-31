@@ -28,6 +28,7 @@ describe('fees', () => {
   const config = configSchema.parse({
     ...defaultConfig,
     paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })),
+    gateway: { offerWithoutCards: true },
     fees: {
       default: { tiers: [{ upTo: 50, percent: 10, fixed: 2 }, { percent: 5, fixed: 0 }], min: 3 },
       byCategory: { 'gift-cards': { tiers: [{ percent: 3 }], min: 0 } },
@@ -52,8 +53,8 @@ describe('fees', () => {
     expect(r.feeMinor).toBe(1400);
     expect(r.breakdown).toEqual([{ id: 'service', minor: 1000 }, { id: 'exchange', minor: 200 }, { id: 'bank', minor: 200 }]);
   });
-  it('offers only Fipays by default', () => {
-    expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['fipays']);
+  it('offers only the Paychi Gateway by default', () => {
+    expect(defaultConfig.paymentMethods.filter(m => m.enabled).map(m => m.id)).toEqual(['card_irr']);
   });
   it('prices each payment method', () => {
     const q = quoteMethods(config, 2400, 'USD', rates({ 'USD/IRR': 1_000_000 }));
@@ -81,5 +82,24 @@ describe('links', () => {
     expect(hostOf('https://www.Spotify.com/ir/premium')).toBe('spotify.com');
     expect(rootDomain('pay.openai.com')).toBe('openai.com');
     expect(rootDomain('shop.example.co.uk')).toBe('example.co.uk');
+  });
+});
+
+describe('loadConfig', () => {
+  it('uses defaults when the file is missing and refuses a file it cannot read', async () => {
+    const { mkdtempSync, writeFileSync, chmodSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const { loadConfig, defaultConfig } = await import('../src/config.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'cfg-'));
+    expect(loadConfig(join(dir, 'nope.json'))).toEqual(defaultConfig);
+    const file = join(dir, 'paychi.json');
+    writeFileSync(file, JSON.stringify(defaultConfig));
+    expect(loadConfig(file).paymentMethods.length).toBe(defaultConfig.paymentMethods.length);
+    // chmod can't make a file unreadable on Windows, or for root.
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      chmodSync(file, 0o000);
+      expect(() => loadConfig(file)).toThrow(/can't be read/);
+    }
   });
 });

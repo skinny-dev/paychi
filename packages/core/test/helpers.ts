@@ -8,7 +8,11 @@ export async function setup(overrides: Partial<PaychiConfig> = {}, extra: Partia
   const db = await createPgliteDb();
   await migrate(db);
   // Tests exercise every rail, including the ones switched off in production defaults.
-  const config = configSchema.parse({ ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })), ...overrides });
+  // No cards here: card-to-card runs in its receipt-only mode unless a test adds cards.
+  const config = configSchema.parse({
+    ...defaultConfig, paymentMethods: defaultConfig.paymentMethods.map(m => ({ ...m, enabled: true })),
+    ...overrides, gateway: { offerWithoutCards: true, ...(overrides.gateway ?? {}) },
+  });
   const paychi = createPaychi({ db, config, encryptionKey: SecretBox.generateKey(), pageFetch: async () => null, ...extra });
   const customer = await paychi.users.upsert({ platform: 'telegram', platformUserId: '100', displayName: 'Customer' });
   await paychi.users.syncStaff('telegram', ['900']);

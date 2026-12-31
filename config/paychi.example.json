@@ -40,30 +40,46 @@
       "id": "fipays",
       "type": "app",
       "currency": "IRR",
-      "enabled": true,
+      "enabled": false,
       "label": {
-        "en": "Fipays app",
-        "fa": "اپلیکیشن فیپیز"
+        "en": "Fepays",
+        "fa": "فی‌پیز (FePays)"
       },
       "instructions": {
-        "en": "Pay {amount} in the Fipays app before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}",
-        "fa": "مبلغ {amount} را تا {deadline} از طریق اپلیکیشن فیپیز پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
+        "en": "Pay {amount} in Fepays (fepays.com) before {deadline} (payment details to be added), then send the receipt here. Reference: {ref}",
+        "fa": "مبلغ {amount} را تا {deadline} از طریق فی‌پیز (fepays.com) پرداخت کنید (اطلاعات پرداخت به‌زودی اضافه می‌شود) و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
       },
       "surchargePercent": 0,
       "roundTo": 10000
     },
     {
+      "id": "ipg_irr",
+      "type": "online",
+      "currency": "IRR",
+      "enabled": false,
+      "comingSoon": true,
+      "roundTo": 10000,
+      "label": {
+        "en": "Online payment (Shaparak)",
+        "fa": "پرداخت آنلاین (شاپرک)"
+      },
+      "instructions": {
+        "en": "Pay {amount} online on the bank page before {deadline}. Reference: {ref}",
+        "fa": "مبلغ {amount} را تا {deadline} در صفحه بانک به‌صورت آنلاین پرداخت کنید. کد پیگیری: {ref}"
+      }
+    },
+    {
       "id": "card_irr",
       "type": "card_to_card",
       "currency": "IRR",
-      "enabled": false,
+      "enabled": true,
       "label": {
-        "en": "Card to card (Rial)",
-        "fa": "کارت به کارت (ریال)"
+        "en": "Card to card",
+        "fa": "پرداخت کارت به کارت"
       },
       "instructions": {
-        "en": "Transfer {amount} to card XXXX-XXXX-XXXX-XXXX (placeholder) before {deadline}, then send the receipt here. Reference: {ref}",
-        "fa": "مبلغ {amount} را تا {deadline} به کارت XXXX-XXXX-XXXX-XXXX (نمونه) واریز کنید و رسید را همین‌جا بفرستید. کد پیگیری: {ref}"
+        "en": "Transfer exactly {amount} to card {card} ({holder}, {bank}) before {deadline}. Your payment is confirmed automatically when this exact amount arrives; you can also send the receipt here. Reference: {ref}",
+        "fa": "دقیقاً مبلغ {amount} را تا {deadline} به کارت {card} به نام {holder} ({bank}) واریز کنید. با رسیدن همین مبلغ، پرداخت خودکار تأیید می‌شود؛ می‌توانید رسید را هم همین‌جا بفرستید. کد پیگیری: {ref}"
       },
       "surchargePercent": 0,
       "roundTo": 10000
@@ -74,15 +90,16 @@
       "currency": "USDT",
       "enabled": false,
       "label": {
-        "en": "Tether USDT (TRC20)",
-        "fa": "تتر USDT (شبکه TRC20)"
+        "en": "Crypto (USDT TRC20)",
+        "fa": "پرداخت با ارز دیجیتال (تتر TRC20)"
       },
       "instructions": {
         "en": "Send exactly {amount} on TRC20 to the address T... (placeholder) before {deadline}, then send the transaction hash or a screenshot here. Reference: {ref}",
         "fa": "دقیقاً {amount} را روی شبکه TRC20 تا {deadline} به آدرس T... (نمونه) بفرستید و هش تراکنش یا اسکرین‌شات را همین‌جا ارسال کنید. کد پیگیری: {ref}"
       },
       "surchargePercent": 0,
-      "roundTo": 1
+      "roundTo": 1,
+      "comingSoon": true
     }
   ],
   "fx": {
@@ -112,6 +129,48 @@
           "nobitex:usdt-rls",
           "tgju:crypto-tether-irr"
         ]
+      },
+      {
+        "base": "GBP",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_gbp"
+        ]
+      },
+      {
+        "base": "AED",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_aed"
+        ]
+      },
+      {
+        "base": "TRY",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_try"
+        ]
+      },
+      {
+        "base": "CAD",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_cad"
+        ]
+      },
+      {
+        "base": "AUD",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_aud"
+        ]
+      },
+      {
+        "base": "CNY",
+        "quote": "IRR",
+        "sources": [
+          "tgju:price_cny"
+        ]
       }
     ]
   },
@@ -120,5 +179,26 @@
     "autoPromote": true,
     "autoPublish": true,
     "promotedCategory": "other"
+  },
+  "gateway": {
+    "cards": [
+      {
+        "id": "mellat1",
+        "bank": {
+          "en": "Mellat",
+          "fa": "ملت"
+        },
+        "number": "0000-0000-0000-0000",
+        "holder": "Card holder name",
+        "enabled": false,
+        "smsHints": [
+          "1234"
+        ],
+        "dailyLimit": 1000000000
+      }
+    ],
+    "uniqueStep": 1000,
+    "uniqueSlots": 99,
+    "graceMinutes": 60
   }
 }

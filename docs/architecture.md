@@ -15,6 +15,7 @@ Every client is a thin adapter. Business rules live in `packages/core`, so the b
 | Service | Does |
 | --- | --- |
 | `users` | One user per platform identity (`telegram`, `miniapp`, `web`), language, role (`customer`, `operator`, `admin`). |
+| `finance_entries`, `finance_settings` | The books: purchases with currency, rate, income and a snapshot of the profit split; partners and usual profit percent. Not a ledger of cash movements (that is `gateway/ledger.ts`). |
 | `orders` | Intake for both flows, quoting, payment method choice, receipts, operator actions, credentials. Emits an event on every status change. |
 | `catalog` | Categories, products, optional fixed-price variants, popularity, auto-promotion of completed orders. |
 | `rates` | FX rates. `refresh()` pulls them from free sources (tgju `call1.tgju.org/ajax.json`, Nobitex `market/stats`), trying each pair's sources in order and ignoring readings that jump more than `fx.maxJumpPercent`. Operators can override. Inverse and via-rial cross rates are derived. |

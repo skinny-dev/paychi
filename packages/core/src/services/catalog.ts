@@ -1,10 +1,14 @@
 import type { Db, Queryable } from '../db/db.ts';
-import { toCategory, toProduct, toVariant } from '../mappers.ts';
-import type { Category, Order, Product, Variant } from '../types.ts';
+import { toBrand, toCategory, toProduct, toVariant } from '../mappers.ts';
+import type { Brand, Category, Order, Product, Variant } from '../types.ts';
 import { hostMatches, rootDomain } from '../links.ts';
 import { planSourceFor } from '../pricing/sources.ts';
 import { PaychiError } from '../errors.ts';
+import { fetchBrandLogo, type LogoFetch } from '../brand-logos.ts';
 import type { PaychiConfig } from '../config.ts';
+
+/** Joins the product's brand and keeps only those with a .png icon. */
+const WITH_ICON = "JOIN brands b ON b.id = p.brand_id AND b.icon LIKE '%.png'";
 
 export class CatalogService {
   constructor(private db: Db, private config: PaychiConfig) {}
@@ -33,10 +37,14 @@ export class CatalogService {
     return rows.map(toProduct);
   }
 
-  /** What customers see: pinned products first (in admin order), then the rest by popularity. */
+  /**
+   * The popular section customers see: pinned products first (in admin order), then the rest by
+   * popularity. Only products whose brand has a .png icon are listed.
+   */
   async storefront(limit = 50): Promise<Product[]> {
     const { rows } = await this.db.query(
-      'SELECT * FROM products WHERE active AND times_ordered > 0 ORDER BY featured DESC, CASE WHEN featured THEN sort END, times_ordered DESC, id LIMIT $1',
+      `SELECT p.* FROM products p ${WITH_ICON}
+       WHERE p.active AND p.times_ordered > 0 ORDER BY p.featured DESC, CASE WHEN p.featured THEN p.sort END, p.times_ordered DESC, p.id LIMIT $1`,
       [limit],
     );
     return rows.map(toProduct);
@@ -44,7 +52,7 @@ export class CatalogService {
 
   /** Pinned products only, for the first screen. */
   async featured(limit = 8): Promise<Product[]> {
-    const { rows } = await this.db.query('SELECT * FROM products WHERE active AND featured AND times_ordered > 0 ORDER BY sort, id LIMIT $1', [limit]);
+    const { rows } = await this.db.query(`SELECT p.* FROM products p ${WITH_ICON} WHERE p.active AND p.featured AND p.times_ordered > 0 ORDER BY p.sort, p.id LIMIT $1`, [limit]);
     return rows.map(toProduct);
   }
 
@@ -55,6 +63,8 @@ export class CatalogService {
   }
 
   async setFeatured(productId: number, featured: boolean): Promise<void> {
+    // The popular section always shows the brand's icon, so a product needs one to be pinned.
+    if (featured && !(await this.brandOf(productId))?.icon?.endsWith('.png')) throw new PaychiError('brand_icon_required', String(productId));
     await this.db.query(
       `UPDATE products SET featured = $2,
          sort = CASE WHEN $2 THEN (SELECT COALESCE(MAX(sort), 0) + 1 FROM products WHERE featured) ELSE 0 END
@@ -71,6 +81,48 @@ export class CatalogService {
     if (i < 0 || j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j]!, list[i]!];
     for (const [k, p] of list.entries()) await this.db.query('UPDATE products SET sort = $2 WHERE id = $1', [p.id, k + 1]);
+  }
+
+  async brands(): Promise<Brand[]> {
+    const { rows } = await this.db.query('SELECT * FROM brands ORDER BY name_en');
+    return rows.map(toBrand);
+  }
+
+  /** Brands by id, for showing icons next to a list of products. */
+  async brandMap(): Promise<Map<number, Brand>> {
+    return new Map((await this.brands()).map(b => [b.id, b]));
+  }
+
+  async brandOf(productId: number): Promise<Brand | null> {
+    const { rows } = await this.db.query('SELECT b.* FROM brands b JOIN products p ON p.brand_id = b.id WHERE p.id = $1', [productId]);
+    return rows[0] ? toBrand(rows[0]) : null;
+  }
+
+  /**
+   * The brand's real logo: from the database, or fetched from a logo API (see brand-logos.ts)
+   * and stored. Null when no API has one; a miss is retried after a day, a logo refreshed after 30.
+   */
+  async brandLogo(slug: string, opts: { token?: string | null; fetch?: LogoFetch } = {}): Promise<{ png: Uint8Array; source: string } | null> {
+    const { rows } = await this.db.query<{ hosts: string[]; logo_png: Uint8Array | null; logo_source: string | null; age_days: number | null }>(
+      `SELECT hosts, logo_png, logo_source, EXTRACT(EPOCH FROM now() - logo_fetched_at) / 86400 AS age_days FROM brands WHERE slug = $1`, [slug]);
+    const b = rows[0];
+    if (!b) return null;
+    const age = b.age_days === null ? null : Number(b.age_days);
+    if (age !== null && (b.logo_png ? age < 30 : age < 1)) return b.logo_png ? { png: new Uint8Array(b.logo_png), source: b.logo_source ?? '' } : null;
+    const got = await fetchBrandLogo(b.hosts, opts);
+    if (got || !b.logo_png) {
+      await this.db.query('UPDATE brands SET logo_png = $2, logo_source = $3, logo_fetched_at = now() WHERE slug = $1', [slug, got?.png ?? null, got?.source ?? null]);
+    } else {
+      // Refresh failed: keep the old logo and try again in a day.
+      await this.db.query(`UPDATE brands SET logo_fetched_at = now() - interval '29 days' WHERE slug = $1`, [slug]);
+    }
+    return got ?? (b.logo_png ? { png: new Uint8Array(b.logo_png), source: b.logo_source ?? '' } : null);
+  }
+
+  async setBrand(productId: number, brandSlug: string | null): Promise<void> {
+    const { rows } = brandSlug ? await this.db.query<{ id: number }>('SELECT id FROM brands WHERE slug = $1', [brandSlug]) : { rows: [] };
+    if (brandSlug && !rows[0]) throw new PaychiError('not_found', brandSlug);
+    await this.db.query('UPDATE products SET brand_id = $2 WHERE id = $1', [productId, rows[0]?.id ?? null]);
   }
 
   async rename(productId: number, nameEn: string, nameFa: string): Promise<void> {
@@ -191,6 +243,16 @@ export class CatalogService {
         this.config.catalog.autoPublish,
       ],
     );
-    return rows[0]!.id as number;
+    const id = rows[0]!.id as number;
+    // Known brand for this site (spotify.com -> Spotify): link it, so the product can show its icon.
+    await q.query(
+      `UPDATE products SET brand_id = (
+         SELECT b.id FROM brands b WHERE EXISTS (
+           SELECT 1 FROM unnest(b.hosts) d, unnest($2::text[]) h WHERE h = d OR h LIKE '%.' || d)
+         ORDER BY b.id LIMIT 1)
+       WHERE id = $1 AND brand_id IS NULL`,
+      [id, domains],
+    );
+    return id;
   }
 }

@@ -1,6 +1,7 @@
 import type { OrderStatus } from './status.ts';
 
-export type Platform = 'telegram' | 'miniapp' | 'web';
+/** 'demo' marks made-up customers from the demo data script. */
+export type Platform = 'telegram' | 'miniapp' | 'web' | 'google' | 'demo';
 export type Role = 'customer' | 'operator' | 'admin';
 export type Lang = 'fa' | 'en';
 
@@ -14,6 +15,8 @@ export interface User {
   role: Role;
   blocked: boolean;
   phone: string | null;
+  /** Verified email (website accounts). */
+  email: string | null;
 }
 
 export interface Category { id: string; nameEn: string; nameFa: string; sort: number }
@@ -34,6 +37,20 @@ export interface Product {
   /** Order among pinned products (lower first). */
   sort: number;
   timesOrdered: number;
+  /** The brand behind it (Spotify, ChatGPT, ...), if known. */
+  brandId: number | null;
+}
+
+export interface Brand {
+  id: number;
+  slug: string;
+  nameEn: string;
+  nameFa: string;
+  /** Brand colour, e.g. #1DB954. */
+  color: string;
+  /** Path of the .png icon under the website, e.g. "brands/spotify.png"; null when there is none yet. */
+  icon: string | null;
+  hosts: string[];
 }
 
 export interface Variant {

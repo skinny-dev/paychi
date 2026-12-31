@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { paidOrder, setup } from './helpers.ts';
 import type { OrderEvent } from '../src/types.ts';
+import { BRAND_SEED, matchBrand, seedBrands } from '../src/db/brands.ts';
+
+describe('matchBrand', () => {
+  const brands = BRAND_SEED.map(b => ({ slug: b.slug, nameEn: b.en, nameFa: b.fa, hosts: b.hosts }));
+  const slug = (w: Parameters<typeof matchBrand>[1]) => matchBrand(brands, w)?.slug ?? null;
+  it('finds the brand by the link, then by its name in the text', () => {
+    expect(slug({ link: 'https://open.spotify.com/premium' })).toBe('spotify');
+    expect(slug({ link: 'www.netflix.com/signup' })).toBe('netflix');
+    expect(slug({ text: 'Discord Nitro 1 month' })).toBe('discord');
+    expect(slug({ text: 'Gemini Advanced' })).toBe('gemini');
+    expect(slug({ text: 'اشتراک اسپاتیفای' })).toBe('spotify');
+    expect(slug({ text: 'Apple Music family' })).toBe('apple-music');
+  });
+  it('does not match parts of other words', () => {
+    expect(slug({ text: 'canvas print' })).toBeNull();
+    expect(slug({ text: 'ساندکلاد' })).toBe('soundcloud');
+    expect(slug({ text: 'Payment on example.com' })).toBeNull();
+  });
+});
 
 describe('custom order lifecycle', () => {
   it('goes from link to completed and lands in the catalog', async () => {
@@ -110,6 +129,7 @@ describe('custom order lifecycle', () => {
 describe('catalog', () => {
   it('starts empty and only grows from paid orders', async () => {
     const { paychi, customer, operator } = await setup();
+    await seedBrands(paychi.db);
     expect(await paychi.catalog.storefront()).toEqual([]);
 
     // Cancelled or unpaid orders don't count.
@@ -122,6 +142,17 @@ describe('catalog', () => {
     await paidOrder(paychi, customer.id, operator.id, 'https://help.steampowered.com/gift');
     const list = await paychi.catalog.storefront();
     expect(list.map(p => [p.nameEn, p.timesOrdered])).toEqual([['steampowered.com', 2], ['chatgpt.com', 1]]);
+    // Each got its brand from the site, with a .png icon.
+    const brands = await paychi.catalog.brandMap();
+    expect(list.map(p => brands.get(p.brandId!)?.icon)).toEqual(['brands/steam.png', 'brands/chatgpt.png']);
+
+    // A paid site with no brand (no icon) stays out of the popular section until it gets one.
+    await paidOrder(paychi, customer.id, operator.id, 'https://unknown-shop.example/x');
+    expect((await paychi.catalog.storefront()).map(p => p.nameEn)).not.toContain('unknown-shop.example');
+    const shop = (await paychi.catalog.all()).find(p => p.nameEn === 'unknown-shop.example')!;
+    await expect(paychi.catalog.setFeatured(shop.id, true)).rejects.toMatchObject({ code: 'brand_icon_required' });
+    await paychi.catalog.setBrand(shop.id, 'canva');
+    expect((await paychi.catalog.storefront()).map(p => p.nameEn)).toContain('unknown-shop.example');
   });
 
   it('lets admins pin, order, rename and hide products', async () => {
@@ -129,6 +160,11 @@ describe('catalog', () => {
     for (const url of ['https://a.com', 'https://b.com', 'https://c.com']) await paidOrder(paychi, customer.id, operator.id, url);
     const byName = async (n: string) => (await paychi.catalog.all()).find(p => p.nameEn === n)!;
     const c = await byName('c.com'), b = await byName('b.com'), a = await byName('a.com');
+    // The popular section needs brands with icons.
+    for (const [x, slug] of [[a, 'a'], [b, 'b'], [c, 'c']] as const) {
+      await paychi.db.query(`INSERT INTO brands (slug, name_en, name_fa, icon) VALUES ($1, $1, $1, $2)`, [slug, `brands/${slug}.png`]);
+      await paychi.catalog.setBrand(x.id, slug);
+    }
 
     await paychi.catalog.setFeatured(c.id, true);
     await paychi.catalog.setFeatured(a.id, true);
